@@ -1276,3 +1276,26 @@ Não incluir dados reais de clientes, links de casos privados, credenciais ou tr
 
 ## 2026-10-30 — Publicacao consolidada da UI
 Usuario autorizou publicar todos os ajustes locais: Central com filtros/icones/cards, largura dos22modulos, resultado Itau/anexos visuais e validacao antecipada do email. Base main4427b96/producao197, rollback197; sem migracao/dependencia ou alteracao de valores. Preservar configuracao de producao, banco, volumes e quatro PDFs LFS reais. Isencao individual configurada anteriormente somente no ambiente local permanece privada e nao integra o pacote. Backup novo, suite completa, commit exato, CI e verificacao HTTPS em andamento. Artefatos S:/CodexBuilds/Audita-ui-release-20261030.
+
+- Publicacao concluida: main707a2f8e61011ab2f75da7e779f4f37876ad6f80 enviada ao GitHub, CapRover198;778/778 testes no pacote limpo, zero skips. Pacote362760716bytes do commit exato com4PDFsLFS reais. Backup289938829bytes/SHA256 e652entradas restauraveis em /captain/data/audita-backups/20261030-ui-release; rollback197.65variaveis/2volumes/portas/hooks/webhook originais preservados.
+- Conferencia final apos reinicializacao: HTTPS200, runtime707a2f8, banco pronto/auth obrigatoria;36assets publicos identicos,8arquivos internos e4PDFs com tamanho/header/SHA aprovados;7rotas privadas401/404. localhost3000 mesmoSHA e6assets identicos; configuracao privada local preservada, incluindo dispensa individual somente local. Nenhuma consulta paga/assinatura/protocolo real.502 transitorio de reconfiguracao recuperado, falha No such container preexistente ainda observada historicamente. GitHub CI41111189661 em andamento no momento do registro; build CapRover concluido. Chrome indisponivel para nova prova visual nesta publicacao; verificacao HTTP/contêiner e testes concluidos. Registro documental local, sem novo push/deploy.
+
+## 2026-10-30 — Loading da conclusao Itau
+Codex, branch codex/itau-loading, checkout Audita-itau-loading, base main707a2f8. Escopo charge-analysis.js/styles.css/index.html/test de formulario: substituir formulario durante processamento final por loading no padrao app-boot, preservando dados/anexos/erros. Integrar local3000; sem nova publicacao solicitada.
+
+- Concluido na main local/localhost3000: enquanto recovery.busy, formulario substituido por dialog modal no padrao app-boot, logo/barra animada e Processando solicitacao; mesmos estilos/reducao de movimento da abertura. Captura do rascunho ocorre antes de ocultar formulario; retorno de erro conserva etapa/dados/anexos. Dialog isola teclado e impede fechar porEscape durante envio; conclui com fluxo/erro existente.52testes UI/formulario/drop/scroll aprovados, sintaxe/diff/3assets HTTP identicos. Sem envio, assinatura, consulta paga ou nova publicacao. Chrome indisponivel para prova visual nesta rodada.
+
+- Novo escopo autorizado: reorganizar conclusao Itau, destaque principal para solicitacao completa, resumo/PDF iconizados e botoes coerentes. Mesmo checkout/branch codex/itau-loading; preservar loading pendente e calculos/links/permissoes.
+
+- Conclusao Itau reorganizada na main/localhost3000: hero verde/icone de confirmacao e titulo maior, identificador secundario, resumo em4/2/1colunas com valor da causa identificado, cabecalho PDF com icone e acoes Abrir/Baixar distintas sem sublinhado, nova analise em rodape discreto. Numeros/copy juridica/PDF privado/links/iframe e loading anterior preservados.54testes de conclusao/UI/formulario/rolagem aprovados; sintaxe/diff/3assetsHTTP conferidos. Sem nova geracao, consulta paga ou publicacao. Resultado ainda sem nova verificacao visual apos reload da jornada.
+
+## 2026-11-03 — Atualizacao solicitada do GitHub
+Codex: fetch/pull --ff-only de origin/main confirmou HEAD707a2f8, sem commits pendentes (ultimo30/10/2026 15h56 -03). Ajustes locais nao publicados de loading/conclusao Itau e registros preservados, sem stash/reset/commit/push/deploy. Servidor local3000 reiniciado com configuracao privada existente; saude200/banco pronto/auth obrigatoria verificados.
+
+## 2026-11-03 — Obrigatoriedade dos anexos Itau
+Codex, codex/itau-loading, mesmo checkout: reforcar validacao local dos2anexos e destaque da zona de upload; charge-analysis.js/styles.css/test/index. Preservar loading/conclusao pendentes e dados; servidor ja exige ambos os documentos. Integracao local3000, sem deploy solicitado.
+
+- Corrigido main/localhost3000: ambos anexos identificados como Obrigatorio/aria-required, validacao explicita de arquivo ausente/vazio antes de enviar, foco/mensagem individual e zona inteira em vermelho. Arquivos preservados validos continuam aceitos ao voltar/repetir. Backend ja bloqueia falta de identidade/residencia; testes de multipart/required conferidos sem alterar regra do servidor.67testes de formulario/drop/conclusao/UI/PDF aprovados; sintaxe/diff e3assetsHTTP identicos. Sem consulta paga, envio juridico ou publicacao.
+
+## 2026-11-03 — Publicacao autorizada: finalizacao Itau
+Codex, base main707a2f8/producao198. Publicar loading, conclusao reorganizada e anexos obrigatorios com indicacao visual, preservando alteracoes anteriores. Sem migracao, dependencia ou mudanca de preco/configuracao/perfil. Backup/rollback198 e pacote com4PDFsLFS reais; suite versionada em execucao e verificacao final HTTPS obrigatoria. Artefatos S:/CodexBuilds/Audita-itau-release-20261103.
