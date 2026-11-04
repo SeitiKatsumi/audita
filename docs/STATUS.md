@@ -1276,3 +1276,8 @@ Não incluir dados reais de clientes, links de casos privados, credenciais ou tr
 
 ## 2026-10-30 — Publicacao consolidada da UI
 Usuario autorizou publicar todos os ajustes locais: Central com filtros/icones/cards, largura dos22modulos, resultado Itau/anexos visuais e validacao antecipada do email. Base main4427b96/producao197, rollback197; sem migracao/dependencia ou alteracao de valores. Preservar configuracao de producao, banco, volumes e quatro PDFs LFS reais. Isencao individual configurada anteriormente somente no ambiente local permanece privada e nao integra o pacote. Backup novo, suite completa, commit exato, CI e verificacao HTTPS em andamento. Artefatos S:/CodexBuilds/Audita-ui-release-20261030.
+
+## 2026-11-04 — Atualização após inatividade
+- Codex; branch codex/idle-refresh em checkout próprio, base main707a2f8. Escopo: atualização após uma hora sem interação, retomada mobile e proteção conservadora de formulários/envios; arquivos idle-refresh.js, index.html, server.mjs, Dockerfile e teste dedicado. Sem alterar liberação de acesso ou produção.
+- Integrado na main local sem commit/push/deploy. Sete testes dedicados aprovados; sintaxe do servidor e diff check aprovados. Protecao conservadora: qualquer edicao, selecao, envio ou drop bloqueia a recarga ate a proxima navegacao completa; retorno de aba oculta verifica prazo sem recarregar em segundo plano. Verificacao visual localhost indisponivel por permissao salva do navegador. Servidor local iniciado com configuracao existente.
+- Usuario autorizou commit e push em 04/11. Validacao repetida: 7/7 testes, sintaxe e diff check aprovados. Diagnostico da sessao expirada apenas investigado; este ajuste nao muda autenticacao nem concede acesso. Publicacao em producao nao executada.

@@ -6372,6 +6372,7 @@ const server = http.createServer(async (request, response) => {
   publicRootFiles.add('process-online.css');
   publicRootFiles.add('manifest.webmanifest');
   publicRootFiles.add('pwa-install.js');
+  publicRootFiles.add('idle-refresh.js');
   publicRootFiles.add('pwa-sw.js');
   if (!publicRootFiles.has(staticName) && !(staticName.startsWith("assets/") && !staticName.split("/").some(p => p.startsWith(".")))) {
     response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); response.end("Not found"); return;
