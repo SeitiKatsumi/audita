@@ -94,3 +94,66 @@ test('draft capture keeps entered data and the first attachment when the second 
     assert.equal(elements.email.getAttribute('aria-invalid'), null);
   } finally { globalThis.document = previous; }
 });
+
+
+test('pending recovery replaces the form with the app loader, blocks dismissal and restores the draft after an error', () => {
+  const source = readFileSync(new URL('../charge-analysis.js', import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf('  function renderRecoveryReport()'), source.indexOf('  function renderRecoveryGuide()'));
+  const attachment = { name: 'identidade-teste.pdf', size: 10 };
+  const state = { recovery: { busy: true, formStep: 2, attachments: { identityDocument: attachment } } };
+  let captured = 0, shown = 0, stepRestored;
+  const dialog = { addEventListener(type, callback) { this[type] = callback; }, showModal() { shown++; } };
+  const form = {};
+  const stage = { innerHTML: '<form id="chargeRecoveryForm"></form>', querySelector(selector) {
+    if (selector === '.charge-recovery-loading') return dialog;
+    if (selector === '#chargeRecoveryForm') return this.innerHTML.includes('<form') ? form : null;
+  } };
+  const render = new Function('stage', 'state', 'captureRecoveryDraft', 'assistantMessage', 'recoveryReportFormMarkup', 'recoveryStep', body + '; return renderRecoveryReport;')(
+    stage, state, () => captured++, text => text, () => '<form id="chargeRecoveryForm"></form>', (_,step) => { stepRestored = step; });
+  render();
+  assert.equal(captured, 1);
+  assert.equal(shown, 1);
+  assert.match(stage.innerHTML, /app-boot charge-recovery-loading/);
+  assert.match(stage.innerHTML, /Processando solicitação/);
+  assert.doesNotMatch(stage.innerHTML, /<form/);
+  const cancel = new Event('cancel', { cancelable: true });
+  dialog.cancel(cancel);
+  assert.equal(cancel.defaultPrevented, true);
+  state.recovery.busy = false;
+  state.recovery.error = 'Falha de teste';
+  render();
+  assert.match(stage.innerHTML, /<form/);
+  assert.doesNotMatch(stage.innerHTML, /charge-recovery-loading/);
+  assert.equal(stepRestored, 2);
+  assert.equal(state.recovery.attachments.identityDocument, attachment);
+});
+
+
+test('final step requires both nonempty attachments before submission, even if native validity is true', () => {
+  const {form,elements,sections,node} = formFixture();
+  const previous = globalThis.document;
+  globalThis.document = { createElement: node };
+  try {
+    sections[0].hidden = true; sections[2].hidden = false;
+    assert.equal(validateRecoveryForm(form, false), false);
+    assert.equal(form.dataset.step, '2');
+    assert.equal(form.focused, 'identityDocument');
+    assert.equal(elements.identityDocument.getAttribute('aria-invalid'), 'true');
+    assert.equal(elements.proofOfResidence.getAttribute('aria-invalid'), 'true');
+    const identity = { size: 10, name: 'identidade-teste.pdf' };
+    elements.identityDocument.files = [identity];
+    assert.equal(validateRecoveryForm(form, false), false);
+    assert.equal(elements.identityDocument.getAttribute('aria-invalid'), null);
+    assert.equal(elements.proofOfResidence.getAttribute('aria-invalid'), 'true');
+    elements.proofOfResidence.files = [{ size: 0, name: 'vazio.pdf' }];
+    assert.equal(validateRecoveryForm(form, false), false);
+    elements.proofOfResidence.files = [{ size: 10, name: 'residencia-teste.pdf' }];
+    assert.equal(validateRecoveryForm(form, false), true);
+    assert.equal(elements.identityDocument.files[0], identity);
+    elements.identityDocument.files = [];
+    assert.equal(validateRecoveryForm(form, false), false);
+    // A retained attachment satisfies the same requirement after returning to the form.
+    elements.identityDocument.required = false;
+    assert.equal(validateRecoveryForm(form, false), true);
+  } finally { globalThis.document = previous; }
+});

@@ -126,7 +126,8 @@ export function validateRecoveryForm(form, all = true, focus = true) {
   for (const field of form.querySelectorAll('input[name], select[name]')) {
     if (field.type === 'hidden' || field.disabled || (!all && field.closest('[data-recovery-step]')?.hidden)) continue;
     const label = ({identityDocument:'Documento de identidade',proofOfResidence:'Comprovante de residência'})[field.name] || field.closest('label')?.querySelector('span')?.textContent.replace(/\s+/g, ' ').trim() || field.name;
-    if (field.validity.valueMissing || (field.required && !['file', 'checkbox'].includes(field.type) && !field.value.trim())) errors[field.name] = `Preencha ${label.toLocaleLowerCase('pt-BR')}.`;
+    if (field.type === 'file' && field.required && !field.files?.[0]?.size) errors[field.name] = `Anexe ${label.toLocaleLowerCase('pt-BR')} para continuar.`;
+    else if (field.validity.valueMissing || (field.required && !['file', 'checkbox'].includes(field.type) && !field.value.trim())) errors[field.name] = `Preencha ${label.toLocaleLowerCase('pt-BR')}.`;
     else if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(field.value.trim())) errors[field.name] = 'Informe um e-mail completo (ex.: nome@exemplo.com).';
     else if (!field.validity.valid) errors[field.name] = field.validity.customError ? field.validationMessage : `Confira ${label.toLocaleLowerCase('pt-BR')}${field.type === 'email' ? ' (ex.: nome@exemplo.com)' : ''}.`;
     if (field.type === 'file' && field.files[0]?.size > 12 * 1024 * 1024) errors[field.name] = `${label}: envie um arquivo de até 12 MB.`;
@@ -462,14 +463,19 @@ export function buildChargeCompletionMarkup(job = {}) {
   const pdfUrl = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     ? `/api/jec/petitions/${encodeURIComponent(id)}/pdf` : '';
   const summary = job?.analysisSummary;
-  const metric = (label, value, money = false) => typeof value === 'number' && Number.isFinite(value)
-    ? `<div><dt>${escapeChargeHtml(label)}</dt><dd>${escapeChargeHtml(money ? formatChargeCurrency(value) : String(value))}</dd></div>` : '';
+  const icon = path => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  const metric = (label, value, money = false, emphasis = false) => typeof value === 'number' && Number.isFinite(value)
+    ? `<div${emphasis ? ' class="charge-completion-total"' : ""}><dt>${escapeChargeHtml(label)}</dt><dd>${escapeChargeHtml(money ? formatChargeCurrency(value) : String(value))}</dd></div>` : '';
   return `<section class="charge-analysis-finish charge-recovery-complete">
-    <h2>Sua solicitação está completa.</h2>
+    <header class="charge-completion-hero">
+      <span class="charge-completion-success-icon">${icon("M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3")}</span>
+      <div><h2>Sua solicitação está completa.</h2>
     <p>O advogado responsável iniciará a análise da documentação gerada e, havendo concordância entre as partes, realizará o protocolo perante o Tribunal competente.</p>
-    <p>Solicitação: <strong>${escapeChargeHtml(id)}</strong></p>
+    <p class="charge-completion-id">Solicitação: <strong>${escapeChargeHtml(id)}</strong></p>
+      </div>
+    </header>
     <section class="charge-completion-summary" aria-label="Resumo da análise">
-      <h3>Resumo da análise</h3>
+      <h3 class="charge-completion-section-title">${icon("M8 3h8v4H8zM8 5H5v16h14V5h-3M8 12h8M8 16h5")}Resumo da análise</h3>
       ${summary ? `<p>${summary.documentaryCoverage === 'partial' ? 'Apuração parcial, limitada aos documentos enviados.' : 'Apuração baseada nos documentos enviados e nos lançamentos que você não reconheceu.'}</p>
       <dl class="charge-completion-values">
         ${metric('Documentos analisados', summary.documentCount)}
@@ -478,21 +484,25 @@ export function buildChargeCompletionMarkup(job = {}) {
         ${metric('Principal atualizado', summary.values?.updatedPrincipal, true)}
         ${metric('Repetição em dobro com ajustes', summary.values?.doubleWithAdjustments, true)}
         ${metric('Perdas e danos — referência para revisão', summary.values?.damagesAmount, true)}
-        ${metric('Valor estimado da causa', summary.values?.estimatedClaimValue, true)}
+        ${metric('Valor estimado da causa', summary.values?.estimatedClaimValue, true, true)}
       </dl><p class="charge-completion-note">Os valores constam no documento encaminhado e estão sujeitos à revisão do advogado. Não representam garantia de restituição ou indenização.</p>`
       : '<p>Os detalhes desta solicitação estão disponíveis no PDF completo abaixo.</p>'}
     </section>
     ${pdfUrl ? `<section class="charge-completion-document" aria-label="Petição completa em PDF">
-      <h3>Sua petição completa</h3>
+      <div class="charge-completion-document-heading">
+      <div class="charge-completion-document-copy">
+      <h3 class="charge-completion-section-title">${icon("M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h6")}Sua petição completa</h3>
       <p>Consulte o mesmo PDF encaminhado ao advogado, com a petição, o relatório técnico, ${summary?.values ? 'a memória de cálculo e ' : ''}os anexos gerados.</p>
+      </div>
       <div class="charge-completion-actions">
-        <a class="primary-action" href="${pdfUrl}" target="_blank" rel="noopener noreferrer">Abrir PDF completo</a>
-        <a class="secondary-action" href="${pdfUrl}?download=1" download="peticao-completa-itau.pdf">Baixar PDF</a>
+        <a class="primary-action" href="${pdfUrl}" target="_blank" rel="noopener noreferrer">${icon("M15 3h6v6M10 14 21 3M21 14v7H3V3h7")}Abrir PDF completo</a>
+        <a class="secondary-action" href="${pdfUrl}?download=1" download="peticao-completa-itau.pdf">${icon("M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4")}Baixar PDF</a>
+      </div>
       </div>
       <iframe class="charge-completion-pdf" src="${pdfUrl}" title="Prévia da petição completa e relatório técnico" loading="lazy"></iframe>
       <p class="charge-completion-note">Se a prévia não aparecer no seu navegador, use “Abrir PDF completo”. Este documento está sujeito à revisão do advogado; a solicitação ainda não é um protocolo judicial.</p>
     </section>` : ''}
-    <button type="button" class="secondary-action" data-charge-action="restart">Iniciar nova análise</button>
+    <footer class="charge-completion-footer"><button type="button" class="secondary-action" data-charge-action="restart">${icon("M12 5v14M5 12h14")}Iniciar nova análise</button></footer>
   </section>`;
 }
 
@@ -2101,9 +2111,9 @@ if (stage) {
         <div class="charge-recovery-form-grid">
           <label class="charge-recovery-file-drop" data-recovery-file-drop>
             <span class="charge-recovery-upload-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="26" height="22" rx="3"/><circle cx="11" cy="13" r="3"/><path d="M6 22c0-5 10-5 10 0M21 11h4m-4 5h4m-4 5h3"/></svg></span>
-            <span class="charge-recovery-upload-title">Documento de identidade</span>
+            <span class="charge-recovery-upload-title">Documento de identidade <small class="charge-required-badge">Obrigatório</small></span>
             <small class="charge-recovery-upload-help">Envie uma cópia legível do seu RG ou CNH.</small>
-            <input type="file" name="identityDocument" aria-label="Anexar documento de identidade" ${attachments.identityDocument ? "" : "required"} />
+            <input type="file" name="identityDocument" aria-label="Anexar documento de identidade (obrigatório)" aria-required="true" ${attachments.identityDocument?.size > 0 ? "" : "required"} />
             <span class="charge-recovery-file-button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></svg>Selecionar arquivo</span>
             <small class="charge-recovery-drop-hint">ou arraste e solte o arquivo nesta área</small>
             <small class="charge-recovery-upload-limit">Até 12 MB por arquivo</small>
@@ -2111,9 +2121,9 @@ if (stage) {
           </label>
           <label class="charge-recovery-file-drop" data-recovery-file-drop>
             <span class="charge-recovery-upload-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 15 13-11 13 11M6 13v15h20V13M13 28V18h6v10"/></svg></span>
-            <span class="charge-recovery-upload-title">Comprovante de residência</span>
+            <span class="charge-recovery-upload-title">Comprovante de residência <small class="charge-required-badge">Obrigatório</small></span>
             <small class="charge-recovery-upload-help">Envie uma conta ou documento com seu endereço.</small>
-            <input type="file" name="proofOfResidence" aria-label="Anexar comprovante de residência" ${attachments.proofOfResidence ? "" : "required"} />
+            <input type="file" name="proofOfResidence" aria-label="Anexar comprovante de residência (obrigatório)" aria-required="true" ${attachments.proofOfResidence?.size > 0 ? "" : "required"} />
             <span class="charge-recovery-file-button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></svg>Selecionar arquivo</span>
             <small class="charge-recovery-drop-hint">ou arraste e solte o arquivo nesta área</small>
             <small class="charge-recovery-upload-limit">Até 12 MB por arquivo</small>
@@ -2154,6 +2164,22 @@ if (stage) {
   function renderRecoveryReport() {
     const previous = stage.querySelector('#chargeRecoveryForm');
     if (previous) captureRecoveryDraft(previous);
+    if (state.recovery.busy) {
+      stage.innerHTML = `
+        <dialog class="app-boot charge-recovery-loading" aria-label="Processando solicitação" aria-busy="true">
+          <img src="assets/audita-logo-original.png" alt="" />
+          <div role="status" aria-live="polite">
+            <strong>Processando solicitação…</strong>
+            <span>Estamos preparando seus documentos. Aguarde um instante.</span>
+          </div>
+          <i aria-hidden="true"></i>
+        </dialog>
+      `;
+      const loading = stage.querySelector('.charge-recovery-loading');
+      loading.addEventListener('cancel', event => event.preventDefault());
+      loading.showModal();
+      return;
+    }
     stage.innerHTML = `
       <div class="charge-analysis-conversation charge-recovery-conversation compact">
         ${assistantMessage(`
