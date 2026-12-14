@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Simulador local · Audita</title>
+  <link rel="stylesheet" href="painel.css">
+  <script type="module" src="simulador.js"></script>
+</head>
+<body class="sim">
+  <header><img src="audita.png" alt="" width="40" height="40"><strong>Audita</strong><span class="brand">Simulador local</span></header>
+  <main>
+    <span class="court">TESTE · NÃO PROTOCOLAR</span>
+    <h1>Juizado Especial Cível</h1>
+    <p>Campinas, SP · DEMO-SP-001</p>
+    <p>Esta página não tem conexão com o tribunal. Use apenas dados fictícios. Acompanhe o Codex no painel lateral.</p>
+    <section class="progress" id="inicio">
+      <h2>Novo atendimento</h2>
+      <button type="button" class="primary" id="abrir">Petição inicial</button>
+    </section>
+    <section class="progress" id="dados" hidden>
+      <h2>Cadastro da petição</h2>
+      <fieldset>
+        <legend>Parte autora</legend>
+        <label>Nome completo<input autocomplete="off" required></label>
+        <label>Cidade<input autocomplete="off" required></label>
+        <label>UF<input autocomplete="off" maxlength="2" required></label>
+      </fieldset>
+      <label>Valor da causa (R$)<input autocomplete="off" required></label>
+      <button type="button" class="primary" id="avancar">Próxima etapa</button>
+    </section>
+    <section class="progress" id="revisao" hidden aria-live="polite">
+      <h2>Revisão da petição</h2>
+      <p id="resumo"></p>
+      <p>Fim da simulação. Nenhum dado foi enviado ao tribunal.</p>
+      <button type="button" disabled>Protocolar</button>
+    </section>
+  </main>
+</body>
+</html>

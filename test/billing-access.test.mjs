@@ -20,7 +20,7 @@ function fallbackUsers() {
   ];
 }
 
-test("active Standard subscription grants access and annual legal support", async () => {
+test("active annual Standard grants platform access without an Itaú purchase", async () => {
   const service = createBillingAccessService();
   const access = await service.getEntitlement(MEMBER, {
     planId: "standard",
@@ -29,7 +29,7 @@ test("active Standard subscription grants access and annual legal support", asyn
   });
   assert.equal(access.entitled, true);
   assert.equal(access.source, "subscription");
-  assert.equal(access.annualItauLegalSupport, true);
+  assert.equal(access.annualItauLegalSupport, false);
 });
 
 test("past due subscription does not grant protected analysis access", async () => {

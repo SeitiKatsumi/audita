@@ -30,6 +30,13 @@ export function requireLawyer(user) {
   if (user.role !== "lawyer") throw queueError(403, "Acesso exclusivo para advogados autorizados pela Audita.");
 }
 
+export function requireLawyerPanelAccess(user) {
+  if (user?.role !== "super_admin") requireLawyer(user);
+}
+
+const canReviewJob = `(COALESCE(lawyer_id = $1, false) OR ($2::boolean AND user_id = $1 AND tenant_id = $3))`;
+const reviewParams = user => [user.id, user.role === "super_admin", user.tenant_id];
+
 export function createLawyerQueueService({ getDb }) {
   function db() {
     const { pool, dbReady } = getDb();
@@ -55,17 +62,20 @@ export function createLawyerQueueService({ getDb }) {
   }
 
   async function list(user) {
-    if (user?.role !== "super_admin") requireLawyer(user);
+    requireLawyerPanelAccess(user);
     // ponytail: listagem integral; paginar quando o volume de atendimentos exigir.
     // A fila central mostra apenas localização até o advogado assumir o atendimento.
     return (await db().query(`SELECT id, status, created_at, claimed_at, filed_at, protocol_number,
       claimant->>'uf' AS uf, claimant->>'city' AS city,
       claimant->>'moduleLabel' AS module_label,
-      CASE WHEN lawyer_id = $1 THEN claimant->>'fullName' END AS client_name,
-      CASE WHEN lawyer_id = $1 THEN (SELECT jsonb_agg(item->>'name') FROM jsonb_array_elements(source_documents) item) END AS sources,
-      lawyer_id = $1 AS mine
-      FROM audita_lawyer_jobs WHERE $2::boolean OR (status = 'queued' AND (claimant->>'lawyerUserId' IS NULL OR claimant->>'lawyerUserId' = ($1::bigint)::text)) OR lawyer_id = $1
-      ORDER BY created_at DESC`, [user.id, user.role === "super_admin"])).rows;
+      CASE WHEN access.can_review THEN claimant->>'fullName' END AS client_name,
+      CASE WHEN access.can_review THEN (SELECT jsonb_agg(item->>'name' ORDER BY position)
+        FROM jsonb_array_elements(source_documents) WITH ORDINALITY AS source(item, position)) END AS sources,
+      lawyer_id = $1 AS mine, access.can_review
+      FROM audita_lawyer_jobs
+      CROSS JOIN LATERAL (SELECT ${canReviewJob} AS can_review) access
+      WHERE $2::boolean OR (status = 'queued' AND (claimant->>'lawyerUserId' IS NULL OR claimant->>'lawyerUserId' = ($1::bigint)::text)) OR lawyer_id = $1
+      ORDER BY created_at DESC`, reviewParams(user))).rows;
   }
 
   async function claim(user, id) {
@@ -79,19 +89,36 @@ export function createLawyerQueueService({ getDb }) {
     return result.rows[0];
   }
 
-  async function document(user, id, name) {
+  async function filingFields(user, id) {
     requireLawyer(user);
+    const result = await db().query(`SELECT
+      claimant->>'fullName' AS "fullName", claimant->>'document' AS document,
+      claimant->>'email' AS email, claimant->>'phone' AS phone,
+      claimant->>'postalCode' AS "postalCode", claimant->>'street' AS street,
+      COALESCE(claimant->>'addressNumber', claimant->>'number') AS "addressNumber",
+      COALESCE(claimant->>'addressComplement', claimant->>'complement') AS "addressComplement",
+      COALESCE(claimant->>'district', claimant->>'neighborhood') AS district,
+      claimant->>'city' AS city, claimant->>'uf' AS uf, claimant->'caseValue' AS "caseValue"
+      FROM audita_lawyer_jobs WHERE id = $1 AND lawyer_id = $2 AND status = 'claimed'`, [id, user.id]);
+    if (!result.rows[0]) throw queueError(404, "Petição não encontrada entre seus atendimentos em aberto.");
+    return result.rows[0];
+  }
+
+  async function document(user, id, name) {
+    requireLawyerPanelAccess(user);
+    const params = [...reviewParams(user), id];
     const columns = { report: "report_pdf", powerOfAttorney: "power_of_attorney_pdf", agreement: "agreement_pdf" };
     if (/^source-\d+$/.test(name)) {
-      const result = await db().query(`SELECT source_documents->$3::int AS document FROM audita_lawyer_jobs WHERE id = $1 AND lawyer_id = $2`, [id, user.id, Number(name.slice(7))]);
+      const result = await db().query(`SELECT source_documents->$5::int AS document FROM audita_lawyer_jobs
+        WHERE id = $4 AND ${canReviewJob}`, [...params, Number(name.slice(7))]);
       const source = result.rows[0]?.document;
       if (!source) throw queueError(404, "Documento não encontrado.");
       return { bytes: Buffer.from(source.base64, "base64"), name: source.name, type: source.type };
     }
     if (!Object.hasOwn(columns, name)) throw queueError(404, "Documento não encontrado.");
     const result = await db().query(`SELECT ${columns[name]} AS pdf, power_of_attorney_pdf, source_documents, claimant FROM audita_lawyer_jobs
-      WHERE id = $1 AND lawyer_id = $2`, [id, user.id]);
-    if (!result.rows[0]) throw queueError(404, "Solicitação não encontrada entre seus casos.");
+      WHERE id = $4 AND ${canReviewJob}`, params);
+    if (!result.rows[0]) throw queueError(404, "Documento não encontrado entre seus casos.");
     return { bytes: name === "report" ? await completeItauReport(result.rows[0]) : result.rows[0].pdf, name: `${name}.pdf`, type: "application/pdf" };
   }
 
@@ -114,5 +141,5 @@ export function createLawyerQueueService({ getDb }) {
     if (!result.rows[0]) throw queueError(409, "O caso não está disponível para conclusão por sua conta.");
     return result.rows[0];
   }
-  return { submit, list, claim, document, customerReport, complete };
+  return { submit, list, claim, filingFields, document, customerReport, complete };
 }

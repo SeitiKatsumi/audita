@@ -83,7 +83,7 @@ export function createBillingAccessService({
         source: "subscription",
         planId: "standard",
         interval: text(subscription.interval),
-        annualItauLegalSupport: subscription.interval === "annual",
+        annualItauLegalSupport: false,
       };
     }
 

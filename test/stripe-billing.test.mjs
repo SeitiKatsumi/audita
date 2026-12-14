@@ -170,13 +170,20 @@ test("Itaú checkout is a case-bound one-time payment available to members", asy
     tierId: "itau-cobrancas-faixa-2",
     caseIds: ["case-1", "case-2"],
     claimAmountCents: 1500000,
+    expectedAmountCents: 99900,
+    subscriber: true,
     requestId: "itau-request-1",
   });
 
   const checkout = calls[1];
   assert.equal(result.kind, "itau_charge_service");
   assert.equal(checkout.body.get("mode"), "payment");
-  assert.equal(checkout.body.get("line_items[0][price]"), "price_itau_tier_2");
+  assert.equal(checkout.body.has("line_items[0][price]"), false);
+  assert.equal(checkout.body.get("line_items[0][price_data][unit_amount]"), "99900");
+  assert.equal(checkout.body.get("line_items[0][price_data][currency]"), "brl");
+  assert.equal(checkout.body.get("payment_method_types[0]"), "card");
+  assert.equal(checkout.body.get("metadata[itau_mode]"), "fixed");
+  assert.equal(checkout.body.get("metadata[itau_amount_cents]"), "99900");
   assert.equal(checkout.body.get("metadata[itau_tier_id]"), "itau-cobrancas-faixa-2");
   assert.equal(checkout.body.get("metadata[itau_claim_cents]"), "1500000");
   assert.equal(checkout.body.get("metadata[itau_case_ids_1]"), '["case-1","case-2"]');
@@ -184,7 +191,42 @@ test("Itaú checkout is a case-bound one-time payment available to members", asy
   assert.match(checkout.body.get("success_url"), /itau_checkout=success/);
 });
 
-test("paid Itaú checkout grants only the purchased cases", async () => {
+test("Itaú checkout rechecks active subscribers and rejects stale or forged discounts before contacting Stripe", async () => {
+  let access, checkout;
+  const service = createStripeBillingService({
+    env: configuredEnv(),
+    chatAccessService: { getAccess: async (auth, options) => {
+      assert.equal(auth, AUTH);
+      assert.equal(options.includeTestAccess, false);
+      return access;
+    }},
+    fetchImpl: async (url, options) => {
+      if (url.endsWith("/v1/customers")) return response({ id: "cus_itau" });
+      checkout = new URLSearchParams(options.body);
+      return response({ id: "cs_itau", url: "https://checkout.stripe.com/c/pay/cs_itau" });
+    },
+  });
+  const input = {kind:"itau_charge_service", tierId:"itau-cobrancas-faixa-3", caseIds:["case-subscriber"],
+    claimAmountCents:3000000, expectedAmountCents:49950, subscriber:true};
+  for (access of [
+    { source:"test", active:true },
+    { source:"entitlement", active:true, planId:"chat-experiment" },
+    { source:"entitlement", active:false, planId:"chat-essential" },
+    { source:"legacy", allowed:false },
+  ]) {
+    assert.equal((await service.createCheckoutSession(AUTH, input)).reason, "itau_price_changed");
+    assert.equal(checkout, undefined);
+  }
+  for (access of [{source:"legacy", allowed:true}, {source:"entitlement", active:true, planId:"chat-essential"}]) {
+    assert.deepEqual(await service.itauCaseAccessState(AUTH, input.caseIds), { entitled:false, source:"none", subscriber:true });
+    assert.equal((await service.createCheckoutSession(AUTH, {...input, expectedAmountCents:99900})).reason, "itau_price_changed");
+    await service.createCheckoutSession(AUTH, input);
+    assert.equal(checkout.get("line_items[0][price_data][unit_amount]"), "49950");
+    assert.equal(checkout.get("metadata[itau_amount_cents]"), "49950");
+  }
+});
+
+test("paid Itaú checkout binds the confirmed price to the buyer, tenant and purchased cases", async () => {
   const now = 1_800_000_000_000;
   const member = { ...AUTH, user: { ...AUTH.user, role: "member" } };
   const event = {
@@ -196,10 +238,16 @@ test("paid Itaú checkout grants only the purchased cases", async () => {
         id: "cs_itau_1",
         customer: "cus_itau_1",
         client_reference_id: "tenant-1",
+        mode: "payment",
+        amount_total: 49950,
+        currency: "brl",
         payment_status: "paid",
         metadata: {
           audita_tenant_id: "tenant-1",
+          audita_user_id: member.user.id,
           purchase_kind: "itau_charge_service",
+          itau_mode: "fixed",
+          itau_amount_cents: "49950",
           itau_tier_id: "itau-cobrancas-faixa-1",
           itau_claim_cents: "900000",
           itau_case_ids_1: '["case-paid"]',
@@ -211,6 +259,12 @@ test("paid Itaú checkout grants only the purchased cases", async () => {
   const signature = stripeSignature(payload, "whsec_example", Math.floor(now / 1000));
   const service = createStripeBillingService({ env: configuredEnv(), now: () => now });
 
+  for (const change of [{payment_status:"no_payment_required"}, {currency:"usd"}, {amount_total:99900},
+    {amount_total:19900}, {client_reference_id:"tenant-2"}, {mode:"subscription"}]) {
+    const wrong = JSON.stringify({...event, id:crypto.randomUUID(), data:{object:{...event.data.object,...change}}});
+    assert.equal((await service.handleWebhook(wrong, stripeSignature(wrong,"whsec_example",event.created))).status,"ignored");
+    assert.equal((await service.itauCaseAccessState(member, ["case-paid"])).entitled,false);
+  }
   const webhook = await service.handleWebhook(payload, signature);
   const purchased = await service.itauCaseAccessState(member, ["case-paid"]);
   const other = await service.itauCaseAccessState(member, ["case-other"]);
@@ -218,7 +272,20 @@ test("paid Itaú checkout grants only the purchased cases", async () => {
   assert.equal(webhook.status, "processed");
   assert.equal(purchased.entitled, true);
   assert.equal(purchased.source, "itau_charge_service");
+  assert.equal(purchased.mode, "fixed");
+  assert.equal(purchased.paidCents, 49950);
   assert.equal(other.entitled, false);
+  assert.equal((await service.itauCaseAccessState({...member,tenantId:"tenant-2"},["case-paid"])).entitled,false);
+  assert.equal((await service.itauCaseAccessState({...member,user:{...member.user,id:"other"}},["case-paid"],{verifiedOwner:true})).entitled,false);
+  assert.equal((await service.itauCaseAccessState(member,["case-paid","case-other"])).entitled,false);
+  const legacy = event.data.object;
+  delete legacy.metadata.itau_mode;
+  delete legacy.metadata.itau_amount_cents;
+  legacy.amount_total = 19900;
+  legacy.metadata.itau_case_ids_1 = '["case-legacy"]';
+  const old = JSON.stringify({...event,id:"evt_legacy"});
+  assert.equal((await service.handleWebhook(old,stripeSignature(old,"whsec_example",event.created))).status,"processed");
+  assert.equal((await service.itauCaseAccessState(member,["case-legacy"])).mode,"legacy");
 });
 
 test("paid lawyer kit checkout grants permanent tenant access", async () => {
@@ -300,17 +367,18 @@ test("Standard subscription does not replace the Itaú case purchase", async () 
   assert.deepEqual(await service.itauCaseAccessState(AUTH, ["case-unpaid"]), {
     entitled: false,
     source: "none",
+    subscriber: false,
   });
 });
 
-test('annual Itaú benefit dispenses with the case purchase; tester and monthly access do not', async () => {
+test('annual, monthly and test grants cannot replace an Itaú payment', async () => {
   for (const access of [
     {entitled:true,source:'subscription',annualItauLegalSupport:true},
     {entitled:true,source:'subscription',annualItauLegalSupport:false},
     {entitled:true,source:'tester'},
   ]) {
     const service = createStripeBillingService({ env: configuredEnv(), accessService:{getEntitlement:async()=>access} });
-    assert.equal((await service.itauCaseAccessState(AUTH,['fixture'])).entitled, access.annualItauLegalSupport === true);
+    assert.equal((await service.itauCaseAccessState(AUTH,['fixture'])).entitled, false);
   }
 });
 

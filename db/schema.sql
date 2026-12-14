@@ -25,6 +25,22 @@ ALTER TABLE audita_users
   ADD CONSTRAINT audita_users_role_check
   CHECK (role IN ('super_admin', 'owner', 'admin', 'analyst', 'member', 'lawyer'));
 
+CREATE TABLE IF NOT EXISTS audita_support_chats (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id BIGINT NOT NULL REFERENCES audita_tenants(id),
+  user_id BIGINT NOT NULL REFERENCES audita_users(id),
+  thread_id UUID NOT NULL,
+  lawyer_id BIGINT REFERENCES audita_users(id),
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','claimed','closed')),
+  transcript JSONB NOT NULL,
+  replies JSONB NOT NULL DEFAULT '[]',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (tenant_id, user_id, thread_id),
+  CHECK ((status = 'queued') = (lawyer_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS audita_support_inbox ON audita_support_chats (lawyer_id, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS audita_lawyer_jobs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id BIGINT NOT NULL REFERENCES audita_tenants(id),

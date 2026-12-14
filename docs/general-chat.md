@@ -1,6 +1,14 @@
 # Chat geral generativo
 
-Implementação local de 30/09/2026. O chat conversa e usa ferramentas gerais; serviços Audita são apenas links para seus módulos. Não coleta dados para atendimento, emite certidões, cria casos ou contrata serviços. Voz fora do escopo.
+O chat conversa e usa ferramentas gerais. Para os serviços Audita, explica o caminho e oferece links para os módulos. A IA não coleta dados cadastrais, emite certidões, protocola nem contrata serviços.
+
+## Atendimento flutuante
+
+O botão no canto inferior direito usa o mesmo chat, autenticação, planos, anexos e ditado. O histórico de atendimento fica separado da conversa principal. A saudação inicial é local e não consome mensagem. Em telas até 680 px, o atendimento abre em tela cheia.
+
+O contexto da IA combina os módulos e segmentos da Central, preços e cotas de \`CHAT_PLANS\`, uso da interface e informações do [site institucional](https://auditainteligente.com.br/#sobre), [termos](https://auditainteligente.com.br/termos-de-uso) e [privacidade](https://auditainteligente.com.br/politica-de-privacidade). Rever os textos ao alterar serviços e contatos.
+
+O servidor busca, na mensagem do usuário, situações pessoais com risco jurídico imediato, como audiência, despejo ou prazo para recurso nas próximas horas. Uma solicitação genérica de advogado não basta. A opção só aparece após a resposta da IA. O botão confirma o compartilhamento da conversa salva em texto. A fila do [painel do advogado](lawyer-panel.md) assume a continuação por texto, sem chamadas adicionais à IA. Enquanto o atendimento estiver aberto, a conversa fica protegida contra exclusão. Após o encerramento, excluir o histórico pessoal não apaga o registro do atendimento encaminhado.
 
 ## Modelos e ferramentas
 
@@ -12,6 +20,8 @@ Implementação local de 30/09/2026. O chat conversa e usa ferramentas gerais; s
 
 ## Persistência e segurança
 
+O microfone do compositor grava enquanto o botão estiver pressionado, por até um minuto. Ao soltar, o áudio é transcrito pela integração OpenAI existente e o texto é acrescentado ao rascunho. O Audita processa o áudio em memória e contabiliza o uso da transcrição. A mensagem só entra no chat quando o usuário a envia.
+
 `general-chat.js` usa APIs autenticadas de conversa, documento e arquivo. Histórico/artefatos ficam sob `getPdfRoot()/chat`, no volume privado de PDFs existente, com criptografia autenticada vinculada a tenant, usuário e identificador. Resultados de reserva também são criptografados, preservando replay sem outra chamada. A migração documental existente remove o teto de 20 páginas da restrição SQL, preservando os registros criptografados. Em instalações com migração automática desativada, aplicar essa migração antes da publicação.
 
 Chave: `AUDITA_CHAT_DOCUMENTS_ENCRYPTION_KEY`, com fallback para IR, importação e perfil. Preservar a chave e o volume nos reinícios/deploys. A ausência de chave bloqueia armazenamento; não há fallback em texto puro. Anexos originais continuam criptografados na tabela documental existente. Arquivos Office enviados temporariamente à OpenAI são removidos após a resposta; `store:false` é usado em Responses.
@@ -22,7 +32,7 @@ Histórico acessível em desktop e celular, incluindo importação do histórico
 
 ## Limites e recuperação
 
-Máximo de 100 mensagens salvas/conversa; últimas 40 enviadas ao modelo, com até 12.000 caracteres por mensagem histórica. Nova mensagem até 5.000 caracteres. Texto anexo até 80.000 caracteres por arquivo no contexto. Resposta até 10.000 tokens, oito chamadas de ferramenta e oito artefatos de até 20 MB.
+Máximo de 100 mensagens salvas por conversa. Até 40 mensagens anteriores seguem no contexto do modelo, com até 12.000 caracteres por mensagem histórica. O chat envia o texto da mensagem nova inteiro, sujeito ao limite HTTP de 3 MiB por requisição e à capacidade de contexto do modelo. Texto anexo até 80.000 caracteres por arquivo no contexto. Resposta até 10.000 tokens, oito chamadas de ferramenta e oito artefatos de até 20 MB.
 
 Reservas e cotas de mensagens permanecem. Uma resposta concluída consome uma mensagem; páginas da leitura inicial são registradas sem limite ou desconto de saldo. Documentos textuais têm leitura local; PDF/imagem/Office têm leitura inicial Luna e o original é disponibilizado ao modelo para a tarefa. Prompts estáveis aproveitam cache do provedor; tokens e tipos de ferramenta entram no registro de uso. As tarifas novas e as cobranças específicas de ferramentas precisam de cadastro no painel para apuração financeira completa; mensagens não representam custo fixo de inferência.
 

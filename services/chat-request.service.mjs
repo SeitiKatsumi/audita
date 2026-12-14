@@ -12,12 +12,12 @@ export function createChatRequestService({ accessService, getDocumentContext } =
     check(id(body.requestId), 'chat_invalid_request_id');
     check(Array.isArray(body.messages) && body.messages.length > 0 && body.messages.length <= 24, 'chat_invalid_messages');
     const messages = body.messages.map(message => {
-      check(message && ['user', 'assistant'].includes(message.role) && typeof message.content === 'string'
-        && message.content.trim().length > 0 && message.content.length <= 5000, 'chat_invalid_messages');
-      return { role: message.role, content: message.content.trim() };
+      check(message && ['user', 'assistant'].includes(message.role) && typeof message.content === 'string', 'chat_invalid_messages');
+      const content = message.content.trim();
+      check(content.length > 0, 'chat_invalid_messages');
+      return { role: message.role, content };
     });
     check(messages.at(-1).role === 'user', 'chat_invalid_messages');
-    check(messages.reduce((total, message) => total + message.content.length, 0) <= 32000, 'chat_context_too_large');
     let caseContext = null;
     if (body.caseContext != null) {
       check(typeof body.caseContext === 'object' && !Array.isArray(body.caseContext), 'chat_invalid_context');
@@ -32,7 +32,7 @@ export function createChatRequestService({ accessService, getDocumentContext } =
     check(body.threadId == null || id(body.threadId),'chat_invalid_thread');
     check(body.mode == null || ['auto','quick','deep'].includes(body.mode),'chat_invalid_mode');
     check(body.documentIds == null || (Array.isArray(body.documentIds)&&body.documentIds.every(id)&&new Set(body.documentIds).size===body.documentIds.length),'chat_invalid_document_ids');
-    const input = { threadId:body.threadId,mode:'auto',documentIds:body.documentIds||[], requestId: body.requestId, messages, caseContext,
+    const input = { threadId:body.threadId,mode:'auto',support:body.support===true,documentIds:body.documentIds||[], requestId: body.requestId, messages, caseContext,
       browserSessionId: body.browserSessionId ?? null, documentId: body.documentId ?? null, documentContext: '' };
     const held = await accessService.reserve(auth, { requestId: input.requestId, kind: 'messages', quantity: 1 });
     if (held.status === 'completed') return held.result;

@@ -1,5 +1,9 @@
 # Deploy
 
+## Publicação consolidada de 14/12/2026
+
+O novo atendimento usa `audita_support_chats` e o índice `audita_support_inbox` de `db/schema.sql`. Aplicar a criação aditiva quando a migração automática estiver desabilitada. Preservar as chaves do chat, autenticação, volumes e configuração do checkout. Conservar os quatro PDFs LFS reais no pacote privado. A imagem anterior 203 pode voltar a operar mantendo a nova tabela intacta. O aplicativo entrega a API da extensão, cuja instalação é individual conforme [o guia dos advogados](lawyer-panel.md).
+
 ## Ampliação estadual CPF/CNPJ — 16/10/2026
 
 Publicação autorizada pelo usuário, PR29. Cobertura homologada de35 opções CPF/12UFs e14 CNPJ/6UFs;27 portais oficiais complementares, sem promessa de emissão automática nacional.612 testes Node/PGlite aprovados, Chrome desktop/mobile com provedores fictícios e revisão independente concluída. Sem migração, dependência ou mudança de env/volumes. ProcessOnline permanece desativado. Backup atual, imagem de rollback, CI e verificação de saúde/banco/auth/cobertura/ativos pendentes de registro antes da entrega.
@@ -269,3 +273,6 @@ Usuario autorizou publicar todos os ajustes locais: Central com filtros/icones/c
 
 ## 2026-11-03 — Publicacao autorizada: finalizacao Itau
 Codex, base main707a2f8/producao198. Publicar loading, conclusao reorganizada e anexos obrigatorios com indicacao visual, preservando alteracoes anteriores. Sem migracao, dependencia ou mudanca de preco/configuracao/perfil. Backup/rollback198 e pacote com4PDFsLFS reais; suite versionada em execucao e verificacao final HTTPS obrigatoria. Artefatos S:/CodexBuilds/Audita-itau-release-20261103.
+
+- Publicado e conferido: mainfd3fb1de37b9374d3a6ce2616d89ce6e7a00fbd9 enviada ao GitHub, CI41685027447 aprovado, CapRover199.780/780 testes versionados com PGlite, zero skips. Pacote362764837bytes do commit exato com4PDFsLFS reais. Backup290092518bytes/SHA256 e652entradas restauraveis em /captain/data/audita-backups/20261103-itau-release, rollback198.65variaveis/2volumes/portas/hooks/webhook originais preservados; ProcessOnline desativado como antes.
+- Conferencia HTTPS apos restauracao final:200/runtimefd3fb1d/banco pronto/auth obrigatoria,36assets identicos ao pacote,8arquivos internos e4PDFs com header/tamanho/SHA256 verificados,7rotas privadas401/404. Local3000 mesmoSHA/3assets, banco/auth/configuracao privada preservados. Anexos obrigatorios, loading e conclusao atualizados. Sem consulta paga, assinatura juridica ou protocolo real nos testes. Reinicializacao teve502 transitorio recuperado; erro antigo No such container observado no historico do Swarm, servico completed/healthy na verificacao. Registro final documental local, sem novo push/deploy.

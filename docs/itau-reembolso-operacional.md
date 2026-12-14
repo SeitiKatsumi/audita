@@ -1,5 +1,13 @@
 # Revisao de cobrancas Itau
 
+## Contratação após a simulação no painel
+
+Para novas análises em `#analise-cobrancas`, as três faixas servem apenas para verificar elegibilidade. A oferta em [Modelo comercial](modelo-comercial.md) vem de `ITAU_CHARGE_PRICING` no catálogo. Dívidas bancárias e kit profissional têm preços próprios.
+
+- A rota exclusiva `POST /api/itau-refund/checkout` confere a titularidade de todos os casos, os lançamentos e a faixa. No modo `fixed`, compara o preço exibido com a assinatura no servidor e cria a sessão com valor em centavos. Só o pagamento confirmado pelo webhook libera o pedido. Identificadores antigos de preço por faixa não são usados.
+- No modo `success` não há sessão Stripe. A escolha permite preparar os documentos. A cobrança de honorários depende da recuperação efetiva e não gera débito automático.
+- A seleção acompanha os casos em memória até o envio. A vida útil da análise é de seis horas, limitada também a reinícios do processo. No envio, a modalidade e os valores integram o registro de aceite e o contrato da fila do advogado. As minutas anteriores são preservadas. Não repetir uma cobrança se o pagamento tiver sido concluído e a análise não estiver disponível.
+
 ## Objetivo desta fase
 
 O modulo ajuda o consumidor a:

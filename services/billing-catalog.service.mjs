@@ -64,9 +64,6 @@ export const BILLING_PLANS = Object.freeze([
       "Simula\u00e7\u00e3o, relat\u00f3rio e orienta\u00e7\u00e3o de pr\u00f3ximos passos",
       "Ferramentas inclu\u00eddas conforme disponibilidade",
     ],
-    annualBenefits: [
-      "Suporte de advogado parceiro para o caso Ita\u00fa inclu\u00eddo",
-    ],
   },
 ]);
 
@@ -95,36 +92,31 @@ export const CREDIT_PACKS = Object.freeze([
   },
 ]);
 
+export const ITAU_CHARGE_PRICING = Object.freeze({
+  fullPrice: money(99900),
+  subscriberPrice: money(49950),
+  discountPercent: 50,
+  successFeePercent: 30,
+});
+
 export const ITAU_CHARGE_SERVICE_TIERS = Object.freeze([
   {
     id: "itau-cobrancas-faixa-1",
     name: "Faixa 1",
     minimumClaimCents: 299900,
     maximumClaimCents: 1000000,
-    discountPercent: 50,
-    fullPrice: money(39800),
-    price: money(19900),
-    priceEnv: "STRIPE_PRICE_ITAU_CHARGE_TIER_1",
   },
   {
     id: "itau-cobrancas-faixa-2",
     name: "Faixa 2",
     minimumClaimCents: 1000001,
     maximumClaimCents: 2000000,
-    discountPercent: 50,
-    fullPrice: money(79999),
-    price: money(39999),
-    priceEnv: "STRIPE_PRICE_ITAU_CHARGE_TIER_2",
   },
   {
     id: "itau-cobrancas-faixa-3",
     name: "Faixa 3",
     minimumClaimCents: 2000001,
     maximumClaimCents: 3200000,
-    discountPercent: 30,
-    fullPrice: money(85571),
-    price: money(59900),
-    priceEnv: "STRIPE_PRICE_ITAU_CHARGE_TIER_3",
   },
 ]);
 
@@ -231,21 +223,6 @@ function publicPack(pack, env, configuration) {
   };
 }
 
-function publicItauTier(tier, env, configuration) {
-  const stripeConfigured = isStripePriceId(envValue(env, tier.priceEnv));
-  return {
-    id: tier.id,
-    name: tier.name,
-    minimumClaimCents: tier.minimumClaimCents,
-    maximumClaimCents: tier.maximumClaimCents,
-    discountPercent: tier.discountPercent,
-    fullPrice: publicPrice(tier.fullPrice),
-    price: publicPrice(tier.price),
-    stripeConfigured,
-    checkoutAvailable: Boolean(configuration.checkoutReady && stripeConfigured),
-  };
-}
-
 function publicItauLawyerKit(env, configuration) {
   const stripeConfigured = isStripePriceId(envValue(env, ITAU_LAWYER_KIT.priceEnv));
   return {
@@ -282,7 +259,7 @@ export function getPublicBillingCatalog(env = process.env) {
       includedCreditsRollover: false,
       paidOperationsRequireConfirmation: true,
       legalServicesIncluded: false,
-      annualItauLegalSupportIncluded: true,
+      annualItauLegalSupportIncluded: false,
       legalRepresentationIncluded: false,
     },
     plans: BILLING_PLANS.map((plan) => publicPlan(plan, env, configuration)),
@@ -295,9 +272,9 @@ export function getPublicBillingCatalog(env = process.env) {
       kind: "itau_charge_service",
       name: "Análise de cobranças indevidas Itaú",
       billingType: "one_time",
-      tiers: ITAU_CHARGE_SERVICE_TIERS.map((tier) =>
-        publicItauTier(tier, env, configuration),
-      ),
+      ...ITAU_CHARGE_PRICING,
+      checkoutAvailable: configuration.checkoutReady && configuration.webhookReady && !configuration.demoMode,
+      tiers: ITAU_CHARGE_SERVICE_TIERS,
     },
     itauLawyerKit: publicItauLawyerKit(env, configuration),
   };
@@ -362,18 +339,11 @@ export function resolveBillingSelection(input = {}, env = process.env) {
     const tierId = String(input.tierId || "").trim();
     const tier = ITAU_CHARGE_SERVICE_TIERS.find((candidate) => candidate.id === tierId);
     if (!tier) return { invalid: true, reason: "invalid_itau_service_tier" };
-    const priceId = envValue(env, tier.priceEnv);
-    if (!isStripePriceId(priceId)) {
-      return { unavailable: true, reason: "stripe_price_not_configured" };
-    }
     return {
       kind,
       id: tier.id,
-      priceId,
       credits: 0,
-      amount: tier.price,
-      fullPrice: tier.fullPrice,
-      discountPercent: tier.discountPercent,
+      amount: ITAU_CHARGE_PRICING.fullPrice,
       minimumClaimCents: tier.minimumClaimCents,
       maximumClaimCents: tier.maximumClaimCents,
     };
@@ -421,16 +391,6 @@ export function resolveBillingProductFromPrice(priceId, env = process.env) {
   for (const pack of CREDIT_PACKS) {
     if (envValue(env, pack.priceEnv) === normalizedPriceId) {
       return resolveBillingSelection({ kind: "credit_pack", packId: pack.id }, env);
-    }
-  }
-
-
-  for (const tier of ITAU_CHARGE_SERVICE_TIERS) {
-    if (envValue(env, tier.priceEnv) === normalizedPriceId) {
-      return resolveBillingSelection(
-        { kind: "itau_charge_service", tierId: tier.id },
-        env,
-      );
     }
   }
 

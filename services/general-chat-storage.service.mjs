@@ -40,7 +40,7 @@ export function createGeneralChatStorage({ root = join(getPdfRoot(), 'chat'), en
     const threads=[];
     for(const name of names.filter(n=>n.endsWith('.enc'))) {
       const t=await getThread(auth,name.slice(0,-4));
-      threads.push({id:t.id,title:t.title,updatedAt:t.updatedAt});
+      threads.push({id:t.id,title:t.title,updatedAt:t.updatedAt,support:t.support===true});
     }
     return threads.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,100);
   }

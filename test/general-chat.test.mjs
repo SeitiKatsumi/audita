@@ -5,9 +5,44 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {PDFDocument} from 'pdf-lib';
+import {bindChatImagePaste,copyChatText} from '../general-chat.js';
 import {createGeneralChatStorage} from '../services/general-chat-storage.service.mjs';
 import {createGeneralChatService,selectChatModel,GENERAL_CHAT_MODULES} from '../services/general-chat.service.mjs';
 const auth={tenantId:1,user:{id:5}},other={tenantId:1,user:{id:6}},env={AUDITA_CHAT_DOCUMENTS_ENCRYPTION_KEY:'fictitious-key-'.repeat(4)};
+test('copy falls back when clipboard permission is denied and restores focus',async t=>{
+ const text='Resposta fictícia.';
+ let selection, removed=0, restored=0, canCopy=true;
+ const field={style:{},focus(){},select(){},setSelectionRange(start,end){selection=[start,end];},remove(){removed++;}};
+ t.mock.getter(globalThis,'navigator',()=>({clipboard:{writeText:async()=>{throw new Error('Permission denied');}}}));
+ globalThis.document={
+   createElement:()=>field,activeElement:{focus(){restored++;}},body:{append(){}},
+   execCommand(command){assert.equal(command,'copy');assert.equal(field.value,text);assert.deepEqual(selection,[0,text.length]);return canCopy;},
+ };
+ t.after(()=>{delete globalThis.document;});
+ await copyChatText(text);
+ canCopy=false;
+ await assert.rejects(copyChatText(text),/selecionar e copiar/);
+ assert.equal(removed,2);
+ assert.equal(restored,2);
+});
+test('pasted images enter the attachment queue while normal text paste is untouched',async()=>{
+ const input=new EventTarget(), queued=[];
+ let busy=false, unsupported=false;
+ bindChatImagePaste(input,{addFiles:files=>queued.push(...files),isBusy:()=>busy,onUnsupported:()=>{unsupported=true;}});
+ const paste=(...files)=>input.dispatchEvent(Object.assign(new Event('paste',{cancelable:true}),{clipboardData:{files}}));
+ const image=new File(['fictional bytes'],'capture',{type:'image/png'});
+ const jpeg=new File(['fictional JPEG'],'foto.jpg',{type:'image/jpeg'});
+ assert.equal(paste(),true);
+ assert.equal(paste(image,jpeg),false);
+ assert.deepEqual(queued.map(file=>file.name),['imagem-colada.png','foto.jpg']);
+ assert.equal(queued[0].type,image.type);
+ assert.equal(await queued[0].text(),await image.text());
+ assert.equal(paste(new File(['fictional gif'],'capture.gif',{type:'image/gif'})),false);
+ assert.equal(unsupported,true);
+ busy=true;
+ assert.equal(paste(image),false);
+ assert.equal(queued.length,2);
+});
 test('large PDFs and all eight originals reach the Python container and temporary uploads are deleted',async()=>{
  const root=await mkdtemp(join(tmpdir(),'audita-general-')),storage=createGeneralChatStorage({root,env});
  try{

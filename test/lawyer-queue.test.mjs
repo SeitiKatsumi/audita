@@ -31,7 +31,10 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   fixture.addPage([300, 400]);
   const pdf = Buffer.from(await fixture.save());
   const analysisSummary = { documentCount: 1, disputedCount: 2, totalDisputed: 80, documentaryCoverage: 'partial', values: { estimatedClaimValue: 4700 } };
-  const input = { key: "same-case", claimant: { fullName: "Cliente", uf: "SP", city: "Jundiaí", analysisSummary },
+  const fields = { fullName: "Cliente", uf: "SP", city: "Jundiaí", document: "00000000000", email: "client@example.test",
+    phone: "00000000000", postalCode: "00000000", street: "Rua de Teste", addressNumber: "12",
+    addressComplement: "Bloco A", district: "Centro", caseValue: 4700.25 };
+  const input = { key: "same-case", claimant: { ...fields, analysisSummary },
     acceptance: { id: "acceptance", accepted: true }, documents: { report: pdf, powerOfAttorney: pdf, agreement: pdf },
     sources: [{ name: "extrato.pdf", type: "application/pdf", base64: pdf.toString("base64") }] };
   const job = await queue.submit(client, input);
@@ -50,6 +53,7 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   assert.equal((await queue.list(lawyer)).length, 1);
   assert.equal((await queue.list(lawyer))[0].client_name, null);
   await assert.rejects(queue.document(lawyer, job.id, "report"), { status: 404 });
+  await assert.rejects(queue.filingFields(lawyer, job.id), { status: 404 });
   const claims = await Promise.allSettled([queue.claim(lawyer, job.id), queue.claim(other, job.id)]);
   assert.equal(claims.filter(result => result.status === "fulfilled").length, 1);
   const winner = claims[0].status === "fulfilled" ? lawyer : other;
@@ -60,16 +64,25 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   assert.equal(overview.length,1);
   assert.equal(overview[0].client_name,null);
   assert.equal(overview[0].sources,null);
-  await assert.rejects(queue.document(supervisor,job.id,'report'),{status:403});
+  await assert.rejects(queue.document(supervisor, job.id, "report"), { status: 404 });
+  const owner = { ...client, role: "super_admin" };
+  assert.equal((await queue.list(owner))[0].can_review, true);
+  assert.deepEqual(Buffer.from((await queue.document(owner, job.id, "source-0")).bytes), pdf);
+  await assert.rejects(queue.document({ ...owner, tenant_id: 999 }, job.id, "report"), { status: 404 });
+  await assert.rejects(queue.filingFields(owner, job.id), { status: 403 });
   await assert.rejects(queue.claim(supervisor,job.id),{status:403});
   await assert.rejects(queue.list({id:101,role:'member'}),{status:403});
   await assert.rejects(queue.document(loser, job.id, "report"), { status: 404 });
+  await assert.rejects(queue.filingFields(supervisor, job.id), { status: 403 });
+  await assert.rejects(queue.filingFields(loser, job.id), { status: 404 });
+  assert.deepEqual(await queue.filingFields(winner, job.id), fields);
   assert.equal((await PDFDocument.load((await queue.document(winner, job.id, "report")).bytes)).getPageCount(), 3);
   assert.deepEqual(Buffer.from((await queue.document(winner, job.id, "source-0")).bytes), pdf);
   await assert.rejects(queue.document(winner, job.id, "source-1"), { status: 404 });
   await assert.rejects(queue.complete(loser, job.id, "12345"), { status: 409 });
   await assert.rejects(queue.complete(winner, job.id, ""), { status: 422 });
   assert.equal((await queue.complete(winner, job.id, "12345")).status, "filed");
+  await assert.rejects(queue.filingFields(winner, job.id), { status: 404 });
   assert.equal((await queue.submit(client, input)).status, "filed");
   const saved = await db.dumpDataDir();
   await db.close();
@@ -78,6 +91,11 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   assert.equal((await PDFDocument.load(await queue.customerReport(client, job.id))).getPageCount(), 3);
   assert.deepEqual((await queue.submit(client, input)).analysisSummary, analysisSummary);
   assert.deepEqual(Buffer.from((await queue.document(winner, job.id, "agreement")).bytes), pdf);
+  const { addressNumber, addressComplement, district, caseValue, ...common } = fields;
+  const debt = await queue.submit(client, { ...input, key: "debt", claimant: { ...common, module: "bank_debt",
+    number: addressNumber, complement: addressComplement, neighborhood: district } });
+  await queue.claim(winner, debt.id);
+  assert.deepEqual(await queue.filingFields(winner, debt.id), { ...fields, caseValue: null });
   await db.close();
 });
 

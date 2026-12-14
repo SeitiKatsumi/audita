@@ -638,6 +638,7 @@ function publicCaseView(record) {
     status: record.status,
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,
+    ...(record.selection && { selection: record.selection }),
     document: { ...record.document },
     candidates: record.candidates.map((candidate) => ({ ...candidate })),
     answers: { ...record.answers },
@@ -927,6 +928,34 @@ export function createItauRefundService({
     return { case: publicCaseView(record) };
   }
 
+  async function selectContract(caseIds, auth, mode, checkout) {
+    purgeExpired();
+    const records = caseIds.map(id => cases.get(id));
+    if (!records.length || !auth.userId || !auth.tenantId || !["fixed", "success"].includes(mode) ||
+        records.some(record => !record || record.tenantId !== auth.tenantId || record.userId !== auth.userId)) {
+      return { invalid: true, reason: "itau_case_invalid" };
+    }
+    const group = JSON.stringify(caseIds);
+    if (records.some(record => record.selection)) {
+      if (mode === "success" && records.every(record =>
+        record.selection?.mode === mode && record.selection.group === group)) return { access: records[0].selection };
+      return { invalid: true, reason: "itau_mode_already_selected" };
+    }
+    // Reserve the whole batch before awaiting Stripe so two tabs cannot choose different terms.
+    const selection = mode === "success"
+      ? { mode, group, entitled: true, source: "itau_success" }
+      : { mode, group, entitled: false };
+    for (const record of records) record.selection = selection;
+    if (mode === "success") return { access: selection };
+    let session;
+    try {
+      session = await checkout();
+      return session;
+    } finally {
+      if (!session?.url) for (const record of records) delete record.selection;
+    }
+  }
+
   function updateCase(id, input, auth = {}) {
     const found = getCase(id, auth);
     if (found.notFound || found.forbidden) return found;
@@ -1004,6 +1033,7 @@ export function createItauRefundService({
   return {
     analyze,
     getCase,
+    selectContract,
     updateCase,
     searchCases,
   };

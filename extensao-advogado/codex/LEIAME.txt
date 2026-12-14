@@ -1,0 +1,32 @@
+Audita | Ponte local do Codex para Windows
+
+Use Node.js 20 ou superior e o aplicativo Codex atualizado, com sessão iniciada no ChatGPT.
+Abra o PowerShell nesta pasta, sem privilégios de administrador, e execute
+
+    .\instalar.ps1
+
+O instalador copia a ponte para %LOCALAPPDATA%\Audita\Navegador e registra
+br.com.audita.navegador no Chrome e no Chromium apenas para o usuário atual.
+Se o local do codex.exe mudar após uma atualização, execute o instalador de novo.
+
+No Chrome, abra chrome://extensions e ative o Modo do desenvolvedor.
+Em Carregar sem compactação, escolha a pasta chrome ao lado desta pasta codex.
+Fixe a extensão da Audita na barra e abra o painel lateral.
+
+Nesta versão local, use o servidor Local e entre em http://localhost:3000/#advogados.
+O servidor da Audita deve estar em execução na mesma máquina. Em outro computador,
+o servidor Audita só oferecerá o preenchimento após a publicação da nova rota.
+Assuma uma petição e atualize a lista na extensão. Confira o tribunal e o sistema
+da comarca antes de iniciar. Permita acesso apenas ao domínio do tribunal escolhido.
+Faça o login pessoalmente e clique em Retomar com Codex. Revise os dados propostos
+e confira os arquivos antes de anexá-los. O PDF pode incluir o contrato de honorários.
+Para interromper a navegação, clique em Assumir controle. Registre o número
+do protocolo na Área do advogado depois de concluir o envio no tribunal.
+
+O Codex recebe a plataforma e os nomes das ações disponíveis e já executadas.
+A ponte usa sua conta do Codex e consome sua cota. Login, assinatura e protocolo
+ficam com o advogado.
+
+Para desinstalar, remova a extensão em chrome://extensions e execute
+
+    .\instalar.ps1 -Remover

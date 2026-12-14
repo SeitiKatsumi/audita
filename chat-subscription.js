@@ -192,7 +192,7 @@ export function initChatSubscription({ getAuthState, requestLogin }) {
   }
   function saveDraft() {
     if (!owner || owner !== userId()) return;
-    try { sessionStorage.setItem(DRAFT_PREFIX + owner, JSON.stringify({ text: input.value.slice(0, 5000), expires: Date.now() + 30 * 60 * 1000 })); }
+    try { sessionStorage.setItem(DRAFT_PREFIX + owner, JSON.stringify({ text: input.value, expires: Date.now() + 30 * 60 * 1000 })); }
     catch { /* Checkout still works without optional draft persistence. */ }
   }
   function restoreDraft() {
@@ -203,7 +203,7 @@ export function initChatSubscription({ getAuthState, requestLogin }) {
       const draft = JSON.parse(sessionStorage.getItem(key) || "null");
       sessionStorage.removeItem(key);
       if (draft?.expires > Date.now() && typeof draft.text === "string" && !input.value) {
-        input.value = draft.text.slice(0, 5000);
+        input.value = draft.text;
         input.dispatchEvent(new Event("input", { bubbles: true }));
       }
     } catch { /* Malformed or unavailable storage must not block the chat. */ }

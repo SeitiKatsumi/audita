@@ -21,11 +21,11 @@ margem quando Direct Data, OpenAI, ONR ou outro provedor alterar precos.
 | --- | ---: | ---: | ---: | --- |
 | Standard | R$ 199/mes | R$ 1.188/ano (equivalente a R$ 99/mes) | 1 | Pessoa fisica e uso individual |
 
-O Standard inclui acesso a plataforma, chat com a IA Audita, analise de
-documentos e cobrancas Itau, simulacao, relatorio e orientacao de proximos
-passos. O anual inclui suporte de advogado parceiro para o caso Itau. Esse
-suporte nao representa automaticamente contratacao para representacao,
-protocolo, custas ou garantia de resultado.
+O Standard inclui acesso à plataforma, chat com a IA Audita, análise de documentos e simulação Itaú.
+A contratação posterior é separada e oferece duas alternativas, sem cumular cobranças.
+
+- Preço fixo de R$ 999,00 em pagamento único no cartão, sem percentual adicional sobre o resultado. Assinantes ativos da IA Audita têm 50% de desconto e pagam R$ 499,50. Inclui o Standard vigente mensal ou anual. O Experimente e o acesso de teste não dão desconto.
+- Por êxito, sem entrada nem tarifa da Audita pelo processo, com honorários de 30% apenas sobre os valores efetivamente recebidos. O contrato distingue despesas judiciais e obrigações perante terceiros.
 
 O modo demonstrativo deve permanecer desligado quando a integracao Stripe for
 ativada. Assinaturas antigas com `provider=demo` nao concedem acesso quando
@@ -46,9 +46,7 @@ de cada consulta no painel administrativo.
 
 - Chat, orientacao e historico fazem parte da assinatura Standard.
 - O fluxo Itau permanece aberto ate a analise dos anexos.
-- Quando houver achado positivo sem acesso Standard, descricoes, valores,
-  calculo e simulacao ficam bloqueados pelo backend ate a contratacao ou uma
-  liberacao tester valida.
+- Após a simulação Itaú, o cliente escolhe preço fixo ou êxito para avançar. A escolha não substitui o aceite e a assinatura.
 - Acesso tester e temporario/administrativo, auditavel e revogavel; nao e uma
   assinatura Stripe.
 - Uma operacao paga deve mostrar o custo em creditos antes da confirmacao.

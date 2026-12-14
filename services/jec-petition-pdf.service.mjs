@@ -1,4 +1,5 @@
 import { buildItauContractPreviewHtml } from "./itau-contract-preview.mjs";
+import { resolveItauContract } from "./itau-contract-text.mjs";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -69,6 +70,7 @@ function normalizedSignerName(value) {
 export function validatePowerOfAttorneyAcceptance({
   claimant = {},
   powerOfAttorneyAcceptance = {},
+  contract,
 } = {}) {
   const signerName = String(powerOfAttorneyAcceptance.signerName || "")
     .trim()
@@ -84,11 +86,15 @@ export function validatePowerOfAttorneyAcceptance({
     error.code = "JEC_POWER_OF_ATTORNEY_NAME_MISMATCH";
     throw error;
   }
+  const terms = resolveItauContract(contract);
   return {
     accepted: true,
     signerName,
-    statement: POWER_OF_ATTORNEY_ACCEPTANCE_TEXT,
-    version: POWER_OF_ATTORNEY_ACCEPTANCE_VERSION,
+    statement: terms?.mode === "fixed"
+      ? POWER_OF_ATTORNEY_ACCEPTANCE_TEXT.replace("Honorários de Êxito", "Honorários Fixos")
+      : POWER_OF_ATTORNEY_ACCEPTANCE_TEXT,
+    version: terms ? "2026-12-14-contract-4" : POWER_OF_ATTORNEY_ACCEPTANCE_VERSION,
+    ...(terms && { contract: terms }),
   };
 }
 
@@ -277,7 +283,7 @@ export async function createLegalServicesAgreementPdf(
   return createAcceptedLegalPdf(document, {
     launch,
     buildHtml: buildLegalServicesAgreementHtml,
-    title: "Contrato de Prestação de Serviços Advocatícios com Honorários de Êxito - IA AUDITA",
+    title: `Contrato de Prestação de Serviços Advocatícios com Honorários ${document?.acceptance?.contract?.mode === "fixed" ? "Fixos" : "de Êxito"} - IA AUDITA`,
     keyword: "contrato de serviços jurídicos",
     footerLabel: "Contrato de serviços jurídicos gerado pela IA AUDITA",
   });

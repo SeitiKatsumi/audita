@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Audita · Petições</title>
+  <link rel="stylesheet" href="painel.css">
+  <script type="module" src="painel.js"></script>
+</head>
+<body>
+  <header>
+    <img src="audita.png" width="40" height="40" alt="">
+    <strong>Audita</strong>
+    <span class="brand">Advocacia</span>
+    <button id="refresh" aria-label="Atualizar petições" title="Atualizar petições">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.1 6.3M20 4v7h-7"/></svg>
+    </button>
+  </header>
+  <main>
+    <section id="queue">
+      <h1>Petições <span id="count" hidden></span></h1>
+      <p id="summary" role="status">Buscando seus atendimentos…</p>
+      <a class="primary" id="signin" target="_blank" rel="noopener noreferrer" hidden>Entrar na Audita ↗</a>
+      <div id="cards"></div>
+      <article id="demo">
+        <div class="meta"><span class="court">Teste · TJSP</span><a href="peticao-teste.pdf" target="_blank" rel="noopener">Ver PDF ↗</a></div>
+        <h2>Petição fictícia de cobrança</h2>
+        <p class="place">Campinas · R$ 250,00 · DEMO-SP-001</p>
+        <p>O Codex abre o acesso público do TJSP e para antes do login. Os dados só podem ser preenchidos no simulador local.</p>
+        <button class="primary" id="public">Testar acesso ao TJSP ↗</button>
+        <button id="practice">Simular preenchimento</button>
+      </article>
+    </section>
+    <section id="session" hidden>
+      <button class="link" id="back">← Voltar às petições</button>
+      <h1 id="case" tabindex="-1"></h1>
+      <p id="destination"></p>
+      <div class="progress">
+        <strong id="phase"></strong>
+        <p id="detail" role="status"></p>
+        <ul id="fields"></ul>
+        <button id="confirm" class="primary" hidden></button>
+        <button id="resume" class="primary" hidden>Retomar com Codex</button>
+        <button id="pause" hidden>Assumir controle</button>
+        <button id="continueLocal" class="primary" hidden>Continuar no simulador</button>
+      </div>
+      <h2>Atividade</h2>
+      <ol id="log"></ol>
+      <button id="show" class="link" hidden>Ver aba do tribunal ↗</button>
+    </section>
+    <p id="notice">Confira o tribunal e a competência antes de iniciar. Você faz o login, revisa os documentos, assina e envia no portal.</p>
+  </main>
+  <footer>
+    <a id="panel" target="_blank" rel="noopener noreferrer">Área do advogado ↗</a>
+    <label>Servidor
+      <select id="server">
+        <option value="http://localhost:3000">Local</option>
+        <option value="https://app.auditainteligente.com.br">Audita</option>
+      </select>
+    </label>
+  </footer>
+  <template id="card">
+    <article>
+      <div class="meta"><span class="court"></span><time></time></div>
+      <h2></h2>
+      <p class="place"></p>
+      <select aria-label="Sistema do tribunal" hidden></select>
+      <div class="actions">
+        <a class="pdf" target="_blank" rel="noopener noreferrer">Baixar PDF ↓</a>
+        <button class="primary">Iniciar <span aria-hidden="true">→</span></button>
+      </div>
+    </article>
+  </template>
+</body>
+</html>

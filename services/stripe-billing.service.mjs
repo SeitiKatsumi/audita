@@ -3,7 +3,10 @@ import { hasUnlimitedAccess } from './complimentary-access.mjs';
 
 import {
   billingConfiguration,
+  CHAT_PLANS,
   getPublicBillingCatalog,
+  ITAU_CHARGE_PRICING,
+  resolveItauChargeServiceTier,
   resolveBillingProductFromPrice,
   resolveBillingSelection,
 } from "./billing-catalog.service.mjs";
@@ -12,6 +15,12 @@ const STRIPE_API_BASE_URL = "https://api.stripe.com";
 const STRIPE_API_VERSION = "2026-06-24.dahlia";
 const STRIPE_INTEGRATION_IDENTIFIER = "audita_checkout_kmqrvzdp";
 const WEBHOOK_TOLERANCE_SECONDS = 300;
+// Open sessions from the previous catalog may still report a payment.
+const LEGACY_ITAU_CENTS = new Map([
+  ["itau-cobrancas-faixa-1", 19900],
+  ["itau-cobrancas-faixa-2", 39999],
+  ["itau-cobrancas-faixa-3", 59900],
+]);
 const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing"]);
 const BRAZIL_UFS = new Set([
   "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG",
@@ -59,7 +68,7 @@ function safeMetadata(metadata = {}) {
         return [];
       }
     })
-    .map(text)
+    .map(id => text(id))
     .filter(Boolean)
     .slice(0, 20);
   return {
@@ -692,40 +701,40 @@ export function createStripeBillingService({
       : { entitled: Boolean(subscription?.active), source: subscription?.active ? "subscription" : "none" };
   }
 
-  async function itauCaseAccessState(authContext, caseIds = []) {
-    const globalAccess = await accessState(authContext);
-    if (globalAccess.entitled && (globalAccess.annualItauLegalSupport || globalAccess.unlimited)) return globalAccess;
-    const requested = [...new Set(caseIds.map(text).filter(Boolean))].slice(0, 20);
-    if (!requested.length) return { entitled: false, source: "none" };
+  async function itauSubscriber(authContext) {
+    if (!chatAccessService) return false;
+    const access = await chatAccessService.getAccess(authContext, { includeTestAccess: false });
+    return (access.source === "legacy" && access.allowed === true) ||
+      (access.source === "entitlement" && access.active === true &&
+        CHAT_PLANS.some(plan => plan.kind === "chat_subscription" && plan.id === access.planId));
+  }
+
+  async function itauCaseAccessState(authContext, caseIds = [], { verifiedOwner = false } = {}) {
+    if (authContext?.unauthorized || !authContext?.tenantId || !authContext.user?.id) return { unauthorized: true };
+    const requested = [...new Set(caseIds.map(id => text(id)).filter(Boolean))];
+    if (!requested.length || requested.length > 20) return { entitled: false, source: "none" };
     const { pool, ready } = db();
-    let purchased = [];
-    if (!ready) {
-      purchased = [...memoryEvents.values()]
-        .filter(
-          (event) =>
-            event.status === "processed" &&
-            event.tenantId === text(authContext.tenantId) &&
-            event.metadata?.purchaseKind === "itau_charge_service",
-        )
-        .flatMap((event) => event.metadata.caseIds || []);
-    } else {
-      const result = await pool.query(
-        `SELECT metadata
-         FROM audita_billing_events
-         WHERE tenant_id = $1
-           AND status = 'processed'
-           AND event_type = 'checkout.session.completed'
-           AND metadata->>'purchaseKind' = 'itau_charge_service'`,
-        [authContext.tenantId],
-      );
-      purchased = result.rows.flatMap((row) =>
-        Array.isArray(row.metadata?.caseIds) ? row.metadata.caseIds : [],
-      );
-    }
-    const purchasedSet = new Set(purchased.map(text));
-    return requested.every((caseId) => purchasedSet.has(caseId))
-      ? { entitled: true, source: "itau_charge_service", caseIds: requested }
-      : { entitled: false, source: "none" };
+    const userId = text(authContext.user.id);
+    // Old rows lack a user ID. Only the caller that verified case ownership may accept them.
+    const purchase = ready ? (await pool.query(
+      `SELECT metadata FROM audita_billing_events
+       WHERE tenant_id = $1 AND provider = 'stripe' AND status = 'processed'
+         AND event_type = 'checkout.session.completed'
+         AND metadata->>'purchaseKind' = 'itau_charge_service'
+         AND metadata->'caseIds' @> $2::jsonb
+         AND (metadata->>'userId' = $3 OR ($4 AND metadata->>'userId' IS NULL AND metadata->>'mode' IS NULL))
+       ORDER BY processed_at DESC, id DESC LIMIT 1`,
+      [authContext.tenantId, JSON.stringify(requested), userId, verifiedOwner === true],
+    )).rows[0]?.metadata : [...memoryEvents.values()].findLast(event =>
+      event.status === "processed" && event.tenantId === text(authContext.tenantId) &&
+      event.metadata?.purchaseKind === "itau_charge_service" && event.metadata.userId === userId &&
+      requested.every(id => event.metadata.caseIds.includes(id)))?.metadata;
+    if (purchase) return {
+      entitled: true, source: "itau_charge_service", caseIds: requested,
+      mode: purchase.mode || "legacy", paidCents: purchase.paidCents ?? null,
+    };
+    if (hasUnlimitedAccess(authContext)) return { entitled: true, source: "complimentary", unlimited: true };
+    return { entitled: false, source: "none", subscriber: await itauSubscriber(authContext) };
   }
 
   async function itauLawyerKitAccessState(authContext, uf = '') {
@@ -929,13 +938,22 @@ export function createStripeBillingService({
     if (selection.kind === "itau_lawyer_kit" && !lawyerKitUf) {
       return { invalid: true, reason: "itau_lawyer_kit_uf_required" };
     }
-    const customer = isChat ? await ensureChatCustomer(authContext) : await ensureCustomer(authContext);
     const requestId = text(input.requestId) || crypto.randomUUID();
-    const caseIds = [...new Set((Array.isArray(input.caseIds) ? input.caseIds : []).map(text).filter(Boolean))]
-      .slice(0, 20);
-    if (selection.kind === "itau_charge_service" && !caseIds.length) {
-      return { invalid: true, reason: "itau_case_required" };
+    const caseIds = [...new Set((Array.isArray(input.caseIds) ? input.caseIds : []).map(id => text(id)).filter(Boolean))];
+    const isItauService = selection.kind === "itau_charge_service";
+    if (isItauService) {
+      if (!config.webhookReady || config.demoMode) return { unavailable: true, reason: "billing_not_configured" };
+      if (!authContext.user.id || authContext.unauthorized) return { unauthorized: true };
+      if (!caseIds.length || caseIds.length > 20) return { invalid: true, reason: "itau_case_required" };
+      if (resolveItauChargeServiceTier(input.claimAmountCents)?.id !== selection.id) {
+        return { invalid: true, reason: "invalid_itau_service_tier" };
+      }
+      const access = await itauCaseAccessState(authContext, caseIds);
+      if (access.entitled) return { invalid: true, reason: "itau_already_entitled" };
+      if (access.subscriber) selection.amount = ITAU_CHARGE_PRICING.subscriberPrice;
+      if (input.expectedAmountCents !== selection.amount.cents) return { invalid: true, reason: "itau_price_changed" };
     }
+    const customer = isChat ? await ensureChatCustomer(authContext) : await ensureCustomer(authContext);
     const commonMetadata = {
       audita_tenant_id: text(authContext.tenantId),
       audita_user_id: text(authContext.user.id),
@@ -944,6 +962,7 @@ export function createStripeBillingService({
       credit_pack_id: selection.kind === "credit_pack" ? selection.id : "",
       interval: selection.interval || "",
       credits: String(selection.credits),
+      ...(isItauService ? { itau_mode: "fixed", itau_amount_cents: String(selection.amount.cents) } : {}),
       itau_tier_id: selection.kind === "itau_charge_service" ? selection.id : "",
       itau_lawyer_kit_id: selection.kind === "itau_lawyer_kit" ? selection.id : "",
       itau_lawyer_kit_uf: selection.kind === "itau_lawyer_kit" ? lawyerKitUf : "",
@@ -954,7 +973,6 @@ export function createStripeBillingService({
       itau_case_ids_2:
         selection.kind === "itau_charge_service" ? JSON.stringify(caseIds.slice(10, 20)) : "",
     };
-    const isItauService = selection.kind === "itau_charge_service";
     const isItauLawyerKit = selection.kind === "itau_lawyer_kit";
     const params = {
       mode: isSubscription ? "subscription" : "payment",
@@ -973,7 +991,14 @@ export function createStripeBillingService({
       locale: "pt-BR",
       billing_address_collection: isChat ? "auto" : "required",
       integration_identifier: config.integrationIdentifier,
-      line_items: [{ price: selection.priceId, quantity: 1 }],
+      ...(isItauService ? { payment_method_types: ["card"] } : {}),
+      line_items: [isItauService ? {
+        quantity: 1,
+        price_data: {
+          currency: "brl", unit_amount: selection.amount.cents,
+          product_data: { name: "Audita — cobranças indevidas Itaú · valor fixo à vista" },
+        },
+      } : { price: selection.priceId, quantity: 1 }],
       metadata: commonMetadata,
       ...(isChat || isItauService || isItauLawyerKit ? {} : { allow_promotion_codes: true }),
       ...(isSubscription
@@ -1033,13 +1058,13 @@ export function createStripeBillingService({
     const tenantId =
       tenantIdFromObject(object) || (await tenantForCustomer(customerId));
     if (!tenantId) return { ignored: true, reason: "tenant_not_resolved" };
-    if (customerId) {
+    const metadata = safeMetadata(metadataFromObject(object));
+    if (customerId && metadata.purchaseKind !== "itau_charge_service") {
       await saveCustomer(tenantId, {
         id: customerId,
         email: object.customer_details?.email || object.customer_email,
       });
     }
-    const metadata = safeMetadata(metadataFromObject(object));
     if (metadata.purchaseKind === "itau_lawyer_kit") {
       if (!["paid", "no_payment_required"].includes(text(object.payment_status))) {
         return { ignored: true, tenantId, reason: "payment_not_completed" };
@@ -1055,13 +1080,27 @@ export function createStripeBillingService({
       };
     }
     if (metadata.purchaseKind === "itau_charge_service") {
-      if (!["paid", "no_payment_required"].includes(text(object.payment_status))) {
-        return { ignored: true, tenantId, reason: "payment_not_completed" };
+      const tier = resolveItauChargeServiceTier(metadata.itauClaimCents);
+      const userId = text(object.metadata?.audita_user_id);
+      const mode = object.metadata?.itau_mode ?? "legacy";
+      const paidCents = object.amount_total;
+      const { fullPrice, subscriberPrice } = ITAU_CHARGE_PRICING;
+      const validAmount = mode === "fixed"
+        ? [fullPrice.cents, subscriberPrice.cents].includes(paidCents) && String(paidCents) === object.metadata.itau_amount_cents
+        : mode === "legacy" && paidCents === LEGACY_ITAU_CENTS.get(metadata.itauTierId);
+      if (!tier || tier.id !== metadata.itauTierId || !userId || !metadata.caseIds.length ||
+          !object.id || object.mode !== "payment" || object.payment_status !== "paid" ||
+          object.currency !== "brl" || !validAmount || text(object.metadata?.audita_tenant_id) !== tenantId ||
+          text(object.client_reference_id) !== tenantId) {
+        return { ignored: true, tenantId, reason: "itau_payment_mismatch" };
       }
       return {
         tenantId,
         purchase: {
           purchaseKind: metadata.purchaseKind,
+          userId,
+          mode,
+          paidCents,
           productId: metadata.itauTierId,
           claimCents: metadata.itauClaimCents,
           caseIds: metadata.caseIds,

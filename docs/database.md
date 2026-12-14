@@ -1,5 +1,7 @@
 # Banco De Dados
 
+O esquema base inclui a fila de conversas `audita_support_chats`, criada de forma aditiva e idempotente. A restrição por conta, usuário e conversa impede encaminhamentos duplicados. Consulte [Painel de advogados](lawyer-panel.md) para acesso e backup.
+
 ## Estrategia
 
 Cada ambiente deve possuir banco separado:

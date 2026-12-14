@@ -1,13 +1,14 @@
-import { ITAU_CONTRACT_PARAGRAPHS } from './itau-contract-text.mjs';
+import { itauContractParagraphs, resolveItauContract } from './itau-contract-text.mjs';
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 
-export function buildItauContractPreviewHtml({ claimant = {}, legalProvider = {}, acceptance = {} } = {}) {
+export function buildItauContractPreviewHtml({ claimant = {}, legalProvider = {}, acceptance = {}, contract } = {}) {
   const value = input => input || "Não informado";
   const city = [claimant.city, claimant.uf].filter(Boolean).join('/');
   const address = claimant.address || [claimant.street, claimant.addressNumber, claimant.complement, claimant.district, city, claimant.postalCode].filter(Boolean).join(', ');
   let signatureOwner = '';
-  const content = ITAU_CONTRACT_PARAGRAPHS.map((original, index) => {
+  const terms = acceptance.accepted ? acceptance.contract : resolveItauContract(contract);
+  const content = itauContractParagraphs(terms).map((original, index) => {
     let text = original;
     if (claimant.fullName && text.startsWith('CLIENTE/CONTRATANTE:')) {
       text = `CLIENTE/CONTRATANTE: ${claimant.fullName}, ${value(claimant.nationality)}, ${value(claimant.maritalStatus)}, ${value(claimant.profession)}, portador(a) do RG nº ${value(claimant.rg)} e inscrito(a) no CPF nº ${value(claimant.document)}, residente e domiciliado(a) em ${value(address)}, telefone ${value(claimant.phone)}, e-mail ${value(claimant.email)};`;

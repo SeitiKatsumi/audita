@@ -1,5 +1,6 @@
 import { createGeneralChatStorage } from './services/general-chat-storage.service.mjs';
 import { createGeneralChatService } from './services/general-chat.service.mjs';
+import { createSupportChatService } from './services/support-chat.service.mjs';
 import {createDebtExtractor} from './services/bank-debt-ai.mjs';
 import {createImportAI} from './services/import-audit-ai.mjs';
 import {createImportService} from './services/import-audit.service.mjs';
@@ -13,7 +14,7 @@ import {createEnergyHandler} from "./services/energy-audit-api.mjs";
 import {createEnergyExtractor} from "./services/energy-audit-ai.mjs";
 import {createPisPasepService} from './services/pis-pasep.service.mjs';
 import {createPisPasepHandler} from './services/pis-pasep-api.mjs';
-import { createLawyerQueueService, requireLawyer } from "./services/lawyer-queue.service.mjs";
+import { createLawyerQueueService, requireLawyer, requireLawyerPanelAccess } from "./services/lawyer-queue.service.mjs";
 import { createIrExemptionService } from "./services/ir-exemption.service.mjs";
 import { createBankDebtService } from "./services/bank-debt.service.mjs";
 import { createBankDebtHandler } from "./services/bank-debt-api.mjs";
@@ -1421,6 +1422,44 @@ async function readJecPetitionPdfRequest(request) {
   };
 }
 
+async function resolveItauSubmission(body, authContext) {
+  const auth = { tenantId: authContext.tenantId, userId: authContext.user?.id };
+  const invalid = () => {
+    throw Object.assign(new Error("Confira a modalidade e reabra a análise antes de assinar."), { code: "JEC_CONTRACT_INVALID" });
+  };
+  const submitted = body.caseData || {};
+  if (body.caseId && !body.caseIds && !body.contractMode) {
+    // The standalone chat still sends a single case and its original terms.
+    const stored = itauRefundService.getCase(body.caseId, auth);
+    if (stored.forbidden || stored.case?.selection || submitted.cases || String(submitted.id).startsWith("guided-jec-")) invalid();
+    return { caseData: stored.case || submitted };
+  }
+  const ids = body.caseIds;
+  if (body.caseId || !auth.userId || !Array.isArray(ids) || !ids.length || ids.length > 20 ||
+      new Set(ids).size !== ids.length || ids.some(id => typeof id !== "string" || !id)) invalid();
+  const cases = ids.map(id => itauRefundService.getCase(id, auth).case);
+  if (cases.some(item => !item)) invalid();
+  const mode = body.contractMode;
+  let contract;
+  if (mode === "success" || mode === "fixed") {
+    const group = JSON.stringify(ids);
+    if (cases.some(item => item.selection?.mode !== mode || item.selection.group !== group)) invalid();
+  } else if (cases.some(item => item.selection)) invalid();
+  if (mode === "success") {
+    contract = { mode };
+  } else {
+    const access = await stripeBillingService.itauCaseAccessState(authContext, ids, { verifiedOwner: true });
+    if (!access.entitled || (access.mode || access.source) !== mode) invalid();
+    if (mode === "fixed") contract = { mode, priceCents: access.paidCents };
+  }
+  const candidates = cases.flatMap(item => item.candidates.filter(c => c.answer === "not_recognized")
+    .map(c => ({ ...c, sourceCaseId: item.id, sourceFileName: item.document.fileName })));
+  return { contract, caseData: {
+    id: "guided-jec-" + ids[0], status: "evaluated", cases, candidates,
+    answers: submitted.answers || {}, document: cases[0].document,
+  } };
+}
+
 function buildPowerOfAttorneyAcceptanceRecord(request, body, authContext, acceptance) {
   const forwardedFor = String(request.headers["x-forwarded-for"] || "")
     .split(",")[0]
@@ -1430,7 +1469,8 @@ function buildPowerOfAttorneyAcceptanceRecord(request, body, authContext, accept
     id: crypto.randomUUID(),
     acceptedAt: new Date().toISOString(),
     userId: String(authContext.user?.id || "authenticated-user"),
-    caseId: String(body.caseId || ""),
+    caseId: String(body.caseId || body.caseIds?.[0] || ""),
+    ...(Array.isArray(body.caseIds) && { caseIds: body.caseIds }),
     document: String(body.claimant?.document || "").replace(/\D/g, "").slice(0, 11),
     ipAddress: (forwardedFor || request.socket?.remoteAddress || "unknown").slice(0, 80),
     userAgent: String(request.headers["user-agent"] || "unknown").slice(0, 500),
@@ -1830,7 +1870,8 @@ const chatDocumentsService = createChatDocumentsService({
   recordUsage: (usage, auth) => apiUsageService.record(auth, { provider: "openai", service: "responses", model: process.env.AUDITA_CHAT_DOCUMENT_MODEL || process.env.AUDITA_CHAT_QUICK_MODEL || "gpt-6-luna", operation: "chat_document", ...usage }),
 });
 const generalChatStorage = createGeneralChatStorage();
-const generalChatService = createGeneralChatService({storage:generalChatStorage,documents:chatDocumentsService,
+const supportChat = createSupportChatService({storage:generalChatStorage,getDb:()=>({pool,dbReady})});
+const generalChatService = createGeneralChatService({storage:generalChatStorage,documents:chatDocumentsService,support:supportChat,
   recordUsage:(usage,auth,model)=>apiUsageService.record(auth,{provider:'openai',service:'responses',model,operation:'general_chat',...usage})});
 const chatRequestService = createChatRequestService({
   accessService: {...chatAccessService,
@@ -3247,7 +3288,7 @@ async function handleApi(request, response, pathname) {
       if(pathname==='/api/chat/threads'&&request.method==='GET'){sendJson(response,200,{threads:await generalChatStorage.listThreads(auth)});return true;}
       const thread=pathname.match(/^\/api\/chat\/threads\/([0-9a-f-]{36})$/i);
       if(thread&&request.method==='GET'){sendJson(response,200,{thread:await generalChatService.getThread(auth,thread[1])});return true;}
-      if(thread&&request.method==='DELETE'){if(generalChatService.isBusy(auth,thread[1])){sendJson(response,409,{error:'chat_thread_busy'});return true;}await generalChatStorage.deleteThread(auth,thread[1]);sendJson(response,200,{deleted:true});return true;}
+      if(thread&&request.method==='DELETE'){sendJson(response,200,await generalChatService.changeThread(auth,thread[1],'delete'));return true;}
       const artifact=pathname.match(/^\/api\/chat\/artifacts\/([0-9a-f-]{36})$/i);
       if(artifact&&request.method==='GET'){
         const file=await generalChatStorage.getArtifact(auth,artifact[1]);
@@ -3261,7 +3302,34 @@ async function handleApi(request, response, pathname) {
     return true;
   }
 
-  if (["/api/chat/access", "/api/chat/test-access"].includes(pathname) || pathname.startsWith("/api/chat/documents/")) {
+  const supportRoute = pathname.match(/^\/api\/(chat|advogados)\/support(?:\/([a-f0-9-]{36})(?:\/(refer|reply|claim|close))?)?$/i);
+  if (supportRoute) {
+    try {
+      const auth = await getTenantIdForRequest(request);
+      const [,area,id,action] = supportRoute, staff = area === 'advogados';
+      if (auth.unauthorized || !auth.user?.id) { sendJson(response,401,{error:'authentication_required'}); return true; }
+      if (staff) requireLawyer(auth.user);
+      if (request.method !== (action ? 'POST' : 'GET') || (!staff && (!id || ['claim','close'].includes(action))) || (staff && action === 'refer')) {
+        sendJson(response,404,{error:'not_found'}); return true;
+      }
+      const origin = request.headers.origin;
+      if (action && (request.headers['sec-fetch-site'] === 'cross-site' || (origin && (!URL.canParse(origin) || new URL(origin).host !== request.headers.host))
+        || !/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] || ''))) {
+        sendJson(response,403,{error:'invalid_origin'}); return true;
+      }
+      const body = action ? await readJsonBody(request) : null;
+      if (!id) sendJson(response,200,{chats:await supportChat.inbox(auth.user)});
+      else if (action === 'refer') sendJson(response,200,await generalChatService.changeThread(auth,id,'refer',body));
+      else sendJson(response,200,await supportChat.conversation(auth,id,action||'read',body,staff));
+    } catch (error) {
+      const status=error.statusCode||error.status||(error instanceof SyntaxError?400:500);
+      sendJson(response,status,{error:status<500?error.code||'support_failed':'support_unavailable',
+        message:status===409?'O atendimento mudou. Confira a conversa atualizada.':'Não foi possível acessar o atendimento. Tente novamente.'});
+    }
+    return true;
+  }
+
+  if (["/api/chat/access", "/api/chat/test-access", "/api/chat/dictation"].includes(pathname) || pathname.startsWith("/api/chat/documents/")) {
     try {
       const auth = await getTenantIdForRequest(request);
       if (auth.unauthorized || !auth.user?.id) {
@@ -3281,6 +3349,23 @@ async function handleApi(request, response, pathname) {
         const access = pathname === "/api/chat/test-access"
           ? await chatAccessService.enableTestAccess(auth) : await chatAccessService.getAccess(auth);
         sendJson(response, 200, { access: { ...access, active: access.allowed, legacy: access.source === "legacy", test: access.source === "test" } });
+        return true;
+      }
+      if (pathname === "/api/chat/dictation" && request.method === "POST") {
+        const origin = request.headers.origin;
+        if (request.headers["sec-fetch-site"] === "cross-site" ||
+          (origin && (!URL.canParse(origin) || new URL(origin).host !== request.headers.host))) {
+          sendJson(response, 403, { error: "invalid_origin" });
+          return true;
+        }
+        const maxBytes = 2 * 1024 * 1024;
+        if (Number(request.headers["content-length"]) > maxBytes) {
+          sendJson(response, 413, { error: "BODY_TOO_LARGE" });
+          return true;
+        }
+        const mimeType = (request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+        const buffer = await readBufferBody(request, maxBytes);
+        sendJson(response, 200, await chatDocumentsService.dictate(auth, { buffer, mimeType }));
         return true;
       }
       if (pathname === "/api/chat/documents/prepare" && request.method === "POST") {
@@ -3304,16 +3389,22 @@ async function handleApi(request, response, pathname) {
       }
       sendJson(response, 404, { error: "not_found" });
     } catch (error) {
-      sendJson(response, error.statusCode || error.status || 500, { error: error.code || "chat_document_failed" });
+      sendJson(response, error.code === "BODY_TOO_LARGE" ? 413 : error.statusCode || error.status || 500,
+        { error: error.code || "chat_document_failed" });
     }
     return true;
   }
   if (pathname.startsWith("/api/advogados/")) {
     try {
       const user = await getSessionUser(request);
-      requireLawyer(user);
+      requireLawyerPanelAccess(user);
       if (pathname === "/api/advogados/jobs" && request.method === "GET") {
         sendJson(response, 200, { jobs: await lawyerQueue.list(user), user: publicUser(user) });
+        return true;
+      }
+      const filing = pathname.match(/^\/api\/advogados\/jobs\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/filing-fields$/i);
+      if (filing && request.method === "GET") {
+        sendJson(response, 200, { fields: await lawyerQueue.filingFields(user, filing[1]) });
         return true;
       }
       const match = pathname.match(/^\/api\/advogados\/jobs\/([0-9a-f-]{36})\/(claim|complete|documents\/(report|powerOfAttorney|agreement|source-\d+))$/i);
@@ -3428,10 +3519,12 @@ async function handleApi(request, response, pathname) {
         sendJson(response, 401, { error: "authentication_required" });
         return true;
       }
-      const result = await stripeBillingService.createCheckoutSession(
-        authContext,
-        await readJsonBody(request),
-      );
+      const input = await readJsonBody(request);
+      if (String(input?.kind).trim() === "itau_charge_service") {
+        sendJson(response, 400, { error: "itau_case_required" });
+        return true;
+      }
+      const result = await stripeBillingService.createCheckoutSession(authContext, input);
       if (result.forbidden) {
         sendJson(response, 403, { error: "billing_manager_required" });
         return true;
@@ -3654,10 +3747,16 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       const input = await readJsonBody(request);
-      const caseIds = [...new Set(
-        (Array.isArray(input.caseIds) ? input.caseIds : []).map(String).filter(Boolean),
-      )].slice(0, 20);
-      if (!caseIds.length) {
+      if (!authContext.user?.id) {
+        sendJson(response, 401, { error: "authentication_required" });
+        return true;
+      }
+      if (!["fixed", "success"].includes(input?.mode)) {
+        sendJson(response, 400, { error: "itau_mode_required" });
+        return true;
+      }
+      const caseIds = Array.isArray(input.caseIds) ? [...new Set(input.caseIds)] : [];
+      if (!caseIds.length || caseIds.length > 20 || caseIds.some(id => typeof id !== "string" || !id)) {
         sendJson(response, 400, { error: "itau_case_required" });
         return true;
       }
@@ -3699,15 +3798,21 @@ async function handleApi(request, response, pathname) {
         });
         return true;
       }
-      const result = await stripeBillingService.createCheckoutSession(authContext, {
-        kind: "itau_charge_service",
-        tierId: tier.id,
-        caseIds,
-        claimAmountCents,
-        requestId: String(input.requestId || ""),
-      });
-      if (result.invalid) {
-        sendJson(response, 400, { error: result.reason });
+      const access = await stripeBillingService.itauCaseAccessState(authContext, caseIds, { verifiedOwner: true });
+      if (access.entitled) {
+        sendJson(response, 409, { error: "itau_already_entitled" });
+        return true;
+      }
+      const result = await itauRefundService.selectContract(caseIds, {
+        tenantId: authContext.tenantId, userId: authContext.user.id,
+      }, input.mode, () => stripeBillingService.createCheckoutSession(authContext, {
+        kind: "itau_charge_service", tierId: tier.id, caseIds, claimAmountCents,
+        expectedAmountCents: input.expectedAmountCents,
+        requestId: caseIds[0],
+      }));
+      if (result.invalid || result.unauthorized) {
+        sendJson(response, 400, { error: result.reason, message: result.reason === "itau_price_changed"
+          ? "O preço mudou. Atualize a análise antes de confirmar o pagamento." : "Confira a modalidade escolhida e tente novamente." });
         return true;
       }
       if (result.unavailable) {
@@ -4726,27 +4831,9 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       const body = await readJsonBody(request);
+      const { caseData } = await resolveItauSubmission(body, authContext);
       const reviewedTestimony = body.caseData?.answers?.consumerTestimony;
-      let caseData = body.caseData || {};
-      if (body.caseId) {
-        const stored = itauRefundService.getCase(body.caseId, {
-          tenantId: authContext.tenantId,
-          userId: authContext.user?.id || null,
-        });
-        if (stored.forbidden) {
-          sendJson(response, 403, { error: "itau_case_forbidden" });
-          return true;
-        }
-        if (stored.case) {
-          caseData = {
-            ...stored.case,
-            answers: {
-              ...(stored.case.answers || {}),
-              ...(reviewedTestimony ? { consumerTestimony: reviewedTestimony } : {}),
-            },
-          };
-        }
-      }
+      if (reviewedTestimony) caseData.answers = { ...caseData.answers, consumerTestimony: reviewedTestimony };
       const prepared = prepareJecPetition({
         caseData,
         calculation: await buildJecPetitionCalculation(caseData),
@@ -4763,8 +4850,8 @@ async function handleApi(request, response, pathname) {
       }
       sendJson(response, 200, { prepared });
     } catch (error) {
-      sendJson(response, 500, {
-        error: "jec_petition_prepare_failed",
+      sendJson(response, error.code === "JEC_CONTRACT_INVALID" ? 422 : 500, {
+        error: error.code === "JEC_CONTRACT_INVALID" ? error.code : "jec_petition_prepare_failed",
         message: error instanceof Error ? error.message : "Unknown error",
       });
     }
@@ -4772,12 +4859,25 @@ async function handleApi(request, response, pathname) {
   }
 
   if (pathname === "/api/jec/legal-services-contract/preview" && request.method === "GET") {
+    const params = new URL(request.url, "http://localhost").searchParams;
+    const contract = params.has("mode") || params.has("priceCents") ? {
+      mode: params.get("mode"),
+      priceCents: params.has("priceCents") ? Number(params.get("priceCents")) : undefined,
+    } : undefined;
+    let html;
+    try {
+      html = buildItauContractPreviewHtml({ contract });
+    } catch (error) {
+      if (error.code !== "JEC_CONTRACT_INVALID") throw error;
+      sendJson(response, 422, { error: error.code, message: error.message });
+      return true;
+    }
     response.writeHead(200, {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
     });
-    response.end(buildItauContractPreviewHtml());
+    response.end(html);
     return true;
   }
 
@@ -4792,18 +4892,7 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       const body = await readJsonBody(request);
-      let caseData = body.caseData || {};
-      if (body.caseId) {
-        const stored = itauRefundService.getCase(body.caseId, {
-          tenantId: authContext.tenantId,
-          userId: authContext.user?.id || null,
-        });
-        if (stored.forbidden) {
-          sendJson(response, 403, { error: "itau_case_forbidden" });
-          return true;
-        }
-        if (stored.case) caseData = { ...stored.case };
-      }
+      const { contract, caseData } = await resolveItauSubmission(body, authContext);
       const prepared = prepareJecPetition({
         caseData,
         claimant: body.claimant || {},
@@ -4825,6 +4914,7 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       const acceptance = validatePowerOfAttorneyAcceptance({
+        contract,
         claimant: prepared.claimant,
         powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance,
       });
@@ -4885,6 +4975,7 @@ async function handleApi(request, response, pathname) {
       const statusCode = [
         "JEC_POWER_OF_ATTORNEY_ACCEPTANCE_REQUIRED",
         "JEC_POWER_OF_ATTORNEY_NAME_MISMATCH",
+        "JEC_CONTRACT_INVALID",
       ].includes(error?.code)
         ? 422
         : error instanceof SyntaxError
@@ -4924,20 +5015,7 @@ async function handleApi(request, response, pathname) {
         });
         return true;
       }
-      let caseData = body.caseData || {};
-      if (body.caseId) {
-        const stored = itauRefundService.getCase(body.caseId, {
-          tenantId: authContext.tenantId,
-          userId: authContext.user?.id || null,
-        });
-        if (stored.forbidden) {
-          sendJson(response, 403, { error: "itau_case_forbidden" });
-          return true;
-        }
-        if (stored.case) {
-          caseData = { ...stored.case };
-        }
-      }
+      let { contract, caseData } = await resolveItauSubmission(body, authContext);
       const calculation = await buildJecPetitionCalculation(caseData);
       let prepared = prepareJecPetition({
         caseData,
@@ -4965,6 +5043,7 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       validatePowerOfAttorneyAcceptance({
+        contract,
         claimant: prepared.claimant,
         powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance,
       });
@@ -4997,12 +5076,13 @@ async function handleApi(request, response, pathname) {
       );
       if (pathname.endsWith("/submit")) {
         const acceptance = buildPowerOfAttorneyAcceptanceRecord(request, body, authContext,
-          validatePowerOfAttorneyAcceptance({ claimant: prepared.claimant, powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance }));
+          validatePowerOfAttorneyAcceptance({ contract, claimant: prepared.claimant, powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance }));
         const powerOfAttorney = Buffer.from(await createPowerOfAttorneyPdf({ claimant: prepared.claimant, acceptance }));
         const agreement = Buffer.from(await createLegalServicesAgreementPdf({ claimant: prepared.claimant, acceptance }));
-        const key = JSON.stringify([body.caseData || {}, body.caseId || "", prepared.claimant.document]);
+        const key = JSON.stringify([body.caseIds || body.caseData || {}, body.caseId || "", prepared.claimant.document]);
         const report = prepared.calculationReport;
         const analysisSummary = {
+          ...(acceptance.contract && { contract: acceptance.contract }),
           documentCount: prepared.attachments.evidenceFiles.length,
           disputedCount: prepared.disputedCount,
           totalDisputed: prepared.totalDisputed,
@@ -5039,6 +5119,7 @@ async function handleApi(request, response, pathname) {
         JEC_PDF_MULTIPART_INVALID: 400,
         JEC_POWER_OF_ATTORNEY_ACCEPTANCE_REQUIRED: 422,
         JEC_POWER_OF_ATTORNEY_NAME_MISMATCH: 422,
+        JEC_CONTRACT_INVALID: 422,
         jec_petition_attachment_invalid: 422,
       };
       const statusCode = knownTestimonyError
@@ -5958,7 +6039,7 @@ async function handleApi(request, response, pathname) {
       }
       const access = await stripeBillingService.itauCaseAccessState(
         authContext,
-        [result.case.id],
+        [result.case.id], { verifiedOwner: true },
       );
       const locked = itauCaseHasFindings(result.case) && !access.entitled;
       sendJson(response, 200, {
@@ -5966,7 +6047,8 @@ async function handleApi(request, response, pathname) {
         finding: {
           positive: itauCaseHasFindings(result.case),
           detailsAvailable: true,
-          subscriptionRequired: locked,
+          subscriptionRequired: false,
+          contractRequired: locked,
         },
         access,
         billing: stripeBillingService.catalog(),
@@ -6043,7 +6125,8 @@ async function handleApi(request, response, pathname) {
         sendJson(response, 403, { error: "itau_case_forbidden" });
         return true;
       }
-      const access = await stripeBillingService.itauCaseAccessState(authContext, [caseId]);
+      const access = current.case.selection?.mode === "success" ? current.case.selection
+        : await stripeBillingService.itauCaseAccessState(authContext, [caseId], { verifiedOwner: true });
       const input = request.method === "POST" ? await readJsonBody(request) : null;
       const reviewOnly =
         input &&
@@ -6062,7 +6145,7 @@ async function handleApi(request, response, pathname) {
         request.method === "POST"
           ? itauRefundService.updateCase(caseId, input, auth)
           : current;
-      sendJson(response, 200, result);
+      sendJson(response, 200, { ...result, access, billing: stripeBillingService.catalog() });
     } catch {
       sendJson(response, 500, {
         error: "itau_case_update_failed",
@@ -6079,7 +6162,12 @@ async function handleApi(request, response, pathname) {
     try {
       const auth=await getTenantIdForRequest(request);
       if(auth.unauthorized||!auth.user?.id){sendJson(response,401,{error:'authentication_required'});return true;}
-      const body=await readJsonBody(request);
+      const maxRequestBytes=3*1024*1024;
+      if(Number(request.headers['content-length'])>maxRequestBytes){
+        throw Object.assign(new Error('Request body too large'),{code:'BODY_TOO_LARGE'});
+      }
+      const bodyBytes=await readBufferBody(request,maxRequestBytes);
+      const body=bodyBytes.length?JSON.parse(bodyBytes.toString('utf8')):{};
       const result=await chatRequestService.execute(auth,body,input=>{
         if(streaming){response.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache, no-transform','x-accel-buffering':'no'});
           heartbeat=setInterval(()=>{if(!response.destroyed)response.write(': keepalive\n\n');},15000);}
@@ -6090,8 +6178,9 @@ async function handleApi(request, response, pathname) {
       else sendJson(response,200,result);
     }catch(error){
       const failure={error:error.code||(error.name==='AbortError'?'chat_cancelled':'chat_failed'),quotaReleased:error.quotaReleased===true,
-        message:'Não foi possível concluir. Seus dados permanecem salvos; tente novamente.'};
-      if(response.headersSent){emit({type:'error',...failure});response.end();}else sendJson(response,error.statusCode||error.status||500,failure);
+        message:error.code==='BODY_TOO_LARGE'?'A mensagem excede o tamanho aceito pelo servidor. Divida o texto e tente novamente.'
+          :'Não foi possível concluir. Seus dados permanecem salvos; tente novamente.'};
+      if(response.headersSent){emit({type:'error',...failure});response.end();}else sendJson(response,error.code==='BODY_TOO_LARGE'?413:error.statusCode||error.status||500,failure);
     }finally{clearInterval(heartbeat);}
     return true;
   }

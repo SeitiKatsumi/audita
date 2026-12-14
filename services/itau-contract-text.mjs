@@ -1,3 +1,5 @@
+import { ITAU_CHARGE_PRICING } from "./billing-catalog.service.mjs";
+
 // Texto integral do modelo fornecido pelo usuário em 28/10/2026.
 export const ITAU_CONTRACT_PARAGRAPHS = [
   "CONTRATO DE PRESTAÇÃO DE SERVIÇOS ADVOCATÍCIOS COM HONORÁRIOS DE ÊXITO",
@@ -127,3 +129,60 @@ export const ITAU_CONTRACT_PARAGRAPHS = [
   "CPF: _____________________________________",
   "Assinatura: ________________________________"
 ];
+
+export function resolveItauContract(contract) {
+  if (contract === undefined) return undefined;
+  const { fullPrice, subscriberPrice, discountPercent, successFeePercent } = ITAU_CHARGE_PRICING;
+  if (contract?.mode === "success" && [undefined, 0].includes(contract.priceCents)) {
+    return { mode: "success", successFeePercent };
+  }
+  if (contract?.mode === "fixed" && [fullPrice.cents, subscriberPrice.cents].includes(contract.priceCents)) {
+    return {
+      mode: "fixed",
+      priceCents: contract.priceCents,
+      discountPercent: contract.priceCents === subscriberPrice.cents ? discountPercent : 0,
+    };
+  }
+  throw Object.assign(new Error("Confira a modalidade e o valor da contratação."), { code: "JEC_CONTRACT_INVALID" });
+}
+
+// O modelo histórico permanece íntegro. Os termos comerciais novos vêm do registro de aceite.
+export function itauContractParagraphs(contract) {
+  if (!contract) return ITAU_CONTRACT_PARAGRAPHS;
+  const { mode, priceCents, discountPercent, successFeePercent } = contract;
+  const fixed = mode === "fixed";
+  const money = cents => "R$ " + (cents / 100).toFixed(2).replace(".", ",");
+  const paragraphs = ITAU_CONTRACT_PARAGRAPHS.slice();
+  const start = paragraphs.findIndex(line => line.startsWith("CLÁUSULA 5 "));
+  const end = paragraphs.findIndex(line => line.startsWith("CLÁUSULA 6 "));
+  const fees = fixed ? [
+    "CLÁUSULA 5 — DOS HONORÁRIOS CONTRATUAIS FIXOS",
+    `5.1. O preço fixo dos serviços contratados é de ${money(priceCents)}${discountPercent ? `, já aplicado o desconto de ${discountPercent}% para assinantes da IA AUDITA` : ""}, em pagamento único.`,
+    "5.2. O pagamento realizado na contratação quita os honorários fixos. Não há cobrança adicional sobre as quantias recuperadas, inclusive em caso de acordo.",
+  ] : [
+    "CLÁUSULA 5 — DOS HONORÁRIOS CONTRATUAIS DE ÊXITO",
+    `5.1. Não há entrada nem tarifa da IA AUDITA pelo processo. O CLIENTE pagará ao ADVOGADO exclusivamente ${successFeePercent}% do valor bruto em dinheiro efetivamente recebido, por acordo, pagamento voluntário, decisão judicial ou execução. Sem recuperação de valores, não há honorários contratuais.`,
+    "5.2. Em caso de recuperação parcial, o percentual incidirá apenas sobre o montante efetivamente recebido.",
+    "5.3. A base de cálculo inclui principal, juros, correção monetária e indenizações. Exclui estimativas, valores ainda não recebidos, benefícios não pecuniários, honorários de sucumbência e reembolsos de despesas.",
+    "5.4. Se receber os valores, o ADVOGADO reterá apenas o percentual contratado e repassará o saldo ao CLIENTE. Se receber diretamente, o CLIENTE comunicará o recebimento e pagará os honorários correspondentes.",
+    "5.5. Custas e obrigações perante terceiros são tratadas nas Cláusulas 6 e 7.",
+  ];
+  paragraphs.splice(start, end - start, ...fees);
+  if (fixed) paragraphs[0] = "CONTRATO DE PRESTAÇÃO DE SERVIÇOS ADVOCATÍCIOS COM HONORÁRIOS FIXOS";
+  const revisions = fixed ? {
+    "2.4.": "O ADVOGADO informará ao CLIENTE se considerar inviável, temerário ou inadequado o ajuizamento da ação, sem obrigação de ajuizá-la.",
+    "6.2.": "O resultado da ação não altera o preço fixo da Cláusula 5.",
+    "8.3.": "O acordo direto entre CLIENTE e parte contrária não altera os honorários fixos.",
+    "9.3.": "Se receber valores em nome do CLIENTE, o ADVOGADO prestará contas do recebimento e do repasse, sem nova retenção de honorários contratuais.",
+    "9.5.": "Os honorários fixos pagos não poderão ser descontados do crédito do CLIENTE.",
+    "12.3.": "Em caso de encerramento antecipado, as partes apurarão o valor proporcional ao trabalho realizado, limitado ao preço fixo da Cláusula 5, considerando os pagamentos efetuados.",
+    "12.4.": "O resultado posterior não gera cobrança adicional.",
+  } : {
+    "12.3.": "Em caso de encerramento antecipado, eventuais honorários proporcionais ao trabalho realizado dependerão da efetiva recuperação de valores, inclusive posterior, nos termos da Cláusula 5.",
+    "12.4.": "Nenhum honorário contratual incidirá sobre estimativas ou quantias não recebidas.",
+  };
+  return paragraphs.map(line => {
+    const number = line.split(" ", 1)[0];
+    return revisions[number] ? `${number} ${revisions[number]}` : line;
+  });
+}

@@ -10,11 +10,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="IA Audita" />
     <link rel="apple-touch-icon" href="/assets/pwa-icon-180.png" />
-    <link rel="stylesheet" href="styles.css?v=20261103-required-attachments" />
+    <link rel="stylesheet" href="styles.css?v=20261214-atendimento-itau" />
     <link rel="stylesheet" href="/plans.css?v=20260922-editar-conta" />
     <link rel="stylesheet" href="/ir-exemption.css?v=20261030-module-widths" />
     <link rel="stylesheet" href="/bank-debt.css?v=20261021-remove-files" />
-  <link rel="stylesheet" href="/advogados.css?v=3" />
+  <link rel="stylesheet" href="/advogados.css?v=20261214" />
   <link rel="stylesheet" href="/energy-audit.css">
   <link rel="stylesheet" href="/import-audit.css?v=20261021-file-drop">
   <link rel="stylesheet" href="/chat-subscription.css">
@@ -149,14 +149,83 @@
           </div>
         </header>
 
-        <section id="advogados" class="lawyer-page page-hidden" data-page="advogados" aria-label="Área dos Advogados"><p class="lawyer-intro">Organize documentos, pendências e próximos passos.</p><p id="lawyer-message" role="alert"></p>
-<section id="lawyer-login" class="module"><h2>Acesso restrito</h2><p>Entre com uma conta de advogado ou superadmin para consultar os atendimentos.</p></section>
-<div id="lawyer-dashboard" hidden><div class="workspace-grid"><div class="primary"><div class="metrics lawyer-metrics"><article><img src="/assets/nav-icons/file-dollar.svg" alt=""><div><strong id="lawyer-countActive">0</strong><span>Em atendimento</span></div></article><article><img src="/assets/nav-icons/tool.svg" alt=""><div><strong id="lawyer-countPending">0</strong><span>Com pendências</span></div></article><article><img src="/assets/nav-icons/building.svg" alt=""><div><strong id="lawyer-countAvailable">0</strong><span>Disponíveis</span></div></article></div>
-<div class="filters"><label class="sr-only" for="lawyer-search">Buscar atendimento</label><input id="lawyer-search" type="search" placeholder="Buscar atendimento"><label class="sr-only" for="lawyer-service">Filtrar por serviço</label><select id="lawyer-service"><option value="all">Todos os serviços</option><option value="itau">Itaú / JEC</option><option value="pis">PIS/PASEP</option><option value="ir">Isenção de IR</option><option value="energy">Contas de luz</option></select><button class="secondary-action" id="lawyer-refresh">Atualizar</button></div>
-<nav class="tabs" aria-label="Filtrar atendimentos"><button class="secondary-action" data-filter="available" aria-pressed="false">Disponíveis</button><button class="secondary-action" data-filter="active" aria-pressed="true" id="lawyer-activeLabel">Meus atendimentos</button><button class="secondary-action" data-filter="closed" aria-pressed="false">Finalizados / protocolados</button></nav>
-<div class="module list-panel"><table><thead><tr><th>Atendimento</th><th>Serviço</th><th>Situação</th><th>Próximo passo</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody id="lawyer-caseRows"></tbody></table><p id="lawyer-empty" hidden>Nenhum atendimento nesta lista.</p></div>
-<section id="lawyer-details" class="panel" hidden tabindex="-1"><button class="secondary-action" id="lawyer-closeDetails">Voltar à lista</button><div id="lawyer-detailBody"></div></section></div>
-<aside class="activity"><section class="panel"><h2>Pendências de atenção</h2><div id="lawyer-attention"></div></section><section class="panel"><h2>Atualizações recentes</h2><div id="lawyer-recent"></div></section><p class="muted">Os prazos oficiais devem ser conferidos pela equipe nos canais responsáveis.</p></aside></div></div></section>
+        <section id="advogados" class="lawyer-page page-hidden" data-page="advogados" aria-label="Área dos Advogados">
+          <section id="lawyer-login" class="lawyer-surface">
+            <h2>Acesso restrito</h2>
+            <p>Entre com uma conta de advogado ou superadmin para consultar os atendimentos.</p>
+          </section>
+          <div id="lawyer-dashboard" hidden>
+            <nav class="lawyer-tabs lawyer-workspace-nav" aria-label="Área dos Advogados">
+              <button type="button" data-lawyer-view="queue" aria-controls="lawyer-queue" aria-pressed="true">Atendimentos</button>
+              <button type="button" data-lawyer-view="states" aria-controls="lawyer-states" aria-pressed="false">Estados</button>
+            </nav>
+            <section id="lawyer-queue" aria-labelledby="lawyer-queueTitle">
+              <div class="lawyer-queue-heading">
+                <div>
+                  <h2 id="lawyer-queueTitle" tabindex="-1">Fila de atendimentos</h2>
+                  <p id="lawyer-queueDescription">Escolha um atendimento para consultar os detalhes e seguir com a revisão.</p>
+                </div>
+                <button type="button" class="lawyer-button" id="lawyer-refresh">Atualizar fila</button>
+              </div>
+              <p id="lawyer-message" class="lawyer-message" role="alert"></p>
+              <section id="lawyer-inbox" class="lawyer-surface" aria-labelledby="inbox-title" hidden>
+                <header><h2 id="inbox-title">Caixa de entrada</h2><span id="inbox-count" role="status"></span></header>
+                <p>Conversas encaminhadas pela IA Audita</p>
+                <p id="inbox-error" role="alert"></p>
+                <div class="inbox-layout">
+                  <div id="inbox-list" aria-label="Conversas encaminhadas"></div>
+                  <section id="inbox-conversation" hidden>
+                    <header><strong id="inbox-title-chat"></strong><button id="inbox-close" class="lawyer-button" type="button">Encerrar</button></header>
+                    <div id="inbox-messages" role="log" aria-label="Mensagens da conversa" tabindex="0"></div>
+                    <form id="inbox-reply">
+                      <textarea rows="2" placeholder="Escreva sua resposta…" aria-label="Resposta ao cliente" required></textarea>
+                      <button class="lawyer-button lawyer-primary" type="submit">Enviar</button>
+                    </form>
+                  </section>
+                </div>
+              </section>
+              <div class="lawyer-surface lawyer-list">
+                <nav class="lawyer-tabs" aria-label="Situação dos atendimentos">
+                  <button type="button" data-filter="available" aria-pressed="true">Disponíveis <span>–</span></button>
+                  <button type="button" data-filter="active" aria-pressed="false"><span id="lawyer-activeLabel">Meus atendimentos</span> <span>–</span></button>
+                  <button type="button" data-filter="pending" aria-pressed="false">Com pendências <span>–</span></button>
+                  <button type="button" data-filter="closed" aria-pressed="false">Finalizados <span>–</span></button>
+                </nav>
+                <div class="lawyer-filters">
+                  <label for="lawyer-search">Buscar atendimento<input id="lawyer-search" type="search" placeholder="Nome, código ou cidade" /></label>
+                  <label for="lawyer-service">Serviço<select id="lawyer-service"><option value="all">Todos os serviços</option><option value="itau">Itaú / JEC</option><option value="pis">PIS/PASEP</option><option value="ir">Isenção de IR</option><option value="energy">Contas de luz</option></select></label>
+                </div>
+                <p id="lawyer-results" class="lawyer-results" role="status"></p>
+                <table id="lawyer-table" role="table" aria-label="Atendimentos" hidden>
+                  <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Atendimento</th><th role="columnheader" scope="col">Serviço</th><th role="columnheader" scope="col">Situação</th><th role="columnheader" scope="col"><span class="sr-only">Ações</span></th></tr></thead>
+                  <tbody id="lawyer-caseRows" role="rowgroup"></tbody>
+                </table>
+                <div id="lawyer-empty" class="lawyer-empty" hidden><strong></strong><p></p></div>
+              </div>
+            </section>
+            <section id="lawyer-states" aria-labelledby="lawyer-statesTitle" hidden>
+              <div class="lawyer-queue-heading">
+                <div>
+                  <h2 id="lawyer-statesTitle">Portais para peticionamento</h2>
+                  <p>Selecione a UF do processo. No portal oficial, confira a comarca e a competência antes de protocolar.</p>
+                </div>
+              </div>
+              <div class="lawyer-surface">
+                <div class="lawyer-filters">
+                  <label for="lawyer-stateSearch">Buscar estado<input id="lawyer-stateSearch" type="search" placeholder="Nome do estado ou sigla" /></label>
+                </div>
+                <p id="lawyer-stateCount" class="lawyer-results" role="status"></p>
+                <ul id="lawyer-stateList" class="lawyer-state-list"></ul>
+                <p id="lawyer-stateEmpty" class="lawyer-empty" hidden>Nenhuma UF encontrada. Tente outro nome ou sigla.</p>
+              </div>
+            </section>
+            <section id="lawyer-details" aria-label="Detalhes do atendimento" hidden tabindex="-1">
+              <button type="button" class="lawyer-button lawyer-back" id="lawyer-closeDetails"><span aria-hidden="true">←</span> Voltar à fila</button>
+              <p id="lawyer-detailMessage" class="lawyer-message" role="alert"></p>
+              <div id="lawyer-detailBody"></div>
+            </section>
+          </div>
+        </section>
         <nav class="service-return page-hidden" data-page="laudos-exames certidao-nacional auditoria-glosas auditoria-importacao analise-vendedor emissao-certidoes processos-judiciais consulta-imoveis isencao-ir pis-pasep analise-cobrancas dividas-bancarias contas-de-luz consulta-tjdft consulta-tjdft-pf consulta-tjdft-pj consulta-cnib" aria-label="Voltar ao catálogo de serviços">
           <a href="#central-servicos"><img src="assets/nav-icons/chevron-left.svg" alt="" aria-hidden="true" />Voltar à Central de Serviços</a>
         </nav>
@@ -235,6 +304,7 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17H6a4 4 0 0 1-.8-7.9A7 7 0 0 1 18.7 8 4.5 4.5 0 0 1 0 9H17M12 12v9m-3-6 3-3 3 3"/></svg>
                   <span>Arraste seus arquivos aqui</span>
                 </div>
+                <span class="chat-dictation-status" id="chatDictationStatus" role="status"></span>
               </div>
               <input
                 class="hidden"
@@ -245,12 +315,14 @@
               <textarea
                 id="chatInput"
                 rows="1"
-                maxlength="5000"
                 placeholder="Pergunte &agrave; IA AUDITA..."
                 aria-label="Mensagem para a IA AUDITA"
               ></textarea>
-              <button class="chat-send-button" id="chatSendButton" type="submit" aria-label="Enviar mensagem" title="Enviar mensagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
-              <button class="chat-send-button chat-stop-button" id="chatStopButton" type="button" aria-label="Parar geração" title="Parar geração" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+              <div class="chat-composer-buttons">
+                <button class="chat-send-button chat-dictation-button" id="chatDictationButton" type="button" aria-label="Segure para ditar" aria-pressed="false" title="Segure para ditar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg></button>
+                <button class="chat-send-button" id="chatSendButton" type="submit" aria-label="Enviar mensagem" title="Enviar mensagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+                <button class="chat-send-button chat-stop-button" id="chatStopButton" type="button" aria-label="Parar geração" title="Parar geração" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+              </div>
               <small>PDF, fotos, texto, Word, Excel e áudio. Até 50 MB por arquivo; áudio até 25 MB, respondido em texto. Sem limite de páginas ou quantidade. Serviços na Central.</small>
             </form>
           </div>
@@ -2302,14 +2374,23 @@
       </main>
     </div>
 
+    <button id="supportLauncher" class="support-launcher" type="button" aria-haspopup="dialog" aria-controls="supportPanel" aria-expanded="false" aria-label="Conversar com a IA Audita" title="Conversar com a IA Audita" hidden>
+      <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path stroke-width="2.2" d="M17 5H12a9 9 0 0 0-9 9v2c0 3 1.4 5.5 3.5 7.2L6 28l6-3h7a9 9 0 0 0 9-9v-1"/>
+        <path fill="currentColor" stroke="none" d="M24 1.5c1.1 5.3 1.9 6.1 7.3 7.4-5.4 1.2-6.2 2-7.3 7.3-1.3-5.3-2-6.1-7.4-7.3C22 7.6 22.7 6.8 24 1.5Z"/>
+        <path stroke-width="3" d="M10 16h.1m4.9 0h.1m4.9 0h.1"/>
+      </svg>
+    </button>
+    <dialog id="supportPanel" class="support-panel" aria-label="Atendimento da IA Audita"></dialog>
+
     <script type="module" src="/idle-refresh.js?v=20261104"></script>
     <script type="module" src="/pwa-install.js?v=20261026"></script>
-    <script type="module" src="/advogados.js?v=3"></script>
+    <script type="module" src="/advogados.js?v=20261214"></script>
     <script type="module" src="billing-admin.js?v=20260730-commercial-admin-1"></script>
     <script type="module" src="/ir-exemption.js?v=20261026-admin-access"></script>
     <script type="module" src="/bank-debt.js?v=20261023-report"></script>
-    <script type="module" src="charge-analysis.js?v=20261103-required-attachments"></script>
-    <script type="module" src="app.js?v=20261030-service-icons"></script>
+    <script type="module" src="charge-analysis.js?v=20261214-itau-contratacao"></script>
+    <script type="module" src="app.js?v=20261214-atendimento"></script>
 
     <script type="module" src="glosas.js?v=20261016-follow-latest"></script>
     <script type="module" src="import-audit.js?v=20261021-file-drop"></script>

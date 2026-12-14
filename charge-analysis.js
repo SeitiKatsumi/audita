@@ -1627,7 +1627,14 @@ if (stage) {
       : `Até ${formatChargeCurrency(maximum)}`;
   }
 
+  function fixedItauPrice() {
+    const pricing = state.billingCatalog.itauChargeService;
+    return state.access?.subscriber ? pricing.subscriberPrice.cents : pricing.fullPrice.cents;
+  }
+
   function renderPaywall() {
+    const pricing = state.billingCatalog?.itauChargeService;
+    const money = cents => escapeChargeHtml(formatChargeCurrency(cents / 100));
     const calculation = currentCalculation();
     const tiers = itauServiceTiers();
     const selectedTier = selectedItauServiceTier(calculation);
@@ -1646,37 +1653,38 @@ if (stage) {
         </section>
 
         ${selectedTier ? `
-          <section id="chargePaywallPlans" class="charge-paywall-plans charge-paywall-tiers" aria-label="Oferta do serviço de cobranças indevidas">
-              <article class="charge-tier-card recommended selected">
-                <div class="charge-tier-content">
-                  <header class="charge-tier-heading">
-                    <h3>${escapeChargeHtml(selectedTier.name)}</h3>
-                    <em>Sua faixa</em>
-                  </header>
-                  <p class="charge-tier-exclusive-offer">OFERTA EXCLUSIVA DE PRIMEIRA COMPRA · POR TEMPO LIMITADO</p>
-                  <small class="charge-tier-full-price">De ${escapeChargeHtml(formatChargeCurrency(Number(selectedTier.fullPrice?.cents || 0) / 100))}</small>
-                  <b class="charge-tier-discount">${escapeChargeHtml(String(selectedTier.discountPercent))}% DE DESCONTO NA PRIMEIRA COMPRA</b>
-                  <strong class="charge-tier-price">${escapeChargeHtml(formatChargeCurrency(Number(selectedTier.price?.cents || 0) / 100))}</strong>
-                  <b class="charge-tier-installments">em 10x no cartão sem juros!</b>
-                  <p class="charge-tier-exclusive-offer"><strong>Assinantes do plano de 12 meses da IA Audita estão isentos deste pagamento para continuar no serviço Itaú.</strong></p>
-                  <ul class="charge-tier-inclusions" aria-label="Itens incluídos na contratação">
-                    <li>
-                      <strong>Relatório Técnico de Auditoria Financeira</strong>
-                      <span>Atualiza mês a mês e levanta todas as parcelas debitadas, apura <b>juros, correção monetária, repetição do indébito e perdas e danos</b>, gerando os valores finais atualizados que servirão de base para a ação judicial.</span>
-                    </li>
-                    <li>Elaboração, assinatura e protocolo da petição</li>
-                    <li>Acompanhamento jurídico completo da ação até a Câmara Recursal</li>
-                  </ul>
-                </div>
-                <button type="button" class="primary-action" data-charge-action="continue-itau-service" ${state.busy ? "disabled" : ""}>Comprar agora</button>
-              </article>
-          </section>` : ""}
+          <section id="chargePaywallPlans" class="charge-paywall-plans" aria-label="Escolha uma forma de contratação">
+            <article>
+              <h3>Preço fixo</h3>
+              <strong class="charge-tier-price">${money(fixedItauPrice())}</strong>
+              <p>Pagamento único no cartão, sem percentual sobre o resultado.</p>
+              <p class="charge-tier-discount">${pricing.discountPercent}% de desconto ${state.access?.subscriber
+                ? `aplicado pela sua assinatura da IA Audita. Preço normal de ${money(pricing.fullPrice.cents)}.`
+                : `para assinantes da IA Audita. Com a assinatura, você paga ${money(pricing.subscriberPrice.cents)}.`}</p>
+              <button type="button" class="primary-action" data-charge-action="continue-itau-service" ${state.busy || !pricing.checkoutAvailable ? "disabled" : ""}>${pricing.checkoutAvailable ? "Pagar no cartão" : "Pagamento indisponível"}</button>
+            </article>
+            <article>
+              <h3>Pagamento no êxito</h3>
+              <strong class="charge-tier-price">${pricing.successFeePercent}%</strong>
+              <p>Sem entrada. Você só paga se recuperar algum valor.</p>
+              <p>Os honorários incidem apenas sobre o valor efetivamente recebido. Consulte no contrato as condições sobre despesas judiciais.</p>
+              <button type="button" class="primary-action" data-charge-action="continue-itau-success" ${state.busy ? "disabled" : ""}>Continuar sem entrada</button>
+            </article>
+          </section>
+          <details class="charge-inclusions">
+            <summary>O que está incluído nas duas opções</summary>
+            <ul>
+              <li><strong>Relatório Técnico de Auditoria Financeira.</strong> Atualiza mês a mês e levanta todas as parcelas debitadas, com juros, correção monetária, repetição do indébito e perdas e danos para revisão.</li>
+              <li>Elaboração, assinatura e protocolo da petição, se o caso for viável.</li>
+              <li>Acompanhamento jurídico completo da ação até a Câmara Recursal.</li>
+            </ul>
+          </details>` : ""}
         <div class="charge-result-actions"><button type="button" class="secondary-action" data-charge-action="new-document">Voltar aos documentos</button></div>
       </div>
     `;
   }
 
-  async function purchaseItauService() {
+  async function purchaseItauService(mode) {
     if (state.busy) return;
     const caseIds = state.caseBatches.map((item) => item.id).filter(Boolean);
     state.busy = true;
@@ -1686,10 +1694,21 @@ if (stage) {
       const response = await fetch("/api/itau-refund/checkout", {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ caseIds, requestId: crypto.randomUUID() }),
+        body: JSON.stringify({
+          caseIds, mode,
+          expectedAmountCents: mode === "fixed" ? fixedItauPrice() : 0,
+        }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.url) throw new Error(data.message || "Não foi possível abrir o pagamento. Sua análise foi mantida; tente novamente.");
+      if (mode === "success") {
+        if (!response.ok || !data.access?.entitled || data.access.mode !== mode) {
+          throw new Error(data.message || "Não foi possível selecionar a modalidade de êxito. Tente novamente.");
+        }
+        state.access = data.access;
+        state.screen = "result";
+        return;
+      }
+      if (!response.ok || !data.url) throw new Error(data.message || "Não foi possível abrir o pagamento. Sua análise foi mantida. Tente novamente.");
       sessionStorage.setItem("audita:itau-checkout-cases", JSON.stringify({
         caseIds, documentAvailability: state.documentAvailability,
         authorizationAnswer: state.authorizationAnswer, selectedBrand: state.selectedBrand,
@@ -1914,6 +1933,8 @@ if (stage) {
         );
         if (responses.every(({ response, data }) => response.ok && data.case)) {
           cases = responses.map(({ data }) => data.case);
+          state.access = responses.find(({ data }) => data.access?.entitled)?.data.access;
+          state.billingCatalog = responses[0].data.billing;
           break;
         }
         if (!responses.every(({ response }) => response.status === 402)) {
@@ -1926,7 +1947,7 @@ if (stage) {
       }
       state.caseBatches = cases;
       state.caseData = aggregateChargeCases(cases);
-      state.access = { entitled: true, source: "itau_charge_service", caseIds };
+      if (!state.access?.entitled) throw new Error("Aguarde a confirmação do pagamento.");
       try {
         await loadCalculationIndices();
       } catch (error) {
@@ -2066,6 +2087,9 @@ if (stage) {
       state.recovery.handoff?.caseData?.answers?.historicalDocumentsAvailable ||
       "";
     const reportButtonLabel = "Concluir e encaminhar ao advogado";
+    const fixed = state.access?.mode === "fixed";
+    const contractQuery = fixed ? `?mode=fixed&amp;priceCents=${Number(state.access.paidCents)}`
+      : state.access?.mode === "success" ? "?mode=success" : "";
     return `
       <form class="charge-recovery-form" id="chargeRecoveryForm" novalidate aria-busy="${state.recovery.busy}">
         ${state.recovery.error ? `<p class="charge-recovery-form-error" role="alert">${escapeChargeHtml(state.recovery.error)}</p>` : ""}
@@ -2130,13 +2154,15 @@ if (stage) {
             <span data-recovery-file-names aria-live="polite">${escapeChargeHtml(attachments.proofOfResidence?.name || "")}</span>
           </label>
         </div>
-        <p class="charge-recovery-form-intro">PDF, JPG e PNG aparecem no laudo; outros formatos são incorporados como anexos. Até 12 MB por arquivo.</p>
+        <p class="charge-recovery-form-intro">PDF, JPG e PNG aparecem no relatório. Outros formatos são incorporados como anexos. Até 12 MB por arquivo.</p>
         <div class="charge-power-of-attorney">
           <strong>Procuração e contrato</strong>
-          <p><a href="/assets/documents/procuracao-ad-judicia-et-extra.pdf" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview" target="_blank" rel="noopener noreferrer">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
+          ${fixed ? `<p><strong>Preço fixo de ${escapeChargeHtml(formatChargeCurrency(state.access.paidCents / 100))}, sem percentual sobre o resultado.</strong></p>`
+            : state.access?.mode === "success" ? `<p><strong>Sem entrada. Honorários de ${Number(state.billingCatalog.itauChargeService.successFeePercent)}% sobre o valor efetivamente recebido.</strong></p>` : ""}
+          <p><a href="/assets/documents/procuracao-ad-judicia-et-extra.pdf" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview${contractQuery}" target="_blank" rel="noopener noreferrer">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
           <label class="jec-confirmation">
             <input type="checkbox" name="powerOfAttorneyAccepted" ${powerOfAttorneyAcceptance.accepted ? "checked" : ""} />
-            <span>Declaro que li e aceito integralmente a Procuração Ad Judicia et Extra e o Contrato de Prestação de Serviços Advocatícios com Honorários de Êxito, e que a digitação do meu nome completo representa minha assinatura eletrônica e manifestação de vontade.</span>
+            <span>Declaro que li e aceito integralmente a Procuração Ad Judicia et Extra e o Contrato de Prestação de Serviços Advocatícios com Honorários ${fixed ? "Fixos" : "de Êxito"}, e que a digitação do meu nome completo representa minha assinatura eletrônica e manifestação de vontade.</span>
           </label>
           <div class="charge-recovery-form-grid">          <label class="wide"><span>Nome completo — assinatura eletrônica</span><input name="powerOfAttorneySignerName" required maxlength="160" autocomplete="off" value="${escapeChargeHtml(powerOfAttorneyAcceptance.signerName || "")}" /></label>
           </div>
@@ -2238,6 +2264,8 @@ if (stage) {
     const caseData = state.recovery.handoff?.caseData || {};
     return {
       caseData,
+      caseIds: state.caseBatches.map(item => item.id),
+      contractMode: state.access?.mode || state.access?.source,
       claimant,
       uf: claimant?.uf || "",
       city: claimant?.city || "",
@@ -2662,7 +2690,10 @@ if (stage) {
       state.documentAvailability = "";
       state.screen = "documents";
     } else if (action === "continue-itau-service") {
-      void purchaseItauService();
+      void purchaseItauService("fixed");
+      return;
+    } else if (action === "continue-itau-success") {
+      void purchaseItauService("success");
       return;
     } else if (action === "purchase-lawyer-kit") {
       void purchaseLawyerKit();

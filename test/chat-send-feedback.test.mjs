@@ -8,12 +8,23 @@ function fixture(analyzeDocument){
  const frames=[];let counter=0, calls=0;
  const c={exams:false,EXAM_ANALYSIS_PROMPT,historyKey:id=>'history:'+id,examConsent:{checked:false,focus(){}},attach:{focus(){}},input:{value:'Leia o documento',dispatchEvent(){}},fileInput:{value:'attachment'},files:[{name:'example.pdf'}],thread:{id:'thread',messages:[]},threads:[],active:null,version:1,
  current:()=>true,account:()=> 'owner',uuid:()=>`id-${++counter}`,AbortController,Event,
+ dictation:{isActive:()=>false},
  subscription:{ensureAccess:async()=>true,analyzeDocument,refresh:async()=>{},handleAccessError:()=>false},
  showError(message){c.error=message},render(){frames.push({input:c.input.value,messages:c.thread.messages.map(m=>({...m})),status:c.active?.status})},remember(){},
- fetch:async()=>{calls++;return new Response('data: '+JSON.stringify({type:'completed',result:{answer:'Done'}})+'\n\n')},TextDecoder, messages:{querySelector:()=>null},Date,JSON};
+ fetch:async(_url,options)=>{calls++;c.payload=JSON.parse(options.body);return new Response('data: '+JSON.stringify({type:'completed',result:{answer:'Done'}})+'\n\n')},TextDecoder, messages:{querySelector:()=>null},Date,JSON};
  runInNewContext(source.slice(source.indexOf(' async function sendMessage('),source.indexOf(" form.addEventListener('submit'",source.indexOf(' async function sendMessage(')))+';this.send=sendMessage;',c);
  return {c,frames,calls:()=>calls};
 }
+test('composer sends long messages without cutting the text',async()=>{
+ const {c,calls}=fixture(async()=>assert.fail('No attachment expected'));
+ c.files=[];
+ c.input.value='Mensagem fictícia.\n'.repeat(2100)+'Fim da mensagem.';
+ const original=c.input.value;
+ assert.ok(original.length>32000);
+ await c.send();
+ assert.equal(calls(),1);
+ assert.equal(c.payload.messages[0].content,original);
+});
 test('message and filenames appear and composer clears before document reading finishes',async()=>{
  let release;const waiting=new Promise(r=>release=r);const {c,frames,calls}=fixture(()=>waiting);
  const sent=c.send();await new Promise(r=>setImmediate(r));

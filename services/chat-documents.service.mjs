@@ -77,6 +77,7 @@ export function createChatDocumentsService({getDb, env = process.env, accessServ
   const key = () => irKey(env.AUDITA_CHAT_DOCUMENTS_ENCRYPTION_KEY || env.AUDITA_IR_ENCRYPTION_KEY || env.AUDITA_IMPORT_ENCRYPTION_KEY || env.AUDITA_PROFILE_ENCRYPTION_KEY);
   const apiKey = () => env[env.AUDITA_CHAT_API_KEY_SECRET || 'AUDITA_OPENAI_API_KEY'] || env.AUDITA_OPENAI_API_KEY || env.OPENAI_API_KEY;
   const signed = auth => check(auth?.tenantId && auth?.user?.id, 'authentication_required', 'Entre na sua conta.', 401);
+  const activeDictations = new Set();
   const aad = (auth,id,kind) => `chat-document:${auth.tenantId}:${auth.user.id}:${id}:${kind}`;
   const seal = (auth,id,kind,value) => sealIr(value,key(),aad(auth,id,kind));
   const open = (auth,id,kind,value) => openIr(value,key(),aad(auth,id,kind),kind === 'file');
@@ -121,16 +122,36 @@ export function createChatDocumentsService({getDb, env = process.env, accessServ
       [id,auth.tenantId,auth.user.id,pages,seal(auth,id,'payload',{fileName,mime,result:null,processing:false}),seal(auth,id,'file',buffer)]);
     return {id,pages,pagesAvailable:null,status:'prepared'};
   }
+  async function transcribeAudio(auth,buffer,{fileName,mime},sdk) {
+    await accessService.assertCanSpend?.(auth);
+    const model=env.AUDITA_CHAT_AUDIO_MODEL||'gpt-transcribe';
+    const response=await sdk.audio.transcriptions.create({file:new File([buffer],fileName,{type:mime}),model,response_format:'json'});
+    const seconds=Number(response.usage?.seconds ?? response.duration);
+    await recordUsage({model,service:'transcriptions',currency:'USD',quantity:Number.isFinite(seconds)?seconds:0,unitName:'second',actualCost:Number.isFinite(seconds)&&seconds>0?seconds*.0045/60:null,...extractOpenAIUsage(response)},auth);
+    const text=String(response.text||'').trim();
+    check(text.length>0&&text.length<=80000,'ai_incomplete','Não foi possível transcrever o áudio. Confira o arquivo.',503);
+    return text;
+  }
+  async function dictate(auth,{buffer,mimeType}) {
+    signed(auth);
+    check(typeof accessService?.assertCanSpend==='function'&&(client||apiKey()),'ai_unavailable','Ditado indisponível.',503);
+    check(mimeType==='audio/webm'||mimeType==='audio/mp4','invalid_file','Formato de áudio inválido.',415);
+    const fileName=mimeType==='audio/webm'?'ditado.webm':'ditado.m4a';
+    const {mime}=await inspect(buffer,mimeType,fileName);
+    const owner=`${auth.tenantId}:${auth.user.id}`;
+    check(!activeDictations.has(owner),'dictation_busy','Já há um ditado em andamento.',409);
+    // ponytail: one in-flight dictation per account in this process; share the lock if replicas are added.
+    activeDictations.add(owner);
+    try {
+      const sdk=client||new (await import('openai')).default({apiKey:apiKey(),timeout:30000,maxRetries:0});
+      return {text:await transcribeAudio(auth,buffer,{fileName,mime},sdk)};
+    } finally { activeDictations.delete(owner); }
+  }
   async function extract(auth,row,payload,part) {
     const sdk = client || new (await import('openai')).default({apiKey:apiKey(), timeout:120000, maxRetries:0});
     const buffer = part || open(auth,row.id,'file',row.encrypted_file);
     if(payload.mime.startsWith('audio/')) {
-      await accessService.assertCanSpend?.(auth);
-      const response=await sdk.audio.transcriptions.create({file:new File([buffer],payload.fileName,{type:payload.mime}),model:env.AUDITA_CHAT_AUDIO_MODEL||'gpt-transcribe',response_format:'json'});
-      const text=String(response.text||'').trim();
-      check(text.length>0&&text.length<=80000,'ai_incomplete','Não foi possível transcrever o áudio. Confira o arquivo.',503);
-      const seconds = Number(response.usage?.seconds ?? response.duration);
-      await recordUsage({model:env.AUDITA_CHAT_AUDIO_MODEL||'gpt-transcribe',service:'transcriptions',currency:'USD',quantity:Number.isFinite(seconds)?seconds:0,unitName:'second',actualCost:Number.isFinite(seconds)&&seconds>0?seconds*.0045/60:null,...extractOpenAIUsage(response)},auth);
+      const text=await transcribeAudio(auth,buffer,payload,sdk);
       return {summary:'Transcrição do áudio [p. 1]: '+text.slice(0,3900),pages:[{page:1,text,uncertain:false}]};
     }
     // ponytail: sequential 20-page batches bound provider output; no total page cap.
@@ -235,5 +256,5 @@ export function createChatDocumentsService({getDb, env = process.env, accessServ
     const audio=payload.mime.startsWith('audio/');
     return {id,fileName:audio?payload.fileName+'.txt':payload.fileName,mime:audio?'text/plain':payload.mime,pages:row.pages,summary:payload.result.summary,buffer:audio?Buffer.from(payload.result.pages[0].text,'utf8'):open(auth,id,'file',row.encrypted_file)};
   }
-  return {prepare,analyze,getContext,getInput};
+  return {prepare,analyze,getContext,getInput,dictate};
 }

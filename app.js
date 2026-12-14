@@ -1,8 +1,8 @@
-import { initGeneralChat, initExamConversation } from './general-chat.js?v=20261023-exams-drop';
+import { initGeneralChat, initExamConversation, initSupportChat } from './general-chat.js?v=20261214-atendimento';
 import { initProcessOnline } from './process-online.js?v=20261026-admin-access';
 import { processNumbers, normalizedCnj } from './judicial-processes.js';
 import { initServicesCatalog } from "./services-catalog.js?v=20261030-service-icons";
-import { initChatSubscription } from "./chat-subscription.js?v=20261029-reuniao";
+import { initChatSubscription } from "./chat-subscription.js?v=20261214-chat-input";
 import { analysisSegments, getAnalysisSegment } from './analysis-segments.js';
 import {certificateSelection,certificateQuote,serviceCertificateSelection,NATIONAL_PROCESS_PAGE,NATIONAL_PROCESS_TITLE} from './certificate-selection.js?v=20261022-national';
 for (const element of document.querySelectorAll('[data-page], [data-nav-pages]')) {
@@ -4584,12 +4584,13 @@ async function sendChatMessage(rawMessage, attachedFile = chatPendingAttachment)
     const activeCase = getLatestItauCase(thread);
     const messages = [];
     let messageCharacters = 0;
-    for (const message of thread.messages.slice(-24).reverse()) {
+    for (const message of thread.messages.slice(-24, -1).reverse()) {
       const text = String(message.content).slice(0, 5000);
       if (messageCharacters + text.length > 32000) break;
       messages.unshift({ role: message.role, content: text });
       messageCharacters += text.length;
     }
+    messages.push({ role: "user", content });
     const payload = {
       messages,
       caseContext: activeCase ? { type: "itau_refund", case: activeCase } : null,
@@ -10182,6 +10183,8 @@ const chatSubscription = initChatSubscription({
 document.querySelector("#chatSubscriptionButton")?.addEventListener("click", () => chatSubscription.open());
 initJudicialReport({getAuthState:()=>currentAuthState,subscription:chatSubscription,requestLogin:message=>showLogin(message)});
 initExamConversation({getAuthState:()=>currentAuthState,subscription:chatSubscription,requestLogin:message=>showLogin(message)});
-generalChat = initGeneralChat({getLegacyThreads:()=>chatState.threads,getAuthState:()=>currentAuthState,subscription:chatSubscription,requestLogin:(message,resume)=>{pendingGuestAction=resume;showLogin(message);}});
+const chatOptions = {getAuthState:()=>currentAuthState,subscription:chatSubscription,requestLogin:(message,resume)=>{pendingGuestAction=resume;showLogin(message);}};
+initSupportChat(chatOptions);
+generalChat = initGeneralChat({...chatOptions,getLegacyThreads:()=>chatState.threads});
 initServicesCatalog(undefined, { openPlans: () => chatSubscription.open() });
 import {initJudicialReport} from './judicial-report.js?v=20261023-report-optional';

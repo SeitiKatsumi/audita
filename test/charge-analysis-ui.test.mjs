@@ -494,7 +494,7 @@ test("closed catalog analysis proceeds directly to documentary calculation", () 
   assert.doesNotMatch(chargeAnalysisJs, /Complemento estimado aos documentos parciais/);
 });
 
-test("automatic analysis and preliminary simulation happen before the one-time service offer", () => {
+test("automatic analysis precedes the choice between fixed price and success fees", () => {
   assert.doesNotMatch(chargeAnalysisJs, /state\.screen = "review"/);
   assert.match(chargeAnalysisJs, /await openCalculation\(\)/);
   assert.match(chargeAnalysisJs, /state\.screen = state\.access\?\.entitled \|\| !calculation\.itemCount \? "result" : "paywall"/);
@@ -517,19 +517,20 @@ test("automatic analysis and preliminary simulation happen before the one-time s
   assert.doesNotMatch(chargeAnalysisJs, /Não é assinatura: você paga uma única vez para continuar este caso/);
   assert.doesNotMatch(chargeAnalysisJs, /Como o relatório gerou um provável valor a receber/);
   assert.doesNotMatch(chargeAnalysisJs, /A simulação é preliminar e não garante restituição/);
-  assert.match(chargeAnalysisJs, />Comprar agora<\/button>/);
+  assert.match(chargeAnalysisJs, /Pagar no cartão/);
   assert.match(chargeAnalysisJs, /Relatório Técnico de Auditoria Financeira/);
   assert.match(chargeAnalysisJs, /Atualiza mês a mês e levanta todas as parcelas debitadas/);
   assert.match(chargeAnalysisJs, /juros, correção monetária, repetição do indébito e perdas e danos/);
   assert.match(chargeAnalysisJs, /Elaboração, assinatura e protocolo da petição/);
   assert.match(chargeAnalysisJs, /Acompanhamento jurídico completo da ação até a Câmara Recursal/);
-  assert.match(chargeAnalysisJs, /OFERTA EXCLUSIVA DE PRIMEIRA COMPRA · POR TEMPO LIMITADO/);
-  assert.match(chargeAnalysisJs, /% DE DESCONTO NA PRIMEIRA COMPRA/);
-  assert.match(chargeAnalysisJs, /em 10x no cartão sem juros!/);
-  assert.doesNotMatch(chargeAnalysisJs, /Não é apenas pedir o estorno/);
-  assert.match(chargeAnalysisJs, /action === "continue-itau-service"\) \{\s*void purchaseItauService\(\);\s*return;/);
+  assert.doesNotMatch(chargeAnalysisJs, /primeira compra|10x no cartão|estão isentos deste pagamento|no laudo/i);
+  assert.match(chargeAnalysisJs, /subscriberPrice\.cents/);
+  assert.match(chargeAnalysisJs, /desconto.*assinantes/s);
+  assert.match(chargeAnalysisJs, /data-charge-action="continue-itau-success"/);
+  assert.match(chargeAnalysisJs, /purchaseItauService\("success"\)/);
+  assert.match(chargeAnalysisJs, /purchaseItauService\("fixed"\)/);
   const purchaseFlow = chargeAnalysisJs.slice(
-    chargeAnalysisJs.indexOf("async function purchaseItauService()"),
+    chargeAnalysisJs.indexOf("async function purchaseItauService(mode)"),
     chargeAnalysisJs.indexOf("function renderLawyerKit()"),
   );
   assert.doesNotMatch(purchaseFlow, /temporary_validation|entitled: true/);
@@ -539,7 +540,7 @@ test("automatic analysis and preliminary simulation happen before the one-time s
   assert.match(serverJs, /resolveItauChargeServiceTier/);
   assert.match(serverJs, /stripeBillingService\.createCheckoutSession\(authContext/);
   assert.match(serverJs, /case: result\.case/);
-  assert.match(serverJs, /subscriptionRequired: locked/);
+  assert.match(serverJs, /contractRequired: locked/);
   assert.match(serverJs, /const reviewOnly =/);
   assert.match(serverJs, /connect-src 'self' https:\/\/api\.bcb\.gov\.br/);
 });

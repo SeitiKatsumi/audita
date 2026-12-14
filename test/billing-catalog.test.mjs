@@ -73,8 +73,8 @@ test("public catalog exposes the Standard monthly and annual offer", () => {
   assert.equal(standard.prices.annual.cents, 118800);
   assert.equal(standard.prices.monthly.checkoutAvailable, true);
   assert.equal(catalog.creditPacks[0].checkoutAvailable, true);
-  assert.match(standard.annualBenefits[0], /advogado parceiro/);
-  assert.equal(catalog.rules.annualItauLegalSupportIncluded, true);
+  assert.deepEqual(standard.annualBenefits, []);
+  assert.equal(catalog.rules.annualItauLegalSupportIncluded, false);
   assert.equal(catalog.rules.legalRepresentationIncluded, false);
   assert.equal(JSON.stringify(catalog).includes("price_standard_month"), false);
 });
@@ -138,23 +138,22 @@ test("configured price maps back to Standard", () => {
   assert.equal(product.interval, "annual");
 });
 
-test("Itaú service catalog exposes three one-time promotional tiers", () => {
+test("Itaú pricing is independent of the eligible range and requires a payment webhook", () => {
   const offer = getPublicBillingCatalog(configuredEnv()).itauChargeService;
 
   assert.equal(offer.billingType, "one_time");
+  assert.equal(offer.fullPrice.cents, 99900);
+  assert.equal(offer.subscriberPrice.cents, 49950);
+  assert.equal(offer.discountPercent, 50);
+  assert.equal(offer.successFeePercent, 30);
+  assert.equal(offer.checkoutAvailable, true);
+  assert.equal(getPublicBillingCatalog(configuredEnv({STRIPE_WEBHOOK_SECRET:""})).itauChargeService.checkoutAvailable, false);
   assert.deepEqual(
-    offer.tiers.map((tier) => [
-      tier.minimumClaimCents,
-      tier.maximumClaimCents,
-      tier.fullPrice.cents,
-      tier.price.cents,
-      tier.discountPercent,
-      tier.checkoutAvailable,
-    ]),
+    offer.tiers.map((tier) => [tier.minimumClaimCents, tier.maximumClaimCents]),
     [
-      [299900, 1000000, 39800, 19900, 50, true],
-      [1000001, 2000000, 79999, 39999, 50, true],
-      [2000001, 3200000, 85571, 59900, 30, true],
+      [299900, 1000000],
+      [1000001, 2000000],
+      [2000001, 3200000],
     ],
   );
 });
@@ -169,15 +168,16 @@ test("Itaú service tier is selected from the authoritative claim amount", () =>
   assert.equal(resolveItauChargeServiceTier(3200001), null);
 });
 
-test("Itaú service checkout resolves a one-time Stripe price", () => {
+test("Itaú selection ignores old Stripe IDs and client-provided discounts", () => {
   const selection = resolveBillingSelection(
-    { kind: "itau_charge_service", tierId: "itau-cobrancas-faixa-2" },
+    { kind: "itau_charge_service", tierId: "itau-cobrancas-faixa-2", subscriber: true, amount: 100 },
     configuredEnv(),
   );
 
   assert.equal(selection.kind, "itau_charge_service");
-  assert.equal(selection.priceId, "price_itau_tier_2");
-  assert.equal(selection.amount.cents, 39999);
+  assert.equal(selection.priceId, undefined);
+  assert.equal(selection.amount.cents, 99900);
+  assert.equal(resolveBillingProductFromPrice("price_itau_tier_2", configuredEnv()), null);
   assert.equal(selection.credits, 0);
 });
 

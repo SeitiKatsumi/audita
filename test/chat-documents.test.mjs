@@ -83,6 +83,36 @@ async function fixture(t) {
   return {pg,pool,state,options,service:createChatDocumentsService(options)};
 }
 
+test('dictation returns only text and records usage without saving an attachment or using a message',async()=>{
+  const authChecks=[],charges=[];
+  let finishAudio,started;
+  const providerStarted=new Promise(resolve=>{started=resolve;});
+  const audioComplete=new Promise(resolve=>{finishAudio=resolve;});
+  const service=createChatDocumentsService({
+    getDb:()=>assert.fail('Ditado não persiste documentos'),
+    accessService:{assertCanSpend:async owner=>{authChecks.push(owner);}},
+    recordUsage:async usage=>charges.push(usage),
+    client:{audio:{transcriptions:{create:async({file})=>{
+      assert.equal(file.type,'audio/webm');
+      assert.equal(file.name,'ditado.webm');
+      started();
+      await audioComplete;
+      return {text:' Ditado fictício. ',usage:{type:'duration',seconds:2}};
+    }}}},
+  });
+  const audio={mimeType:'audio/webm',buffer:Buffer.from([0x1a,0x45,0xdf,0xa3,0x00])};
+  await assert.rejects(service.dictate({},audio),{statusCode:401});
+  await assert.rejects(service.dictate(auth,{...audio,buffer:Buffer.from('invalid')}),{code:'invalid_file'});
+  const pending=service.dictate(auth,audio);
+  await providerStarted;
+  await assert.rejects(service.dictate(auth,audio),{statusCode:409});
+  finishAudio();
+  assert.deepEqual(await pending,{text:'Ditado fictício.'});
+  assert.deepEqual(authChecks,[auth]);
+  assert.equal(charges.length,1);
+  assert.equal(charges[0].quantity,2);
+});
+
 test('audio is encrypted, transcribed once and supplied to the conversation as text; invalid media is rejected',async t=>{
   const f=await fixture(t);
   const wav=Buffer.alloc(52);wav.write('RIFF');wav.writeUInt32LE(44,4);wav.write('WAVE',8);wav.write('fmt ',12);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(8,40);

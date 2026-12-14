@@ -469,3 +469,29 @@ test("times out a stalled visual analysis without reporting a false clean result
   assert.match(result.aiError, /excedeu/i);
   assert.match(result.case.notes.join(" "), /nenhum resultado foi presumido/i);
 });
+
+test("Itaú binds a single commercial choice to the owner and the complete batch without charging on success", async () => {
+  const service = createItauRefundService({ aiAnalyzer: async () => ({ unavailable: true }) });
+  const owner = { tenantId: "demo", userId: "holder" };
+  const analyze = async () => (await service.analyze({
+    ...owner, fileName: "ficticio.txt", mimeType: "text/plain",
+    buffer: Buffer.from("14/09/2024 PROTEÇÃO FINANCEIRA / PERDA DE RENDA R$ 18,90"),
+  })).case.id;
+  const ids = [await analyze(), await analyze()];
+  const choose = (mode, auth = owner, batch = ids) =>
+    service.selectContract(batch, auth, mode, () => assert.fail("no checkout expected"));
+  assert.ok((await choose("success", { ...owner, userId: "other" })).invalid);
+  assert.ok((await choose("success", { ...owner, tenantId: "other" })).invalid);
+  assert.ok((await choose("free")).invalid);
+  assert.ok((await service.selectContract(ids, owner, "fixed", () => ({ unavailable: true }))).unavailable);
+  assert.equal((await choose("success")).access.mode, "success");
+  assert.equal((await choose("success")).access.entitled, true);
+  assert.equal(service.getCase(ids[1], owner).case.selection.mode, "success");
+  assert.ok((await choose("success", owner, ids.slice(0, 1))).invalid);
+  assert.ok((await choose("fixed")).invalid);
+  const fresh = [await analyze()];
+  const fixed = service.selectContract(fresh, owner, "fixed", async () => ({ url: "https://example.test" }));
+  assert.ok((await choose("success", owner, fresh)).invalid);
+  assert.ok((await fixed).url);
+  assert.equal(service.getCase(fresh[0], owner).case.selection.entitled, false);
+});

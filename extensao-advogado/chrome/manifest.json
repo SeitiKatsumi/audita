@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "120",
+  "name": "Audita · Petições",
+  "version": "0.2.0",
+  "description": "Prepare petições no portal do tribunal com o Codex e acompanhe cada etapa no painel lateral da Audita.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz7NX3r1L/NvqvsY5abmiGTJQUr98oHFEhym/d7pDIn9TvWjTZJ3dImObpcamgOnQWjb0IDpEem1zeDAJBSnVFeSPRB/talTMLjvBvvCD6re+TiVG555XXqDRskPF+f47M8xk+BVKGhO09+h0edpgQibczTI9ID7/uTwkaLe58ZwAsplgFAY2lush4GS9bqCdaeeV2XBWnIE00wG5g9fHNgrIZQsAMse/49hmpmvCABrg1nrHEdqScp6Gj/oBvHUXUUBbuKklTAgnhTGzP635MHX/viAF1eaXRWmDrX1iLe8TBeZdG4z92+mX7UGzTXRSkUtjJO/A24cOKXj7kZNAmwIDAQAB",
+  "icons": {
+    "192": "audita.png"
+  },
+  "action": {
+    "default_title": "Abrir petições da Audita",
+    "default_icon": "audita.png"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "side_panel": {
+    "default_path": "painel.html"
+  },
+  "permissions": [
+    "sidePanel",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "https://app.auditainteligente.com.br/*"
+  ],
+  "optional_host_permissions": [
+    "https://www.tjsp.jus.br/*",
+    "https://eproc1g.tjac.jus.br/*",
+    "https://eproc1g.tjal.jus.br/*",
+    "https://www2.tjal.jus.br/*",
+    "https://projudi.tjam.jus.br/*",
+    "https://eproc1g.tjap.jus.br/*",
+    "https://pje.tjap.jus.br/*",
+    "https://eproc1g.tjba.jus.br/*",
+    "https://projudi.tjba.jus.br/*",
+    "https://pje.tjba.jus.br/*",
+    "https://pje.tjce.jus.br/*",
+    "https://pje.tjdft.jus.br/*",
+    "https://pje.tjes.jus.br/*",
+    "https://projudi.tjgo.jus.br/*",
+    "https://pje.tjma.jus.br/*",
+    "https://eproc1g.tjmg.jus.br/*",
+    "https://pje.tjmg.jus.br/*",
+    "https://eproc1g.tjms.jus.br/*",
+    "https://pje.tjmt.jus.br/*",
+    "https://pje.tjpa.jus.br/*",
+    "https://pje.tjpb.jus.br/*",
+    "https://pje.tjpe.jus.br/*",
+    "https://tjpi.pje.jus.br/*",
+    "https://eproc1g.tjpr.jus.br/*",
+    "https://eproc1g.tjrj.jus.br/*",
+    "https://tjrj.pje.jus.br/*",
+    "https://pje.tjrn.jus.br/*",
+    "https://pje.tjro.jus.br/*",
+    "https://projudi.tjrr.jus.br/*",
+    "https://eproc1g.tjrs.jus.br/*",
+    "https://eproc1g.tjsc.jus.br/*",
+    "https://www.tjse.jus.br/*",
+    "https://eproc1g.tjsp.jus.br/*",
+    "https://eproc1.tjto.jus.br/*"
+  ]
+}

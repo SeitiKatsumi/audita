@@ -1,9 +1,11 @@
 import {statementSchema} from './bank-debt-ai.mjs';
 import {debtParse,debtRequire} from './bank-debt-domain.mjs';
 import {fetchDebtRate,DEBT_SERIES} from './bank-debt-estimate.mjs';
-import {ITAU_CHARGE_SERVICE_TIERS} from './billing-catalog.service.mjs';
 
-export function debtPlan(saving){return ITAU_CHARGE_SERVICE_TIERS[saving<=1000000?0:saving<=2000000?1:2];}
+export function debtPlan(saving){
+ const index=saving<=1000000?0:saving<=2000000?1:2;
+ return {name:`Faixa ${index+1}`,price:{currency:'BRL',cents:[19900,39999,59900][index]}};
+}
 export async function analyzeStatements(documents,{rateProvider=fetchDebtRate}={}){
  debtRequire(documents.length,'Envie ao menos um extrato.');
  const files=documents.map(d=>({...d,data:debtParse(statementSchema,d.data)}));
