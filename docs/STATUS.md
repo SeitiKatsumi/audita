@@ -1,7 +1,35 @@
+# 2026-12-15 - Publicação consolidada
+- Codex em main, consolidação autorizada do cadastro documental Itaú, Gestão diária, cópia sem formatação, ditado por toque, painel flutuante e extensão Windows 0.5.0. Base 56f6f78, imagem anterior 204. Banco com três horários opcionais na fila de conversas. Preservar os quatro PDFs privados e as configurações existentes. Publicação e validação externa em andamento.
+
+# 2026-12-15 - Rolagem do chat flutuante
+- Codex em codex/itau-gestao-diaria. styles.css e index.html na main local, porta 3000. Campo de envio com rolagem apenas vertical. Chromium em 320, 390, 820 e 1366 px com excesso horizontal simulado, anexos e texto longo. Nove testes passaram. Sem publicação.
+
+# 2026-12-15 - Ditado por toque
+- Codex em codex/itau-gestao-diaria. General-chat.js, app.js e index.html integrados na main local na porta 3000. Primeiro toque grava, segundo transcreve e envia texto. Limite de um minuto conserva rascunho. Chromium com toque e mouse, microfone e transcrição simulados, cancelamento e sete testes do chat passaram. Sem publicação.
+
+# 2026-12-15 - Cópia de resposta da IA e integração local
+- Codex em codex/itau-gestao-diaria. Integração na main local, porta 3000, sem publicação. general-chat.js copia texto simples pelo botão e na seleção da resposta. Referências atualizadas em app.js e index.html. Sete testes do chat passaram e o Chromium mostrou apenas text/plain nos dois caminhos.
+- Cadastro documental Itaú e Gestão diária integrados localmente. Leitura simulada, revisão manual, permissões e indicadores conferidos em banco isolado e navegador de 390 e 1366 px. PostgreSQL local com migração aplicada. A suíte completa da main teve interrupções em processos de teste e precisa ser repetida antes da publicação.
+
+# 2026-12-15 - Fila fictícia por estado
+- Codex em `codex/testes-estaduais`. Extensão 0.5.0 com 27 peças locais, filtro por UF, links dos sistemas cadastrados e teste de separação da fila. Integrada à pasta da main, guia conciliado com Gestão diária. ZIP e capturas em output/advogado-chrome. Sem push ou deploy.
+- Em Chromium isolado com Codex e conta de teste de produção, fila autorizada com zero casos reais atribuídos. SP, MG, DF, AM e SC chegaram à revisão com autoria, cidade, UF e valor conferidos. Sem protocolo ou envio a tribunais. Os testes de navegador verificaram as 27 minutas. git diff --check passou. A porta 3000 respondeu 503 por conexão recusada no banco local. O teste usa a API online. Falta recarregar e conferir a conta na janela pessoal do Chrome.
+
+# 2026-12-15 - Distribuição da extensão e testes da fila
+- Codex em `codex/publicar-extensao`. Pacote 0.4.0 para Windows em distribuicao. A fila abre na Audita online, mantém o filtro do responsável e oferece acesso ao servidor local. Minutas isoladas de SP, MG e DF no painel. Sem mudanças na API, no banco ou em credenciais.
+- Testes em Chromium com Codex concluíram as três simulações locais na revisão. PJe de MG e DF abriu o login, sem envio de dados. Teste com fila simulada conferiu acesso, titularidade e contagem. Conferir os casos atribuídos após login do advogado. Sem envio à Chrome Web Store nem protocolo.
+
 # 2026-12-14 - Publicação consolidada da Audita
 - Codex em `codex/producao-20261214`, com autorização do usuário para publicar a versão consolidada da main local. Inclui chat, atendimento, ditado, colagem, condições do Itaú, painel e rotas da extensão. Arquivos compartilhados incluem `server.mjs`, `index.html`, `app.js`, `styles.css` e `db/schema.sql`. A extensão permanece instalada por usuário. Documentos privados e configurações fora das rotas públicas.
 - Base remota `2b8c6f8` e imagem de retorno 203. A comparação da imagem com a base detectou cinco arquivos divergentes. Preservados Estados, filtros, prévias, ordenação e permissões do painel. Extensão 0.2.0 incluída. Backup do PostgreSQL conferido por leitura completa e catálogo de 652 entradas. Nenhuma cobrança ou protocolo de teste.
-- Antes de publicar, passaram os 796 testes Node com PGlite, a verificação Python e os fluxos de atendimento no Chromium com contas fictícias em 390 e 1280 px. Conferir após a troca o commit da main, CI, saúde, banco, autenticação, configuração, código, PDFs privados e porta 3000.
+- Publicado em [produção](https://app.auditainteligente.com.br) na imagem 204. A main local, a porta 3000, o GitHub e o servidor apontam para `56f6f78`. Passaram os 796 testes Node com PGlite, o importador Python, a [CI](https://github.com/SeitiKatsumi/audita/actions/runs/49392864979) e o teste de produção. HTTP 200 com banco pronto e autenticação obrigatória. Conferidos 163 arquivos da imagem, quatro PDFs reais, 40 arquivos públicos e 12 rotas privadas. A configuração e o gatilho da main foram restaurados. Os erros 502 dos reinícios cessaram.
+- Chromium na interface publicada, com API de teste para os fluxos autenticados. Visitante em 320 e 1440 px, ditado com áudio simulado, imagem, cópia móvel, mensagem de 82.631 caracteres, encaminhamento confirmado, respostas, retomada e encerramento em 390 e 1280 px. Sem chamadas de teste à IA real, pagamentos ou protocolo no tribunal. Próximo passo sugerido para a equipe é acompanhar a triagem dos primeiros atendimentos. Registro pós-publicação local.
+
+# 2026-12-14 - Chat e cursor na extensão da Audita
+- Codex em `codex/navegador-advogado`, worktree próprio. Versão 0.3.0 consolidada na main local. Ponte atualizada e extensão recarregada no Chrome do usuário. A conversa e os atalhos ficam em `extensao-advogado/chrome/painel.*`, o cursor virtual e as verificações ficam em `portal.js` e a separação de chat e navegação em `codex/host.mjs`. Guia atualizado em `docs/lawyer-panel.md` e no pacote. ZIP e capturas em `output/advogado-chrome`.
+- No Chrome instalado, o simulador com DEMO-SP-001 alcançou a revisão com envio bloqueado. O Codex explicou a etapa no chat. Em Chromium isolado, o teste no site público do TJSP abriu o menu de 1º grau e chegou à autenticação sem entrar. Conferidos o chat com histórico, a limpeza da conversa, a recusa de um exemplo de credencial e os controles de pausa, revisão e perda de acesso com uma fila fictícia. Sem autenticação no tribunal, envio de petição, protocolo, alteração de banco ou publicação desta versão.
+- Validação em 14/12. Os 797 testes de `test/*.test.mjs` passaram com PGlite. As 63 falhas na descoberta recursiva de `node --test` vieram exclusivamente de backups em `output` e `tmp`, mantidos intactos. Sintaxe e `git diff --check` passaram. Sem push ou deploy desta mudança.
+- A porta 3000 segue com o servidor do checkout principal e autenticação preservada. Fila sem sessão retorna 401. Próxima validação com advogado em ambiente de homologação, sem extrapolar o fluxo público para a área autenticada.
 
 # 2026-12-14 - Instalação e teste da extensão no TJSP
 - Codex, continuação em `codex/navegador-advogado`, worktree próprio. Versão 0.2.0 consolidada na main local, carregada da pasta `extensao-advogado/chrome` e fixada no Chrome do usuário. Ponte local atualizada. Permissão de teste concedida para www.tjsp.jus.br. Petição de demonstração DEMO-SP-001 em PDF, isolada da fila de clientes. Guia em docs/lawyer-panel.md e ZIP conferido em output/advogado-chrome/Audita-Peticoes-0.2.0.zip.

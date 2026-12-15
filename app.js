@@ -1,4 +1,4 @@
-import { initGeneralChat, initExamConversation, initSupportChat } from './general-chat.js?v=20261214-atendimento';
+import { initGeneralChat, initExamConversation, initSupportChat } from './general-chat.js?v=20261215-voz';
 import { initProcessOnline } from './process-online.js?v=20261026-admin-access';
 import { processNumbers, normalizedCnj } from './judicial-processes.js';
 import { initServicesCatalog } from "./services-catalog.js?v=20261030-service-icons";

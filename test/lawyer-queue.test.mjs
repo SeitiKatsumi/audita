@@ -82,6 +82,40 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   await assert.rejects(queue.complete(loser, job.id, "12345"), { status: 409 });
   await assert.rejects(queue.complete(winner, job.id, ""), { status: 422 });
   assert.equal((await queue.complete(winner, job.id, "12345")).status, "filed");
+  await db.query(`UPDATE audita_lawyer_jobs SET created_at='2026-01-02 02:50Z',
+    claimed_at='2026-01-02 03:00Z',filed_at='2026-01-03 03:00Z' WHERE id=$1`,[job.id]);
+  const first = await queue.daily(supervisor,'2026-01-01');
+  assert.deepEqual(first.jobs,{received:1,queued:1,taken:0,open:0,closed:0,averageSeconds:null,lawyers:[]});
+  const active = await queue.daily(winner,'2026-01-02');
+  assert.deepEqual([active.jobs.open,active.jobs.taken,active.jobs.closed],[1,1,0]);
+  assert.equal(active.jobs.lawyers.length,1);
+  assert.equal(active.jobs.averageSeconds,600);
+  assert.equal(active.jobs.lawyers[0].averageSeconds,600);
+  assert.equal(active.jobs.lawyers[0].carried,0);
+  assert.equal(active.jobs.received,undefined);
+  assert.equal(active.chats.lawyers.length,0);
+  assert.equal((await queue.daily(loser,'2026-01-02')).jobs.lawyers.length,0);
+  assert.equal((await queue.daily(supervisor,'2026-01-03')).jobs.closed,1);
+  assert.equal((await queue.daily(supervisor,'2026-01-04')).jobs.closed,0);
+  await db.query("UPDATE audita_lawyer_jobs SET filed_at='2026-01-04 03:00Z' WHERE id=$1",[job.id]);
+  assert.equal((await queue.daily(winner,'2026-01-03')).jobs.lawyers[0].carried,1);
+  assert.equal((await queue.daily(winner,'2026-01-04')).jobs.lawyers[0].carried,0);
+  assert.doesNotMatch(JSON.stringify(active),/Cliente|protocol_number|12345|claimant|source_documents/);
+  await assert.rejects(queue.daily(client),{status:403});
+  for (const [module,schemaName] of [['pis','pis-pasep'],['ir','ir-exemption'],['energy','energy-audit']]) {
+    await db.exec(await readFile(new URL(`../db/${schemaName}.sql`,import.meta.url),'utf8'));
+    await db.query(`INSERT INTO audita_${module}_cases(id,tenant_id,user_id,assigned_user_id,encrypted_payload)
+      VALUES ($1,1,101,$2,'test')`,[job.id,winner.id]);
+    for (const actor of [winner.id,winner.id,client.id]) {
+      await db.query(`INSERT INTO audita_${module}_events(case_id,actor_id,created_at,encrypted_payload
+        ${module==='ir'?',id':''} ${module!=='energy'?',kind':''})
+        VALUES ($1,$2,'2026-01-03 02:59Z','test' ${module==='ir'?',gen_random_uuid()':''} ${module!=='energy'?",'test'":''})`,[job.id,actor]);
+    }
+    const enabled = {[module]:true};
+    assert.deepEqual((await queue.daily(supervisor,'2026-01-02',enabled)).activity,[{module,cases:1,actions:2}]);
+    assert.equal((await queue.daily(loser,'2026-01-02',enabled)).activity[0].actions,0);
+    assert.equal((await queue.daily(winner,'2026-01-03',enabled)).activity[0].cases,0);
+  }
   await assert.rejects(queue.filingFields(winner, job.id), { status: 404 });
   assert.equal((await queue.submit(client, input)).status, "filed");
   const saved = await db.dumpDataDir();

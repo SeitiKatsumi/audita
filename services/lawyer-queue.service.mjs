@@ -61,6 +61,79 @@ export function createLawyerQueueService({ getDb }) {
     return result.rows[0];
   }
 
+  async function daily(user, day, modules = {}) {
+    requireLawyerPanelAccess(user);
+    const team = user.role === 'super_admin';
+    const today = new Date().toLocaleDateString('sv-SE', {timeZone:'America/Sao_Paulo'});
+    day ??= today;
+    const date = new Date(day + 'T00:00:00Z');
+    if (!/^[1-9]\d{3}-\d\d-\d\d$/.test(day) || day > today || !Number.isFinite(+date) || date.toISOString().slice(0,10) !== day) {
+      throw Object.assign(queueError(400, 'Escolha uma data válida até hoje.'), {code:'invalid_date'});
+    }
+    const bounds = `WITH bounds AS (
+      SELECT $1::date::timestamp AT TIME ZONE 'America/Sao_Paulo' AS start_at,
+             ($1::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo' AS end_at
+    )`;
+    // Um caso assumido amanhã ainda estava na fila no encerramento do dia consultado.
+    const {rows} = await db().query(`${bounds}, entries AS (
+      SELECT 'jobs' AS source, lawyer_id, created_at, claimed_at, claimed_at AS responded_at, filed_at AS finished
+      FROM audita_lawyer_jobs
+      UNION ALL
+      SELECT 'chats', lawyer_id, created_at, claimed_at, first_reply_at,
+             CASE WHEN status='closed' THEN COALESCE(closed_at,updated_at) END
+      FROM audita_support_chats
+    ), events AS (
+      SELECT *, CASE WHEN claimed_at >= end_at THEN NULL ELSE lawyer_id END AS responsible
+      FROM entries CROSS JOIN bounds
+      WHERE created_at < end_at AND (finished IS NULL OR finished >= start_at)
+        AND ($2::boolean OR (lawyer_id=$3 AND (claimed_at IS NULL OR claimed_at < end_at)))
+    ), counts AS (
+      SELECT source, responsible,
+        count(*) FILTER (WHERE created_at >= start_at)::int AS received,
+        count(*) FILTER (WHERE claimed_at >= start_at AND claimed_at < end_at)::int AS taken,
+        count(*) FILTER (WHERE finished < end_at)::int AS closed,
+        count(*) FILTER (WHERE finished IS NULL OR finished >= end_at)::int AS open,
+        count(*) FILTER (WHERE (finished IS NULL OR finished >= end_at) AND claimed_at < start_at)::int AS carried,
+        count(*) FILTER (WHERE (finished IS NULL OR finished >= end_at) AND claimed_at IS NOT NULL
+          AND (responded_at IS NULL OR responded_at >= end_at))::int AS waiting,
+        count(*) FILTER (WHERE responded_at >= start_at AND responded_at < end_at)::int AS answered,
+        sum(extract(epoch FROM responded_at-created_at)) FILTER
+          (WHERE responded_at >= start_at AND responded_at < end_at)::float8 AS seconds,
+        bool_or(responsible IS NOT NULL AND claimed_at IS NULL) AS legacy
+      FROM events GROUP BY source, responsible
+    )
+    SELECT u.name, c.* FROM counts c LEFT JOIN audita_users u ON u.id=c.responsible
+    ORDER BY c.open DESC, c.taken DESC, u.name`, [day,team,user.id]);
+    function summarize(source) {
+      const all = rows.filter(row => row.source === source);
+      const lawyers = all.filter(row => row.responsible != null);
+      const total = key => lawyers.reduce((sum,row)=>sum+(row[key] || 0),0);
+      const average = (seconds,n) => n ? Math.round(seconds / n) : null;
+      return {
+        ...(team && {received:all.reduce((n,row)=>n+row.received,0), queued:all.find(row=>row.responsible==null)?.open || 0}),
+        taken:total('taken'), closed:total('closed'), open:total('open'),
+        averageSeconds:average(total('seconds'),total('answered')),
+        ...(source === 'chats' && {legacy:lawyers.some(row=>row.legacy)}),
+        lawyers: lawyers.map(({name,taken,open,closed,waiting,answered,seconds,carried})=>({
+          name,taken,open,closed,averageSeconds:average(seconds,answered),
+          ...(source === 'chats' ? {waiting,answered} : {carried})
+        }))
+      };
+    }
+    // Os demais serviços registram eventos, mas nem todos registram a data de atribuição.
+    const activity = [];
+    for (const module of ['pis','ir','energy']) {
+      if (!modules[module]) continue;
+      const result = await db().query(`${bounds}
+        SELECT count(DISTINCT e.case_id)::int AS cases, count(*)::int AS actions
+        FROM audita_${module}_events e JOIN audita_${module}_cases c ON c.id=e.case_id CROSS JOIN bounds
+        WHERE e.created_at>=start_at AND e.created_at<end_at AND e.actor_id=c.assigned_user_id
+          AND e.actor_id<>c.user_id AND ($2::boolean OR e.actor_id=$3)`, [day,team,user.id]);
+      activity.push({module,...result.rows[0]});
+    }
+    return {day,today,team,jobs:summarize('jobs'),chats:summarize('chats'),activity};
+  }
+
   async function list(user) {
     requireLawyerPanelAccess(user);
     // ponytail: listagem integral; paginar quando o volume de atendimentos exigir.
@@ -141,5 +214,5 @@ export function createLawyerQueueService({ getDb }) {
     if (!result.rows[0]) throw queueError(409, "O caso não está disponível para conclusão por sua conta.");
     return result.rows[0];
   }
-  return { submit, list, claim, filingFields, document, customerReport, complete };
+  return { submit, list, daily, claim, filingFields, document, customerReport, complete };
 }

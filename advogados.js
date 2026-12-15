@@ -72,15 +72,119 @@ function renderStates() {
   $('#lawyer-stateEmpty').hidden = matches.length !== 0;
 }
 
+const daily = $('#lawyer-daily'), dailyDate = $('#daily-date'), report = $('#daily-report');
+let dailyVersion = 0, dailyTimer;
+function stopDaily() {
+  ++dailyVersion;
+  clearTimeout(dailyTimer);
+  report.replaceChildren();
+  $('#daily-status').textContent = '';
+  daily.removeAttribute('aria-busy');
+}
+
+function responseTime(seconds) {
+  if (seconds == null) return '—';
+  if (seconds < 60) return seconds + ' s';
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? minutes + ' min' : Math.floor(minutes / 60) + ' h ' + minutes % 60 + ' min';
+}
+
+function dailySection(data, team, chat) {
+  const title = chat ? 'Conversas encaminhadas pela IA' : 'Casos com documentos';
+  const metrics = [
+    ...(team ? [[chat?'Recebidas':'Recebidos',data.received],['Na fila',data.queued]] : []),
+    [chat?'Assumidas':'Assumidos',data.taken],['Em atendimento',data.open],
+    [chat?'Encerradas':'Protocolados',data.closed],
+    [chat?'Média até a 1ª resposta':'Média até assumir',responseTime(data.averageSeconds)]
+  ];
+  const columns = chat
+    ? [['taken','Assumidas'],['open','Em andamento'],['waiting','Sem 1ª resposta'],
+       ['answered','Respondidas¹'],['closed','Encerradas'],['averageSeconds','Tempo médio¹']]
+    : [['taken','Assumidos'],['open','Em atendimento'],['carried','Pendências anteriores'],
+       ['closed','Protocolados'],['averageSeconds','Espera média']];
+  return `<section class="daily-section" aria-label="${title}">
+    <h3>${title}</h3>
+    <dl class="daily-metrics">${metrics.map(([name,value])=>
+      `<div class="lawyer-surface"><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
+    <div class="lawyer-surface lawyer-list daily-team">
+      ${data.lawyers.length ? `<table aria-label="${title} por advogado">
+        <thead><tr><th scope="col">Advogado</th>${columns.map(([,label])=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+        <tbody>${data.lawyers.map(row=>`<tr><td><strong>${escape(row.name)}</strong></td>
+          ${columns.map(([key,label])=>`<td data-label="${label}">${key==='averageSeconds' ? responseTime(row[key]) : row[key]}</td>`).join('')}
+        </tr>`).join('')}</tbody></table>` : `<p>${chat?'Nenhuma conversa atribuída':'Nenhum caso atribuído'} neste dia.</p>`}
+    </div>
+  </section>`;
+}
+
+function dailyMarkup(data) {
+  return `${dailySection(data.jobs,data.team,false)}
+    <p class="daily-notes">A espera vai do recebimento até o advogado assumir o caso. Pendências anteriores são casos assumidos em outros dias que continuam sem protocolo.</p>
+    ${dailySection(data.chats,data.team,true)}
+    <div class="daily-notes">
+      <p>¹ A média vai do encaminhamento pela IA até a primeira resposta do advogado. Entram no cálculo as conversas respondidas pela primeira vez no dia.</p>
+      <p>Os saldos em aberto incluem dias anteriores e refletem ${data.day===data.today?'a última atualização':'o fim do dia escolhido'}.</p>
+      ${data.chats.legacy ? '<p>Há conversas antigas sem horário de atribuição ou resposta. Os saldos históricos podem estar incompletos. Horários ausentes ficam fora das médias.</p>' : ''}
+    </div>
+    ${data.activity.length ? `<section class="daily-section">
+      <h3>Atividade nos outros serviços</h3>
+      <div class="lawyer-surface lawyer-list daily-team">
+        <table aria-label="Atividade por serviço">
+          <thead><tr><th scope="col">Serviço</th><th scope="col">Casos movimentados</th><th scope="col">Ações registradas</th></tr></thead>
+          <tbody>${data.activity.map(row=>`<tr><td><strong>${labels[row.module]}</strong></td>
+            <td data-label="Casos movimentados">${row.cases}</td><td data-label="Ações registradas">${row.actions}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+      <p class="daily-notes">Cada caso conta uma vez por dia. São consideradas as ações registradas pelo responsável atual no dia escolhido.</p>
+    </section>` : ''}`;
+}
+
+async function loadDaily(day='', automatic=false) {
+  if (daily.hidden || !user) return;
+  const version = ++dailyVersion;
+  clearTimeout(dailyTimer);
+  const status = $('#daily-status');
+  if (!automatic) {
+    report.replaceChildren();
+    status.textContent = 'Consultando atendimentos…';
+  }
+  daily.setAttribute('aria-busy','true');
+  $('#daily-scope').textContent = (user.role==='super_admin' ? 'Toda a equipe' : 'Somente seus atendimentos') + ' · Horário de Brasília';
+  try {
+    const data = await api('/api/advogados/daily' + (day ? '?date='+encodeURIComponent(day) : ''));
+    if (version !== dailyVersion) return;
+    dailyDate.max = data.today;
+    dailyDate.value = data.day;
+    report.innerHTML = dailyMarkup(data);
+    status.textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}) +
+      (data.day===data.today ? ' · Atualização automática a cada minuto' : '');
+    if (data.day===data.today) dailyTimer=setTimeout(()=>loadDaily('',true),60000);
+  } catch (error) {
+    if (version !== dailyVersion) return;
+    report.replaceChildren();
+    status.textContent = error.status===400 ? error.message : 'Não foi possível carregar a gestão diária. Confira seu acesso e tente novamente.';
+  } finally {
+    if (version === dailyVersion) daily.removeAttribute('aria-busy');
+  }
+}
+dailyDate.addEventListener('change',()=>{
+  if (dailyDate.reportValidity()) void loadDaily(dailyDate.value);
+  else stopDaily();
+});
+$('#daily-today').addEventListener('click',()=>void loadDaily());
+$('#daily-refresh').addEventListener('click',()=>void loadDaily(dailyDate.value));
+
 function showLawyerView(view) {
   closeDetail(false);
   const showStates = view === 'states';
-  $('#lawyer-queue').hidden = showStates;
+  stopDaily();
+  daily.hidden = view !== 'daily';
+  $('#lawyer-queue').hidden = view !== 'queue';
   $('#lawyer-states').hidden = !showStates;
   for (const button of root.querySelectorAll('[data-lawyer-view]')) {
     button.setAttribute('aria-pressed', String(button.dataset.lawyerView === view));
   }
   if (showStates) renderStates();
+  if (!daily.hidden) void loadDaily();
 }
 
 function matchesFilter(c) {
@@ -135,7 +239,7 @@ async function load(){
  const version = ++loadVersion;
  const me=await api('/api/auth/me');
  if (version !== loadVersion) return;
- if(user?.id !== me.user?.id || user?.role !== me.user?.role) closeDetail(false);
+ if(user?.id !== me.user?.id || user?.role !== me.user?.role) showLawyerView('queue');
  user=me.user;
  if(user?.role==='lawyer'&&location.hash==='#advogados')void updateInbox();
  else clearInbox();
@@ -180,7 +284,7 @@ function closeDetail(restoreFocus = true) {
   $('#lawyer-details').hidden = true;
   $('#lawyer-detailBody').innerHTML = '';
   $('#lawyer-detailMessage').textContent = '';
-  $('#lawyer-queue').hidden = !$('#lawyer-states').hidden;
+  $('#lawyer-queue').hidden = !$('#lawyer-states').hidden || !daily.hidden;
   if (restoreFocus) {
     const trigger = [...root.querySelectorAll('[data-open]')].find(button => button.dataset.open === key);
     (trigger || $('#lawyer-queueTitle')).focus();

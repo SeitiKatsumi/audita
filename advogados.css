@@ -108,6 +108,29 @@
 .lawyer-empty { padding: 32px 20px 36px; text-align: center; border-top: 1px solid var(--lawyer-border); }
 .lawyer-empty p { margin-top: 6px; color: var(--muted); font-size: .9rem; }
 .lawyer-page .lawyer-message { margin-bottom: 14px; color: var(--danger); white-space: pre-wrap; }
+.daily-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.daily-controls input { color-scheme: dark; }
+#daily-status, .daily-notes, .daily-team p { font-size: .86rem; color: var(--muted); line-height: 1.6; }
+.daily-metrics { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); margin: 12px 0 20px; }
+.daily-metrics dt { color: var(--muted); font-size: .85rem; }
+.lawyer-page .daily-metrics dd { margin: 6px 0 0; font-weight: 700; color: var(--lawyer-accent); font-size: 1.45rem; }
+.daily-team { overflow-x: auto; padding: 18px; }
+.daily-metrics > div { padding: 16px; }
+.daily-section { margin-top: 24px; }
+.daily-section h3 { margin-bottom: 12px; font-size: 1.05rem; }
+.lawyer-list.daily-team :is(td,th) { padding: 12px 8px; overflow-wrap: anywhere; }
+.daily-team table { table-layout: fixed; }
+.daily-team th:first-child { width: 23%; }
+#lawyer-daily .lawyer-queue-heading { flex-wrap: wrap; }
+.daily-notes { margin-top: 16px; }
+@media (max-width:700px) {
+  .daily-controls, .daily-controls label { width: 100%; }
+  .daily-controls label { flex: 1 1 100%; }
+  .daily-controls .lawyer-button { flex: 1; }
+  .daily-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .lawyer-page .daily-metrics div { padding: 14px; }
+  .lawyer-list.daily-team td { padding: 6px 0; }
+}
 .lawyer-message:empty { display: none; }
 #lawyer-details { overflow-wrap: anywhere; scroll-margin-top: 24px; }
 .lawyer-page .lawyer-back { margin-bottom: 18px; }

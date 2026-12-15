@@ -68,7 +68,7 @@ export function createSupportChatService({getDb, storage}) {
     const params = staff ? [id,user.id] : [id,...owner(auth)];
     const where = staff ? 'id=$1 AND lawyer_id=$2' : 'id=$1 AND tenant_id=$2 AND user_id=$3';
     if (staff && action === 'claim') {
-      const {rows} = await db().query(`UPDATE audita_support_chats SET lawyer_id=$2,status='claimed',updated_at=now()
+      const {rows} = await db().query(`UPDATE audita_support_chats SET lawyer_id=$2,status='claimed',claimed_at=now(),updated_at=now()
         WHERE id=$1 AND user_id<>$2 AND status='queued' RETURNING *`,params);
       chatCheck(rows.length,'support_claimed',409);
       return describe(rows[0],true);
@@ -79,7 +79,7 @@ export function createSupportChatService({getDb, storage}) {
     if (action === 'read') return describe(row,staff);
     if (staff && action === 'close') {
       chatCheck(Number.isSafeInteger(body?.replyCount) && body.replyCount>=0,'invalid_count');
-      const result = await db().query(`UPDATE audita_support_chats SET status='closed',updated_at=now()
+      const result = await db().query(`UPDATE audita_support_chats SET status='closed',closed_at=now(),updated_at=now()
         WHERE ${where} AND status='claimed' AND jsonb_array_length(replies)=$3 RETURNING *`,[...params,body?.replyCount]);
       chatCheck(result.rows.length,'support_changed',409);
       return describe(result.rows[0],true);
@@ -93,6 +93,7 @@ export function createSupportChatService({getDb, storage}) {
     const message = {role,content:body.content.trim(),createdAt:new Date().toISOString()};
     const sealed = storage.sealResult({tenantId:row.tenant_id,user:{id:row.user_id}},'support:'+id+':'+key,message);
     const result = await db().query(`UPDATE audita_support_chats SET replies=replies || $${params.length+1}::jsonb,updated_at=now()
+      ${staff ? ', first_reply_at=CASE WHEN claimed_at IS NOT NULL THEN COALESCE(first_reply_at,now()) END' : ''}
       WHERE ${where} AND status<>'closed' AND NOT replies @> $${params.length+2}::jsonb RETURNING *`,
       [...params,JSON.stringify([{id:key,...sealed}]),JSON.stringify([{id:key}])]);
     if (!result.rows.length) {

@@ -2,6 +2,10 @@
 
 ## Publicação consolidada de 14/12/2026
 
+O commit [56f6f78](https://github.com/SeitiKatsumi/audita/commit/56f6f78f3de2f36d997e2009ea6f19cfc16bc4f9) foi publicado na imagem 204. Backup prévio `20261214-consolidado/audita.pgdump` no volume privado de backups, com 293.008.871 bytes e 652 entradas. Leitura completa conferida pelo pg_restore. A migração automática estava habilitada. O teste de produção confirmou versão, banco pronto e autenticação. Apenas a versão e o histórico de imagens mudaram na configuração final. O serviço temporário de conferência foi removido preservando o volume.
+
+Durante o envio manual com LFS, conferir a branch monitorada antes do push e restaurá-la ao concluir. O CapRover conservou o token original mesmo ao receber um valor diferente. Houve HTTP 502 temporário nos reinícios. A verificação final retornou HTTP 200.
+
 O novo atendimento usa `audita_support_chats` e o índice `audita_support_inbox` de `db/schema.sql`. Aplicar a criação aditiva quando a migração automática estiver desabilitada. Preservar as chaves do chat, autenticação, volumes e configuração do checkout. Conservar os quatro PDFs LFS reais no pacote privado. A imagem anterior 203 pode voltar a operar mantendo a nova tabela intacta. O aplicativo entrega a API da extensão, cuja instalação é individual conforme [o guia dos advogados](lawyer-panel.md).
 
 ## Ampliação estadual CPF/CNPJ — 16/10/2026

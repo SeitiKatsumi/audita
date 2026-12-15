@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS audita_support_chats (
   UNIQUE (tenant_id, user_id, thread_id),
   CHECK ((status = 'queued') = (lawyer_id IS NULL))
 );
+ALTER TABLE audita_support_chats ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ;
+ALTER TABLE audita_support_chats ADD COLUMN IF NOT EXISTS first_reply_at TIMESTAMPTZ;
+ALTER TABLE audita_support_chats ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS audita_support_inbox ON audita_support_chats (lawyer_id, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS audita_lawyer_jobs (

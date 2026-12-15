@@ -10219,6 +10219,8 @@ dialog.login-screen[open]::backdrop { animation: login-backdrop-enter 220ms ease
   font-weight: 700;
 }
 
+.registration-choice { min-width: 0; }
+.registration-choice:has(label.wide),
 .charge-recovery-form-grid label.wide {
   grid-column: 1 / -1;
 }
@@ -10408,6 +10410,32 @@ dialog.login-screen[open]::backdrop { animation: login-backdrop-enter 220ms ease
   padding-top: 22px;
   margin-top: 22px;
   border-top: 1px solid rgba(105, 165, 204, 0.18);
+}
+.charge-recovery-form-actions .secondary-action {
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+}
+.charge-recovery-form-actions .secondary-action:hover { background: rgba(105, 165, 204, 0.12); }
+.charge-recovery-form-actions [data-charge-action="back-to-result"] { margin-right: auto; border-color: transparent; }
+.charge-recovery-form-actions button:disabled { cursor: wait; opacity: .7; }
+.charge-recovery-form-grid label .registration-source { color: #92eeb9; margin-left: 8px; font-weight: 500; }
+.registration-suggestion {
+  background: transparent;
+  border: 0;
+  color: #92eeb9;
+  padding: 8px 0;
+  text-decoration: underline;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.charge-recovery-form [data-recovery-result]:empty { display: none; }
+.charge-recovery-form [data-recovery-result]:not(:empty) {
+  color: #caf5df;
+  padding: 12px;
+  border-left: 3px solid #76e3b8;
+  background: rgba(42, 163, 133, 0.12);
 }
 
 .charge-recovery-form-error {
@@ -12879,13 +12907,14 @@ body:has(.support-launcher:not([hidden])) .pwa-install { right: max(94px, calc(e
 .support-panel .chat-message-row { gap: 10px; margin-bottom: 20px; font-size: .96rem; }
 .support-panel .chat-message-content { line-height: 1.5; overflow-wrap: anywhere; }
 .support-panel .chat-message-row.lawyer { grid-template-columns: 1fr; padding: 12px 14px; border-left: 3px solid var(--lime); background: #102c36; border-radius: 8px; }
-.support-panel .chat-composer { width: calc(100% - 24px); margin: 10px 12px max(12px, env(safe-area-inset-bottom)); padding: 8px 12px; gap: 3px 8px; max-height: 42dvh; overflow: auto; }
+.support-panel .chat-composer { width: calc(100% - 24px); margin: 10px 12px max(12px, env(safe-area-inset-bottom)); padding: 8px 12px; gap: 3px 8px; max-height: 42dvh; min-width: 0; overflow-x: hidden; overflow-y: auto; }
 .support-panel .chat-composer textarea { font-size: 1rem; max-height: 116px; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-.support-panel .chat-composer .chat-attachment-actions { gap: 8px; padding-top: 4px; }
+.support-panel .chat-composer .chat-attachment-actions { min-width: 0; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.support-panel .chat-dictation-status { min-width: 0; overflow-wrap: anywhere; }
 .support-panel .chat-composer .chat-attach-button { font-size: .85rem; }
 .support-panel .chat-composer .chat-file-drop-field, .support-panel .chat-composer > small,
 .support-panel .support-human :is(.chat-attachment-actions,.chat-dictation-button) { display: none; }
-.support-panel .chat-attachment-preview { flex-wrap: wrap; justify-content: flex-start; }
+.support-panel .chat-attachment-preview { min-width: 0; flex-wrap: wrap; justify-content: flex-start; }
 .support-panel .chat-error { margin: 4px auto; width: calc(100% - 24px); }
 .support-notice { display: grid; gap: 10px; font-size: .88rem; color: #cbe4f2; padding: 14px; border-radius: 12px; line-height: 1.5; background: #10273a; margin-bottom: 16px; }
 .support-notice .chat-tools-button { background: #79efb7; color: #032533; }

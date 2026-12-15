@@ -10,11 +10,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="IA Audita" />
     <link rel="apple-touch-icon" href="/assets/pwa-icon-180.png" />
-    <link rel="stylesheet" href="styles.css?v=20261214-atendimento-itau" />
+    <link rel="stylesheet" href="styles.css?v=20261215-popup" />
     <link rel="stylesheet" href="/plans.css?v=20260922-editar-conta" />
     <link rel="stylesheet" href="/ir-exemption.css?v=20261030-module-widths" />
     <link rel="stylesheet" href="/bank-debt.css?v=20261021-remove-files" />
-  <link rel="stylesheet" href="/advogados.css?v=20261214" />
+    <link rel="stylesheet" href="/advogados.css?v=20261215-diario" />
   <link rel="stylesheet" href="/energy-audit.css">
   <link rel="stylesheet" href="/import-audit.css?v=20261021-file-drop">
   <link rel="stylesheet" href="/chat-subscription.css">
@@ -157,8 +157,24 @@
           <div id="lawyer-dashboard" hidden>
             <nav class="lawyer-tabs lawyer-workspace-nav" aria-label="Área dos Advogados">
               <button type="button" data-lawyer-view="queue" aria-controls="lawyer-queue" aria-pressed="true">Atendimentos</button>
+              <button type="button" data-lawyer-view="daily" aria-controls="lawyer-daily" aria-pressed="false">Gestão diária</button>
               <button type="button" data-lawyer-view="states" aria-controls="lawyer-states" aria-pressed="false">Estados</button>
             </nav>
+            <section id="lawyer-daily" aria-labelledby="daily-title" hidden>
+              <div class="lawyer-queue-heading">
+                <div>
+                  <h2 id="daily-title">Resumo de atendimentos</h2>
+                  <p id="daily-scope"></p>
+                </div>
+                <div class="daily-controls">
+                  <label>Data do atendimento<input id="daily-date" type="date" required /></label>
+                  <button type="button" class="lawyer-button" id="daily-today">Hoje</button>
+                  <button type="button" class="lawyer-button" id="daily-refresh">Atualizar</button>
+                </div>
+              </div>
+              <p id="daily-status" role="status"></p>
+              <div id="daily-report"></div>
+            </section>
             <section id="lawyer-queue" aria-labelledby="lawyer-queueTitle">
               <div class="lawyer-queue-heading">
                 <div>
@@ -319,7 +335,7 @@
                 aria-label="Mensagem para a IA AUDITA"
               ></textarea>
               <div class="chat-composer-buttons">
-                <button class="chat-send-button chat-dictation-button" id="chatDictationButton" type="button" aria-label="Segure para ditar" aria-pressed="false" title="Segure para ditar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg></button>
+                <button class="chat-send-button chat-dictation-button" id="chatDictationButton" type="button" aria-label="Toque para ditar" aria-pressed="false" title="Toque para ditar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg></button>
                 <button class="chat-send-button" id="chatSendButton" type="submit" aria-label="Enviar mensagem" title="Enviar mensagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
                 <button class="chat-send-button chat-stop-button" id="chatStopButton" type="button" aria-label="Parar geração" title="Parar geração" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
               </div>
@@ -2385,12 +2401,12 @@
 
     <script type="module" src="/idle-refresh.js?v=20261104"></script>
     <script type="module" src="/pwa-install.js?v=20261026"></script>
-    <script type="module" src="/advogados.js?v=20261214"></script>
+    <script type="module" src="/advogados.js?v=20261215-diario"></script>
     <script type="module" src="billing-admin.js?v=20260730-commercial-admin-1"></script>
     <script type="module" src="/ir-exemption.js?v=20261026-admin-access"></script>
     <script type="module" src="/bank-debt.js?v=20261023-report"></script>
-    <script type="module" src="charge-analysis.js?v=20261214-itau-contratacao"></script>
-    <script type="module" src="app.js?v=20261214-atendimento"></script>
+    <script type="module" src="charge-analysis.js?v=20261215-cadastro"></script>
+    <script type="module" src="app.js?v=20261215-voz"></script>
 
     <script type="module" src="glosas.js?v=20261016-follow-latest"></script>
     <script type="module" src="import-audit.js?v=20261021-file-drop"></script>

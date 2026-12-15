@@ -113,6 +113,28 @@ export function bindChatImagePaste(input, {addFiles, isBusy, onUnsupported}) {
  });
 }
 
+export function plainChatResponse(body) {
+ const copy=body.cloneNode(true);
+ for(const br of copy.querySelectorAll('br'))br.replaceWith('\n');
+ for(const link of copy.querySelectorAll('a[href]')){
+   const url=link.getAttribute('href');
+   if(link.textContent!==url)link.append(' ('+url+')');
+ }
+ return copy.textContent;
+}
+
+export function copyChatSelection(event,messages,selection=window.getSelection()) {
+ if(!event.clipboardData||!selection||selection.isCollapsed)return;
+ const anchor=selection.anchorNode;
+ const row=(anchor?.nodeType===1?anchor:anchor?.parentElement)?.closest('.chat-message-row.assistant');
+ if(!row||!messages.contains(row)||!messages.contains(selection.focusNode))return;
+ const text=selection.toString();
+ if(!text)return;
+ event.clipboardData.clearData();
+ event.clipboardData.setData('text/plain',text);
+ event.preventDefault();
+}
+
 export async function copyChatText(text,container=document.body) {
  try {
    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return;}
@@ -137,7 +159,11 @@ export async function copyChatText(text,container=document.body) {
 
 export function bindChatDictation({button,input,status,canStart,transcribe}) {
  let session;
- const setRecording=value=>button.setAttribute('aria-pressed',String(value));
+ const setRecording=value=>{
+   button.setAttribute('aria-pressed',String(value));
+   button.title=value?'Parar e enviar mensagem':'Toque para ditar';
+   button.setAttribute('aria-label',button.title);
+ };
  const stopTracks=stream=>stream?.getTracks().forEach(track=>track.stop());
  function cancel(message='') {
    const current=session;session=null;
@@ -147,19 +173,20 @@ export function bindChatDictation({button,input,status,canStart,transcribe}) {
    stopTracks(current?.stream);
    setRecording(false);status.textContent=message;
  }
- function finish() {
+ function finish(send=true) {
    if(!session || session.released)return;
-   if(!session.recorder){cancel('Permita o uso do microfone e segure novamente para ditar.');return;}
+   if(!session.recorder)return;
+   session.send=send;
    session.released=true;
    clearTimeout(session.timer);
    setRecording(false);status.textContent='Transcrevendo…';
    if(session.recorder.state!=='inactive')session.recorder.stop();
  }
- async function start({pointer,key}={}) {
+ async function start() {
    if(session||button.disabled||!canStart())return;
    const mimeType=['audio/webm;codecs=opus','audio/mp4'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
    if(!mimeType||!navigator.mediaDevices?.getUserMedia){status.textContent='O microfone não está disponível neste navegador.';return;}
-   const current={pointer,key,controller:new AbortController()};
+   const current={controller:new AbortController()};
    session=current;status.textContent='Abrindo microfone…';
    try {
      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -173,51 +200,35 @@ export function bindChatDictation({button,input,status,canStart,transcribe}) {
      recorder.addEventListener('stop',async()=>{
        stopTracks(stream);
        if(session!==current)return;
-       if(!current.released||!chunks.length){cancel('Nenhum áudio gravado. Segure o microfone enquanto fala.');return;}
+       if(!current.released||!chunks.length){cancel('Nenhum áudio gravado. Toque para gravar novamente.');return;}
        try {
          const audio=new Blob(chunks,{type:mimeType.split(';')[0]});
          const text=await transcribe(audio,current.controller.signal);
          if(session!==current)return;
+         if(!text?.trim()){cancel('Nenhuma fala identificada. Tente novamente.');return;}
          input.value+=(input.value&&!/\s$/.test(input.value)?' ':'')+text;
          input.dispatchEvent(new Event('input',{bubbles:true}));
-         cancel('Ditado adicionado à mensagem.');
-         if(document.activeElement===button)input.focus();
+         cancel(current.send?'':'Limite de 1 minuto. Confira o texto e toque em enviar.');
+         if(current.send)input.form.requestSubmit();
        } catch(error) {
          if(session===current)cancel(error.message||'Não foi possível transcrever o ditado.');
        }
      },{once:true});
      recorder.start();
-     setRecording(true);status.textContent='Gravando… Solte para transcrever.';
-     current.timer=setTimeout(finish,60000);
+     setRecording(true);status.textContent='Gravando… Toque novamente para enviar.';
+     current.timer=setTimeout(()=>finish(false),60000);
    } catch(error) {
      if(session===current)cancel(error.name==='NotAllowedError'?'Permita o acesso ao microfone no navegador.':'Não foi possível abrir o microfone.');
    }
  }
- button.addEventListener('pointerdown',event=>{
-   if(event.button!==0||!event.isPrimary||session)return;
-   event.preventDefault();button.focus({preventScroll:true});
-   button.setPointerCapture(event.pointerId);
-   void start({pointer:event.pointerId});
- });
- button.addEventListener('pointerup',event=>{if(session?.pointer===event.pointerId)finish();});
- button.addEventListener('pointercancel',event=>{if(session?.pointer===event.pointerId)cancel();});
- button.addEventListener('lostpointercapture',event=>{if(session?.pointer===event.pointerId&&!session.released)cancel();});
- button.addEventListener('contextmenu',event=>event.preventDefault());
+ button.addEventListener('click',()=>{if(session)finish();else void start();});
  button.addEventListener('keydown',event=>{
-   if(![' ','Enter'].includes(event.key))return;
-   event.preventDefault();
-   if(!event.repeat)void start({key:event.key});
+   if(event.repeat&&['Enter',' '].includes(event.key))event.preventDefault();
  });
- button.addEventListener('keyup',event=>{
-   if(session?.key!==event.key)return;
-   event.preventDefault();finish();
- });
- button.addEventListener('blur',()=>{if(session?.key&&!session.released)cancel();});
- button.addEventListener('click',event=>{if(event.detail===0){if(session)finish();else void start();}});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&session){event.preventDefault();cancel();}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
  window.addEventListener('pagehide',()=>cancel());
- return {cancel,isActive:()=>Boolean(session)};
+ return {cancel,finish,isActive:()=>Boolean(session)};
 }
 
 export function initSupportChat(options) {
@@ -489,8 +500,9 @@ export function initGeneralChat({getAuthState,subscription,requestLogin,getLegac
      if(!input.value){input.value=text;input.dispatchEvent(new Event('input',{bubbles:true}));}
    }finally{if(run===version&&accountId===account()){active=null;render();void subscription.refresh();}}
  }
- form.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();void sendMessage();},true);
- input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();e.stopImmediatePropagation();void sendMessage();}},true);
+ function submitMessage(){if(dictation.isActive())dictation.finish();else void sendMessage();}
+ form.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();submitMessage();},true);
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();e.stopImmediatePropagation();submitMessage();}},true);
  stop.addEventListener('click',async()=>{
    if(!active&&thread.processing?.status!=='running')return;const task=active||{threadId:thread.id,requestId:thread.processing.requestId};
    try{await request('/api/chat/cancel',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({threadId:task.threadId,requestId:task.requestId})});if(task.controller)task.controller.abort();else watch();}
@@ -522,9 +534,10 @@ export function initGeneralChat({getAuthState,subscription,requestLogin,getLegac
    const a=e.target.closest('a');
    if(a&&a.origin===location.origin&&a.pathname==='/'&&a.hash){e.preventDefault();panel.close();location.hash=a.hash;}
  });
+ document.addEventListener('copy',event=>copyChatSelection(event,messages));
  messages.addEventListener('click',async e=>{const b=e.target.closest('[data-copy],[data-retry],[data-preview]');if(!b)return;e.stopImmediatePropagation();
    try{
-     if(b.dataset.copy!=null){await copyChatText(thread.messages[Number(b.dataset.copy)].content,panel);b.setAttribute('aria-label','Resposta copiada');b.title='Resposta copiada';b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';setTimeout(()=>{if(b.isConnected){b.innerHTML=copyIcon;b.setAttribute('aria-label','Copiar resposta');b.title='Copiar resposta';}},2000);}
+     if(b.dataset.copy!=null){await copyChatText(plainChatResponse(b.closest('.chat-message-row').querySelector('.chat-message-body')),panel);b.setAttribute('aria-label','Resposta copiada');b.title='Resposta copiada';b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';setTimeout(()=>{if(b.isConnected){b.innerHTML=copyIcon;b.setAttribute('aria-label','Copiar resposta');b.title='Copiar resposta';}},2000);}
      if(b.dataset.retry!=null){const previous=thread.messages.slice(0,Number(b.dataset.retry)).findLast(m=>m.role==='user');if(previous)void sendMessage(previous.content);}
      if(b.dataset.preview){const a=thread.messages.flatMap(m=>m.artifacts||[]).find(a=>a.id===b.dataset.preview);if(!a)return;
        const r=await fetch(a.url);if(!r.ok)throw new Error('Arquivo indisponível.');const bytes=await r.blob();preview.querySelector('strong').textContent=a.name;const target=preview.querySelector('section');target.replaceChildren();

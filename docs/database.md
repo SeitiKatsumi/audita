@@ -2,6 +2,8 @@
 
 O esquema base inclui a fila de conversas `audita_support_chats`, criada de forma aditiva e idempotente. A restrição por conta, usuário e conversa impede encaminhamentos duplicados. Consulte [Painel de advogados](lawyer-panel.md) para acesso e backup.
 
+Antes de ativar **Gestão diária**, aplique `db/schema.sql`. A migração idempotente inclui `claimed_at`, `first_reply_at` e `closed_at` em `audita_support_chats`. Cada horário é gravado junto à ação correspondente. O histórico anterior permanece intacto. Conversas já encerradas usam a última atualização como data de encerramento. A consulta usa os horários existentes de `audita_lawyer_jobs` e os eventos de cada módulo habilitado, sem abrir conteúdo cifrado.
+
 ## Estrategia
 
 Cada ambiente deve possuir banco separado:

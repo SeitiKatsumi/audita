@@ -5,10 +5,22 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {PDFDocument} from 'pdf-lib';
-import {bindChatImagePaste,copyChatText} from '../general-chat.js';
+import {bindChatImagePaste,copyChatText,copyChatSelection} from '../general-chat.js';
 import {createGeneralChatStorage} from '../services/general-chat-storage.service.mjs';
 import {createGeneralChatService,selectChatModel,GENERAL_CHAT_MODULES} from '../services/general-chat.service.mjs';
 const auth={tenantId:1,user:{id:5}},other={tenantId:1,user:{id:6}},env={AUDITA_CHAT_DOCUMENTS_ENCRYPTION_KEY:'fictitious-key-'.repeat(4)};
+test('copying an assistant selection replaces rich clipboard data with plain text only',()=>{
+ const data=new Map([['text/html','<b>texto</b>']]);
+ const event={clipboardData:{clearData:()=>data.clear(),setData:(k,v)=>data.set(k,v)},preventDefault(){this.handled=true;}};
+ const row={},end={};
+ const selection={anchorNode:{parentElement:{closest:()=>row}},focusNode:end,toString:()=>'texto\nsem cor'};
+ copyChatSelection(event,{contains:()=>false},selection);
+ assert.equal(event.handled,undefined);
+ copyChatSelection(event,{contains:n=>n===row||n===end},selection);
+ assert.equal(event.handled,true);
+ assert.deepEqual([...data],[['text/plain','texto\nsem cor']]);
+});
+
 test('copy falls back when clipboard permission is denied and restores focus',async t=>{
  const text='Resposta fictícia.';
  let selection, removed=0, restored=0, canCopy=true;

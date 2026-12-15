@@ -3,12 +3,37 @@ import test from "node:test";
 
 import {
   createItauRefundService,
+  readItauRegistration,
   detectItauCandidateCharges,
   evaluateItauCase,
   extractItauSearchableEntries,
   findDirectedItauEntries,
   updateItauCaseSnapshot,
 } from "../services/itau-refund.service.mjs";
+
+test("cadastro Itaú conserva dados válidos, descarta campos fora do escopo e não envia nomes de arquivo", async () => {
+  let calls=0;
+  const client={responses:{async create(input) {
+    calls++;
+    assert.equal(input.store,false);
+    assert.equal(input.text.format.strict,true);
+    assert.deepEqual(input.input[0].content.map(item=>item.type),["input_file","input_image"]);
+    assert.ok(!JSON.stringify(input).includes("nome-privado"));
+    return {output_text:JSON.stringify({
+      fullName:"  Pessoa  de Teste ",rg:"ab-123",document:"000.000.000-00",nationality:"brasileira",
+      postalCode:"01001-000",uf:"sp",street:"Praça de teste",powerOfAttorneyAccepted:true,caseValue:500
+    }), usage:{input_tokens:120,output_tokens:38}};
+  }}};
+  const pdf={bytes:Buffer.from("%PDF-1.4"),name:"nome-privado.pdf"};
+  const jpg={bytes:Buffer.from([255,216,255,224])};
+  const result=await readItauRegistration([pdf,jpg],{env:{},client});
+  assert.deepEqual(result.fields,{fullName:"Pessoa de Teste",rg:"AB-123",nationality:"Brasileiro(a)",
+    postalCode:"01001000",uf:"SP",street:"Praça de teste"});
+  assert.equal(result.usage.inputUnits,120);
+  await assert.rejects(readItauRegistration([pdf,{bytes:Buffer.from("texto")}],{env:{},client}),{code:"JEC_PDF_ATTACHMENT_INVALID_TYPE"});
+  await assert.rejects(readItauRegistration([pdf],{env:{},client}),{code:"JEC_PDF_ATTACHMENT_REQUIRED"});
+  assert.equal(calls,1);
+});
 
 test("detects every recurring catalog charge with normalized matching", () => {
   const candidates = detectItauCandidateCharges(

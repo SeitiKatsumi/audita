@@ -85,6 +85,7 @@ import {
 import { createPropertyAssetsService } from "./services/property-assets.service.mjs";
 import {
   createItauRefundService,
+  readItauRegistration,
   updateItauCaseSnapshot,
 } from "./services/itau-refund.service.mjs";
 import { buildChargeCalculationSnapshot } from "./charge-calculation.js";
@@ -3302,6 +3303,27 @@ async function handleApi(request, response, pathname) {
     return true;
   }
 
+  if (pathname === '/api/advogados/daily' && request.method === 'GET') {
+    try {
+      const user = await getSessionUser(request);
+      requireLawyerPanelAccess(user);
+      const day = new URL(request.url, 'http://localhost').searchParams.get('date');
+      const auth = {user, tenantId:user.tenant_id};
+      const [pis,ir,energy] = await Promise.all([
+        pisPasepService.configuration(auth), irExemptionService.configuration(auth), energyService.configuration(auth)
+      ]);
+      sendJson(response, 200, await lawyerQueue.daily(user, day, {
+        pis:pis.ready && pis.operator,
+        ir:ir.ready && ir.operator && (ir.staffRole !== 'manager' || user.role === 'super_admin'),
+        energy:energy.storageReady && energy.operator
+      }));
+    } catch (error) {
+      sendJson(response, error.status || error.statusCode || 500, {
+        message: error.code === 'invalid_date' ? 'Escolha uma data válida até hoje.' : 'Não foi possível consultar os atendimentos.'
+      });
+    }
+    return true;
+  }
   const supportRoute = pathname.match(/^\/api\/(chat|advogados)\/support(?:\/([a-f0-9-]{36})(?:\/(refer|reply|claim|close))?)?$/i);
   if (supportRoute) {
     try {
@@ -4819,6 +4841,41 @@ async function handleApi(request, response, pathname) {
       response.end(pdf);
     } catch (error) {
       sendJson(response, error.status || 500, { message: error.status ? error.message : 'Não foi possível abrir sua petição agora.' });
+    }
+    return true;
+  }
+
+  if (pathname === "/api/itau-refund/registration" && request.method === "POST") {
+    try {
+      const auth = await getTenantIdForRequest(request);
+      if (auth.unauthorized || !auth.user?.id || !auth.tenantId) {
+        sendJson(response, 401, {error:"authentication_required"});
+        return true;
+      }
+      const origin = request.headers.origin;
+      if (request.headers["sec-fetch-site"] === "cross-site" ||
+          (origin && (!URL.canParse(origin) || new URL(origin).host !== request.headers.host))) {
+        sendJson(response, 403, {error:"invalid_origin"});
+        return true;
+      }
+      if (!/^multipart\/form-data\b/i.test(request.headers["content-type"] || "")) {
+        sendJson(response, 415, {error:"multipart_required"});
+        return true;
+      }
+      const {body, attachments} = await readJecPetitionPdfRequest(request);
+      const {caseIds,contractMode} = body;
+      await resolveItauSubmission({caseIds,contractMode}, auth);
+      const {fields,usage,model} = await readItauRegistration(attachments);
+      await apiUsageService.record(auth, {
+        provider:"openai", service:"responses", operation:"itau_registration", model,
+        referenceId:caseIds[0], unitName:"token", ...usage
+      });
+      sendJson(response, 200, {fields});
+    } catch (error) {
+      const status = error.code === "JEC_CONTRACT_INVALID" ? 403
+        : ["BODY_TOO_LARGE","JEC_PDF_ATTACHMENT_TOO_LARGE"].includes(error.code) ? 413
+        : error instanceof SyntaxError || error.code?.startsWith("JEC_PDF_") ? 422 : 503;
+      sendJson(response, status, {error:"registration_read_failed"});
     }
     return true;
   }

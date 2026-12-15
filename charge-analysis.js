@@ -54,11 +54,15 @@ function recoveryStep(form, step, focus = true) {
   step = Math.max(0, Math.min(sections.length - 1, Number(step) || 0));
   form.dataset.step = String(step);
   sections.forEach((section, index) => { section.hidden = index !== step; });
-  form.querySelector('[data-recovery-step-status]').textContent = `Etapa ${step + 1} de ${sections.length} · ${['Seus dados', 'Endereço', 'Documentos e assinatura'][step]}`;
+  form.querySelector('[data-recovery-step-status]').textContent = `Etapa ${step + 1} de ${sections.length} · ${['Documentos', 'Seus dados', 'Endereço', 'Assinatura'][step]}`;
   form.querySelector('[data-recovery-previous]').hidden = step === 0;
   const back = form.querySelector('[data-charge-action="back-to-result"]');
   if (back) back.hidden = step !== 0;
-  form.querySelector('[data-recovery-next]').hidden = step === sections.length - 1;
+  const next = form.querySelector('[data-recovery-next]');
+  next.hidden = step === sections.length - 1;
+  next.textContent = step === 0 && !form.dataset.read ? 'Ler com IA e continuar →' : 'Continuar →';
+  const manual = form.querySelector('[data-recovery-manual]');
+  if (manual) manual.hidden = step !== 0 || Boolean(form.dataset.read);
   form.querySelector('[data-recovery-submit]').hidden = step !== sections.length - 1;
   if (focus) sections[step].querySelector('legend').focus();
 }
@@ -137,19 +141,25 @@ export function validateRecoveryForm(form, all = true, focus = true) {
     if (!acceptance.checked) errors.powerOfAttorneyAccepted = 'Leia e aceite a procuração e o contrato para continuar.';
     const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
     const signer = form.elements.powerOfAttorneySignerName;
-    if (signer.value.trim() && normalize(signer.value) !== normalize(form.elements.fullName.value)) errors.powerOfAttorneySignerName = 'A assinatura deve ter o mesmo nome completo informado na primeira etapa.';
+    if (signer.value.trim() && normalize(signer.value) !== normalize(form.elements.fullName.value)) errors.powerOfAttorneySignerName = 'A assinatura deve ter o mesmo nome completo informado no cadastro.';
   }
   showRecoveryFieldErrors(form, errors, focus);
   return !Object.keys(errors).length;
 }
 
-export function bindRecoveryForm(stage) {
+export function bindRecoveryForm(stage, readDocuments) {
   stage.addEventListener('click', event => {
-    const button = event.target.closest('[data-recovery-next], [data-recovery-previous]');
+    const button = event.target.closest('[data-recovery-next], [data-recovery-previous], [data-recovery-manual]');
     const form = button?.closest('#chargeRecoveryForm');
     if (!form) return;
-    if (button.hasAttribute('data-recovery-next') && !validateRecoveryForm(form, false)) return;
-    recoveryStep(form, Number(form.dataset.step) + (button.hasAttribute('data-recovery-next') ? 1 : -1));
+    const step = Number(form.dataset.step);
+    if (button.hasAttribute('data-recovery-previous')) return recoveryStep(form, step - 1);
+    if (!validateRecoveryForm(form, false)) return;
+    if (!step && readDocuments && button.hasAttribute('data-recovery-next') && !form.dataset.read) {
+      void readDocuments(form);
+      return;
+    }
+    recoveryStep(form, step + 1);
   });
   const correctField = event => {
     const form = event.target.form;
@@ -896,6 +906,7 @@ if (stage) {
   };
 
   function resetRecovery() {
+    state.recovery.reading?.abort();
     state.recovery = {
       formStep: 0,
       phase: "report",
@@ -2098,40 +2109,13 @@ if (stage) {
             <p class="eyebrow">Relatório Técnico de Auditoria</p>
             <h3>Vamos concluir sua solicitação</h3>
           </div>
-          <span data-recovery-step-status role="status" aria-live="polite">Etapa 1 de 3 · Seus dados</span>
+          <span data-recovery-step-status role="status" aria-live="polite">Etapa 1 de 4 · Documentos</span>
         </div>
-        <p class="charge-recovery-form-intro">Complete uma etapa por vez. Seus dados serão usados nos documentos e no encaminhamento ao advogado. Os campos opcionais estão identificados.</p>
+        <p class="charge-recovery-form-intro">Revise as informações do titular. Os campos opcionais estão identificados.</p>
 
         <div class="charge-recovery-form-error" data-recovery-errors role="alert" tabindex="-1" hidden></div>
-        <fieldset data-recovery-step="0"><legend tabindex="-1">1. Seus dados</legend>
-        <div class="charge-recovery-form-grid">
-          <label class="wide"><span>Nome completo</span><input name="fullName" required maxlength="160" autocomplete="name" value="${escapeChargeHtml(claimant.fullName || "")}" /></label>
-          <label><span>CPF</span><input name="document" required pattern="[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}" inputmode="numeric" maxlength="14" autocomplete="off" data-recovery-mask="cpf" placeholder="000.000.000-00" value="${escapeChargeHtml(formatRecoveryCpf(claimant.document || ""))}" /></label>
-          <label><span>RG</span><input name="rg" required maxlength="40" autocomplete="off" value="${escapeChargeHtml(claimant.rg || "")}" /></label>
-          <label><span>Nacionalidade</span><select name="nationality" required><option value="">Selecione</option><option value="Brasileiro(a)" ${String(claimant.nationality || "").toLowerCase().startsWith("brasileir") ? "selected" : ""}>Brasileiro(a)</option><option value="Estrangeiro(a)" ${String(claimant.nationality || "").toLowerCase().startsWith("estrangeir") ? "selected" : ""}>Estrangeiro(a)</option></select></label>
-          <label><span>Estado civil</span><select name="maritalStatus" required><option value="">Selecione</option>${["Solteiro(a)", "Casado(a)", "Divorciado(a)", "Viúvo(a)", "Separado(a)", "União estável"].map((value) => `<option value="${value}" ${String(claimant.maritalStatus || "").toLowerCase().startsWith(value.replace("(a)", "").slice(0, 5).toLowerCase()) ? "selected" : ""}>${value}</option>`).join("")}</select></label>
-          <label><span>Profissão</span><input name="profession" required maxlength="120" autocomplete="organization-title" value="${escapeChargeHtml(claimant.profession || "")}" /></label>
-          <label><span>E-mail</span><input name="email" required type="email" maxlength="160" autocomplete="email" value="${escapeChargeHtml(claimant.email || "")}" /></label>
-          <label><span>Telefone</span><input name="phone" required pattern="\\([0-9]{2}\\) [0-9]{4,5}-[0-9]{4}" inputmode="tel" maxlength="15" autocomplete="tel" data-recovery-mask="phone" placeholder="(00) 00000-0000" value="${escapeChargeHtml(formatRecoveryPhone(claimant.phone || ""))}" /></label>
-          <label><span>Agência Itaú <small>opcional</small></span><input name="bankAgency" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="Ex.: 1234" value="${escapeChargeHtml(claimant.bankAgency || "")}" /></label>
-        </div>
-
-        </fieldset>
-        <fieldset data-recovery-step="1" hidden><legend tabindex="-1">2. Seu endereço</legend>
-        <p class="charge-recovery-form-intro">Informe o CEP para preencher o endereço. Depois, confira e complete os dados.</p>
-        <div class="charge-recovery-form-grid">
-          <label><span>CEP</span><input name="postalCode" required pattern="[0-9]{5}-[0-9]{3}" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-recovery-mask="postalCode" aria-describedby="chargePostalStatus" placeholder="00000-000" value="${escapeChargeHtml(formatRecoveryPostalCode(claimant.postalCode || ""))}" /><small id="chargePostalStatus" data-postal-status role="status" aria-live="polite">Digite os 8 dígitos do CEP para buscar o endereço.</small></label>
-          <label><span>Bairro</span><input name="district" required maxlength="80" autocomplete="address-level3" value="${escapeChargeHtml(claimant.district || "")}" /></label>
-          <label class="wide"><span>Logradouro</span><input name="street" required maxlength="160" autocomplete="address-line1" value="${escapeChargeHtml(claimant.street || "")}" /></label>
-          <label><span>Número</span><input name="addressNumber" required maxlength="20" autocomplete="address-line2" value="${escapeChargeHtml(claimant.addressNumber || "")}" /></label>
-          <label><span>Complemento <small>opcional</small></span><input name="addressComplement" maxlength="80" autocomplete="address-line3" value="${escapeChargeHtml(claimant.addressComplement || "")}" /></label>
-          <label><span>UF do seu endereço</span><select name="uf" required><option value="">Selecione</option>${recoveryUfOptions(String(claimant.uf || "").toUpperCase())}</select></label>
-          <label><span>Cidade</span><input name="city" required maxlength="100" autocomplete="address-level2" value="${escapeChargeHtml(claimant.city || "")}" /></label>
-        </div>
-
-        </fieldset>
-        <fieldset data-recovery-step="2" hidden><legend tabindex="-1">3. Documentos e assinatura eletrônica</legend>
-        <p class="charge-recovery-form-intro">Anexe os dois documentos, leia a procuração e o contrato e assine digitando seu nome completo.</p>
+        <fieldset data-recovery-step="0"><legend tabindex="-1">1. Documentos</legend>
+        <p class="charge-recovery-form-intro">Anexe a identidade e o comprovante de residência. Ao escolher a leitura por IA, você envia os dois arquivos para preencher o cadastro. Confira os dados antes de assinar.</p>
         <div class="charge-recovery-form-grid">
           <label class="charge-recovery-file-drop" data-recovery-file-drop>
             <span class="charge-recovery-upload-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="26" height="22" rx="3"/><circle cx="11" cy="13" r="3"/><path d="M6 22c0-5 10-5 10 0M21 11h4m-4 5h4m-4 5h3"/></svg></span>
@@ -2154,7 +2138,37 @@ if (stage) {
             <span data-recovery-file-names aria-live="polite">${escapeChargeHtml(attachments.proofOfResidence?.name || "")}</span>
           </label>
         </div>
-        <p class="charge-recovery-form-intro">PDF, JPG e PNG aparecem no relatório. Outros formatos são incorporados como anexos. Até 12 MB por arquivo.</p>
+        <p class="charge-recovery-form-intro">A IA lê PDF, JPG ou PNG. Para outros formatos, escolha o preenchimento manual. Os anexos serão mantidos até o envio.</p>
+        </fieldset>
+        <fieldset data-recovery-step="1" hidden><legend tabindex="-1">2. Seus dados</legend>
+        <p class="charge-recovery-form-intro" data-recovery-result role="status"></p>
+        <div class="charge-recovery-form-grid">
+          <label class="wide"><span>Nome completo</span><input name="fullName" required maxlength="160" autocomplete="name" value="${escapeChargeHtml(claimant.fullName || "")}" /></label>
+          <label><span>CPF</span><input name="document" required pattern="[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}" inputmode="numeric" maxlength="14" autocomplete="off" data-recovery-mask="cpf" placeholder="000.000.000-00" value="${escapeChargeHtml(formatRecoveryCpf(claimant.document || ""))}" /></label>
+          <label><span>RG</span><input name="rg" required maxlength="40" autocomplete="off" value="${escapeChargeHtml(claimant.rg || "")}" /></label>
+          <label><span>Nacionalidade</span><select name="nationality" required><option value="">Selecione</option><option value="Brasileiro(a)" ${String(claimant.nationality || "").toLowerCase().startsWith("brasileir") ? "selected" : ""}>Brasileiro(a)</option><option value="Estrangeiro(a)" ${String(claimant.nationality || "").toLowerCase().startsWith("estrangeir") ? "selected" : ""}>Estrangeiro(a)</option></select></label>
+          <label><span>Estado civil</span><select name="maritalStatus" required><option value="">Selecione</option>${["Solteiro(a)", "Casado(a)", "Divorciado(a)", "Viúvo(a)", "Separado(a)", "União estável"].map((value) => `<option value="${value}" ${String(claimant.maritalStatus || "").toLowerCase().startsWith(value.replace("(a)", "").slice(0, 5).toLowerCase()) ? "selected" : ""}>${value}</option>`).join("")}</select></label>
+          <label><span>Profissão</span><input name="profession" required maxlength="120" autocomplete="organization-title" value="${escapeChargeHtml(claimant.profession || "")}" /></label>
+          <label><span>E-mail</span><input name="email" required type="email" maxlength="160" autocomplete="email" value="${escapeChargeHtml(claimant.email || "")}" /></label>
+          <label><span>Telefone</span><input name="phone" required pattern="\\([0-9]{2}\\) [0-9]{4,5}-[0-9]{4}" inputmode="tel" maxlength="15" autocomplete="tel" data-recovery-mask="phone" placeholder="(00) 00000-0000" value="${escapeChargeHtml(formatRecoveryPhone(claimant.phone || ""))}" /></label>
+          <label><span>Agência Itaú <small>opcional</small></span><input name="bankAgency" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="Ex.: 1234" value="${escapeChargeHtml(claimant.bankAgency || "")}" /></label>
+        </div>
+
+        </fieldset>
+        <fieldset data-recovery-step="2" hidden><legend tabindex="-1">3. Seu endereço</legend>
+        <p class="charge-recovery-form-intro">Confira o endereço do comprovante e complete o que faltar. Você também pode buscar pelo CEP.</p>
+        <div class="charge-recovery-form-grid">
+          <label><span>CEP</span><input name="postalCode" required pattern="[0-9]{5}-[0-9]{3}" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-recovery-mask="postalCode" aria-describedby="chargePostalStatus" placeholder="00000-000" value="${escapeChargeHtml(formatRecoveryPostalCode(claimant.postalCode || ""))}" /><small id="chargePostalStatus" data-postal-status role="status" aria-live="polite">Digite os 8 dígitos do CEP para buscar o endereço.</small></label>
+          <label><span>Bairro</span><input name="district" required maxlength="80" autocomplete="address-level3" value="${escapeChargeHtml(claimant.district || "")}" /></label>
+          <label class="wide"><span>Logradouro</span><input name="street" required maxlength="160" autocomplete="address-line1" value="${escapeChargeHtml(claimant.street || "")}" /></label>
+          <label><span>Número</span><input name="addressNumber" required maxlength="20" autocomplete="address-line2" value="${escapeChargeHtml(claimant.addressNumber || "")}" /></label>
+          <label><span>Complemento <small>opcional</small></span><input name="addressComplement" maxlength="80" autocomplete="address-line3" value="${escapeChargeHtml(claimant.addressComplement || "")}" /></label>
+          <label><span>UF do seu endereço</span><select name="uf" required><option value="">Selecione</option>${recoveryUfOptions(String(claimant.uf || "").toUpperCase())}</select></label>
+          <label><span>Cidade</span><input name="city" required maxlength="100" autocomplete="address-level2" value="${escapeChargeHtml(claimant.city || "")}" /></label>
+        </div>
+
+        </fieldset>
+        <fieldset data-recovery-step="3" hidden><legend tabindex="-1">4. Assinatura eletrônica</legend>
         <div class="charge-power-of-attorney">
           <strong>Procuração e contrato</strong>
           ${fixed ? `<p><strong>Preço fixo de ${escapeChargeHtml(formatChargeCurrency(state.access.paidCents / 100))}, sem percentual sobre o resultado.</strong></p>`
@@ -2166,7 +2180,7 @@ if (stage) {
           </label>
           <div class="charge-recovery-form-grid">          <label class="wide"><span>Nome completo — assinatura eletrônica</span><input name="powerOfAttorneySignerName" required maxlength="160" autocomplete="off" value="${escapeChargeHtml(powerOfAttorneyAcceptance.signerName || "")}" /></label>
           </div>
-          <p>Digite o mesmo nome da primeira etapa. Não é necessário desenhar sua assinatura.</p>
+          <p>Digite o mesmo nome do titular informado no cadastro. Não é necessário desenhar sua assinatura.</p>
         </div>
         </fieldset>
 
@@ -2180,7 +2194,8 @@ if (stage) {
         <div class="charge-recovery-form-actions">
           <button type="button" class="secondary-action" data-charge-action="back-to-result">Voltar à análise</button>
           <button type="button" class="secondary-action" data-recovery-previous hidden>Etapa anterior</button>
-          <button type="button" class="primary-action" data-recovery-next>Continuar →</button>
+          <button type="button" class="secondary-action" data-recovery-manual>Preencher manualmente</button>
+          <button type="button" class="primary-action" data-recovery-next>Ler com IA e continuar →</button>
           <button type="submit" class="primary-action" data-recovery-submit="prepare" hidden ${state.recovery.busy ? "disabled" : ""}>${state.recovery.busy ? "Processando..." : reportButtonLabel}</button>
         </div>
       </form>
@@ -2190,6 +2205,10 @@ if (stage) {
   function renderRecoveryReport() {
     const previous = stage.querySelector('#chargeRecoveryForm');
     if (previous) captureRecoveryDraft(previous);
+    if (state.recovery.loading) {
+      stage.innerHTML = '<p role="status">Carregando o cadastro do titular…</p>';
+      return;
+    }
     if (state.recovery.busy) {
       stage.innerHTML = `
         <dialog class="app-boot charge-recovery-loading" aria-label="Processando solicitação" aria-busy="true">
@@ -2210,12 +2229,13 @@ if (stage) {
       <div class="charge-analysis-conversation charge-recovery-conversation compact">
         ${assistantMessage(`
           <p><strong>Falta pouco para encaminhar sua solicitação.</strong></p>
-          <p>Confira seus dados, endereço e documentos nas três etapas abaixo. A IA organizará a apresentação dos fatos com base na análise já realizada, sem novas perguntas.</p>
+          <p>Comece pelos documentos do titular. A IA organizará a apresentação dos fatos com base na análise já realizada, sem novas perguntas.</p>
         `, "IA AUDITA · Relatório")}
       </div>
       ${recoveryReportFormMarkup()}
     `;
     const form = stage.querySelector('#chargeRecoveryForm');
+    if (state.recovery.prefill) showRegistration(form, state.recovery);
     recoveryStep(form, state.recovery.formStep, false);
     if (state.recovery.prepared?.missingFields?.length) {
       const errors = Object.fromEntries(state.recovery.prepared.missingFields.map(name => [name, `Confira ${RECOVERY_FIELD_LABELS[name] || 'os dados da análise'}.`]));
@@ -2258,6 +2278,110 @@ if (stage) {
       moralDamagesAmount: String(data.get("moralDamagesAmount") || "").trim(),
       caseValue: String(data.get("caseValue") || "").trim(),
     };
+  }
+
+  function clearRecoverySignature(form) {
+    form.elements.powerOfAttorneyAccepted.checked = false;
+    form.elements.powerOfAttorneySignerName.value = '';
+  }
+
+  function showRegistration(form, recovery) {
+    const {fields,message} = recovery.prefill;
+    const result = form.querySelector('[data-recovery-result]');
+    result.textContent = message;
+    if (!Object.keys(fields).length) return;
+    form.dataset.read = 'true';
+    for (const [name, value] of Object.entries(fields)) {
+      const field = form.elements.namedItem(name);
+      if (!field || !value || !field.closest('[data-recovery-step="1"],[data-recovery-step="2"]')) continue;
+      const label = field.closest('label');
+      if (field.value === value) {
+        if (recovery.autofilled?.[name]) {
+          const note = document.createElement('small');
+          note.className = 'registration-source';
+          note.textContent = 'Lido do documento';
+          label.querySelector('span').append(note);
+        }
+      } else {
+        const accept = document.createElement('button');
+        accept.type = 'button';
+        accept.className = 'registration-suggestion';
+        accept.textContent = 'Usar dado do documento · ' + value;
+        accept.addEventListener('click', () => {
+          field.value = value;
+          recovery.autofilled[name] = value;
+          clearRecoverySignature(form);
+          captureRecoveryDraft(form);
+          accept.remove();
+          field.focus();
+          if (field.hasAttribute('aria-invalid')) validateRecoveryForm(form, false, false);
+        });
+        const group = document.createElement('div');
+        group.className = 'registration-choice';
+        label.before(group);
+        group.append(label,accept);
+      }
+    }
+    if (form.querySelector('.registration-suggestion')) {
+      result.textContent += ' Mantivemos seus dados anteriores onde houve diferença. Você pode escolher o valor do documento.';
+    }
+  }
+
+  async function readRegistration(form) {
+    const recovery = state.recovery;
+    if (recovery.reading || recovery.busy) return;
+    const attachments = readRecoveryPdfAttachments(form);
+    recovery.attachments = attachments;
+    const data = new FormData();
+    const {caseIds,contractMode} = recoveryPayload();
+    data.append('payload',JSON.stringify({caseIds,contractMode}));
+    for (const name of ['identityDocument','proofOfResidence']) data.append(name,attachments[name]);
+    const next = form.querySelector('[data-recovery-next]');
+    const controls = form.querySelectorAll('button,input[type="file"]');
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),50000);
+    recovery.reading = controller;
+    form.setAttribute('aria-busy','true');
+    next.textContent = 'Lendo documentos…';
+    form.querySelector('[data-recovery-step-status]').textContent = 'Lendo identidade e comprovante…';
+    controls.forEach(el=>{ el.disabled=true; });
+    const fields = {};
+    let message = 'Não foi possível ler os documentos. Os arquivos estão anexados. Complete o cadastro manualmente.';
+    try {
+      const response = await fetch('/api/itau-refund/registration',{method:'POST',body:data,signal:controller.signal});
+      if (response.ok) {
+        const values = (await response.json()).fields;
+        for (const name of ['fullName','document','rg','nationality','maritalStatus','profession','postalCode','street','addressNumber','addressComplement','district','city','uf']) {
+          const value = values?.[name];
+          if (typeof value !== 'string' || !value.trim()) continue;
+          const field = form.elements.namedItem(name);
+          if (field.options && !Array.from(field.options).some(option=>option.value===value)) continue;
+          fields[name] = name==='document' ? formatRecoveryCpf(value) : name==='postalCode' ? formatRecoveryPostalCode(value) : value;
+        }
+        if (Object.keys(fields).length) message = 'Confira os dados lidos dos documentos e complete os campos em branco.';
+      }
+    } catch {
+      // A revisão manual continua disponível quando a leitura não responde.
+    } finally {
+      clearTimeout(timeout);
+      delete recovery.reading;
+    }
+    if (state.recovery !== recovery || !form.isConnected) return;
+    controls.forEach(el=>{ el.disabled=false; });
+    form.setAttribute('aria-busy','false');
+    recovery.prefill = {fields,message};
+    recovery.autofilled = {};
+    if (Object.keys(fields).length) clearRecoverySignature(form);
+    for (const [name,value] of Object.entries(fields)) {
+      const field = form.elements.namedItem(name);
+      if (!field.value.trim()) {
+        field.value = value;
+        recovery.autofilled[name] = value;
+      }
+    }
+    showRegistration(form,recovery);
+    recoveryStep(form,1);
+    captureRecoveryDraft(form);
   }
 
   function recoveryPayload(claimant = state.recovery.claimant) {
@@ -2566,7 +2690,7 @@ if (stage) {
   }
 
   bindRecoveryFileDrop(stage);
-  bindRecoveryForm(stage);
+  bindRecoveryForm(stage, readRegistration);
 
   stage.addEventListener("click", (event) => {
     const button = event.target.closest("[data-charge-action]");
@@ -2733,7 +2857,27 @@ if (stage) {
   bindRecoveryPostalCode(stage);
 
   stage.addEventListener("change", (event) => {
-    if (event.target.form?.id === 'chargeRecoveryForm') captureRecoveryDraft(event.target.form);
+    const form = event.target.form;
+    if (form?.id === 'chargeRecoveryForm') {
+      const recovery = state.recovery;
+      if (event.target.type === 'file') {
+        for (const [key,value] of Object.entries(recovery.autofilled || {})) {
+          if (form.elements[key].value === value) form.elements[key].value = '';
+        }
+        delete recovery.autofilled;
+        delete recovery.prefill;
+        delete form.dataset.read;
+        form.querySelectorAll('.registration-source').forEach(node=>node.remove());
+        form.querySelectorAll('.registration-choice').forEach(node=>node.replaceWith(node.querySelector('label')));
+        form.querySelector('[data-recovery-result]').textContent = '';
+        recoveryStep(form,0,false);
+      } else if (recovery.autofilled?.[event.target.name]) {
+        delete recovery.autofilled[event.target.name];
+        event.target.closest('label').querySelector('.registration-source')?.remove();
+      }
+      if (!event.target.closest('[data-recovery-step="3"]')) clearRecoverySignature(form);
+      captureRecoveryDraft(form);
+    }
     if (event.target.id === "lawyerKitUf") {
       state.lawyerKit.uf = String(event.target.value || "").toUpperCase();
       state.lawyerKit.error = "";
@@ -2752,8 +2896,8 @@ if (stage) {
     if (event.target.id === "chargeRecoveryForm") {
       event.preventDefault();
       const form = event.target;
-      if (Number(form.dataset.step || 0) < 2) {
-        if (validateRecoveryForm(form, false)) recoveryStep(form, Number(form.dataset.step || 0) + 1);
+      if (Number(form.dataset.step || 0) < 3) {
+        form.querySelector('[data-recovery-next]').click();
         return;
       }
       void prepareRecoveryReport(event.target);

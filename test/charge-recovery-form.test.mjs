@@ -5,9 +5,9 @@ import { validateRecoveryForm } from '../charge-analysis.js';
 
 function formFixture() {
   const node = () => ({ children: [], addEventListener() {}, appendChild(child) { this.children.push(child); }, replaceChildren() { this.children = []; } });
-  const sections = [0, 1, 2].map(index => ({ hidden: index !== 0, dataset: { recoveryStep: String(index) }, querySelector: () => ({ focus() {} }) }));
+  const sections = [0, 1, 2, 3].map(index => ({ hidden: index !== 1, dataset: { recoveryStep: String(index) }, querySelector: () => ({ focus() {} }) }));
   const fields = [];
-  for (const [name, step, type] of [['fullName',0], ['nationality',0], ['maritalStatus',0], ['email',0,'email'], ['identityDocument',2,'file'], ['proofOfResidence',2,'file'], ['powerOfAttorneyAccepted',2,'checkbox'], ['powerOfAttorneySignerName',2]]) {
+  for (const [name, step, type] of [['identityDocument',0,'file'], ['proofOfResidence',0,'file'], ['fullName',1], ['nationality',1], ['maritalStatus',1], ['email',1,'email'], ['powerOfAttorneyAccepted',3,'checkbox'], ['powerOfAttorneySignerName',3]]) {
     const attributes = {};
     const label = node(); label.querySelector = () => ({ textContent: name });
     const field = { name, type: type || 'text', value: type === 'email' ? 'cliente@example.test' : 'Cliente Teste', files: [], required: true, checked: true,
@@ -32,7 +32,7 @@ test('missing nationality and marital status identify both fields and focus the 
     assert.equal(validateRecoveryForm(form, false), false);
     for (const name of ['nationality','maritalStatus']) assert.equal(elements[name].getAttribute('aria-invalid'), 'true');
     assert.equal(form.focused, 'nationality');
-    assert.equal(form.dataset.step, '0');
+    assert.equal(form.dataset.step, '1');
     assert.equal(elements.fullName.value, 'Cliente Teste');
     assert.equal(form.querySelector('[data-recovery-errors]').hidden, false);
     elements.nationality.value = 'Brasileiro(a)'; elements.nationality.validity = {valid:true};
@@ -52,10 +52,10 @@ test('email, attachments and signing errors are field-specific; hidden steps are
     elements.proofOfResidence.files = [{size:13 * 1024 * 1024}];
     elements.powerOfAttorneyAccepted.checked = false;
     elements.powerOfAttorneySignerName.value = 'Outro Nome';
-    sections[0].hidden = true; sections[2].hidden = false;
+    sections[1].hidden = true; sections[3].hidden = false;
     assert.equal(validateRecoveryForm(form), false);
     for (const name of ['email','identityDocument','proofOfResidence','powerOfAttorneyAccepted','powerOfAttorneySignerName']) assert.equal(elements[name].getAttribute('aria-invalid'), 'true', name);
-    assert.equal(form.focused, 'email');
+    assert.equal(form.focused, 'identityDocument');
     assert.equal(sections[0].hidden, false);
   } finally { globalThis.document = previous; }
 });
@@ -74,7 +74,7 @@ test('draft capture keeps entered data and the first attachment when the second 
   assert.equal(state.recovery.powerOfAttorneyAcceptance.signerName, 'Cliente Teste');
 });
 
- test('step one blocks an email without a domain suffix even when native email validity accepts it', () => {
+test('personal data step blocks an email without a domain suffix even when native email validity accepts it', () => {
   const {form,elements,node} = formFixture();
   const previous = globalThis.document;
   globalThis.document = { createElement: node };
@@ -86,7 +86,7 @@ test('draft capture keeps entered data and the first attachment when the second 
     assert.equal(validateRecoveryForm(form, false), false);
     assert.equal(elements.email.getAttribute('aria-invalid'), 'true');
     assert.equal(form.focused, 'email');
-    assert.equal(form.dataset.step, '0');
+    assert.equal(form.dataset.step, '1');
     assert.equal(elements.fullName.value, 'Cliente Teste');
     assert.equal(elements.identityDocument.files[0], attachment);
     elements.email.value = 'cliente@example.com.br';
@@ -100,7 +100,7 @@ test('pending recovery replaces the form with the app loader, blocks dismissal a
   const source = readFileSync(new URL('../charge-analysis.js', import.meta.url), 'utf8');
   const body = source.slice(source.indexOf('  function renderRecoveryReport()'), source.indexOf('  function renderRecoveryGuide()'));
   const attachment = { name: 'identidade-teste.pdf', size: 10 };
-  const state = { recovery: { busy: true, formStep: 2, attachments: { identityDocument: attachment } } };
+  const state = { recovery: { busy: true, formStep: 3, attachments: { identityDocument: attachment } } };
   let captured = 0, shown = 0, stepRestored;
   const dialog = { addEventListener(type, callback) { this[type] = callback; }, showModal() { shown++; } };
   const form = {};
@@ -124,19 +124,19 @@ test('pending recovery replaces the form with the app loader, blocks dismissal a
   render();
   assert.match(stage.innerHTML, /<form/);
   assert.doesNotMatch(stage.innerHTML, /charge-recovery-loading/);
-  assert.equal(stepRestored, 2);
+  assert.equal(stepRestored, 3);
   assert.equal(state.recovery.attachments.identityDocument, attachment);
 });
 
 
-test('final step requires both nonempty attachments before submission, even if native validity is true', () => {
+test('first step requires both nonempty attachments before continuing, even if native validity is true', () => {
   const {form,elements,sections,node} = formFixture();
   const previous = globalThis.document;
   globalThis.document = { createElement: node };
   try {
-    sections[0].hidden = true; sections[2].hidden = false;
+    sections[1].hidden = true; sections[0].hidden = false;
     assert.equal(validateRecoveryForm(form, false), false);
-    assert.equal(form.dataset.step, '2');
+    assert.equal(form.dataset.step, '0');
     assert.equal(form.focused, 'identityDocument');
     assert.equal(elements.identityDocument.getAttribute('aria-invalid'), 'true');
     assert.equal(elements.proofOfResidence.getAttribute('aria-invalid'), 'true');
