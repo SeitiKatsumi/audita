@@ -75,11 +75,59 @@ export function formatGeneralChat(text) {
   const blocks=String(text||'').split(/(```[\s\S]*?```)/g);
   return blocks.map(block=>{
     if(block.startsWith('```'))return `<pre><code>${escape(block.replace(/^```[^\n]*\n?/,'').replace(/```$/,''))}</code></pre>`;
+    return formatChatTables(block);
+  }).join('');
+}
+
+function formatChatText(block) {
     return escape(block).replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g,(_,title,url)=>{
       const href=safeLink(url.replace(/&amp;/g,'&'));return href?`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${title}</a>`:title;
     }).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/`([^`\n]+)`/g,'<code>$1</code>')
       .replace(/^#{1,4} (.+)$/gm,'<h3>$1</h3>').replace(/\n/g,'<br>');
-  }).join('');
+}
+
+function tableCells(line) {
+  if (!line?.includes('|')) return [];
+  const cells = line.trim().split(/(?<!\\)\|/);
+  if (!cells[0]) cells.shift();
+  if (!cells.at(-1)) cells.pop();
+  return cells.map(cell => cell.trim().replace(/\\\|/g,'|'));
+}
+
+function formatChatTables(block) {
+  const lines = block.split(/\r?\n/);
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i + 1 < lines.length; i++) {
+    if (!lines[i+1].includes('---')) continue;
+    const rules = tableCells(lines[i+1]);
+    if (rules.length < 2 || !rules.every(rule => /^:?-{3,}:?$/.test(rule))) continue;
+    const header = tableCells(lines[i]);
+    if (header.length !== rules.length) continue;
+    const rows = [];
+    let next = i + 2;
+    while (next < lines.length) {
+      const cells = tableCells(lines[next]);
+      if (cells.length !== header.length) break;
+      rows.push(cells);
+      next++;
+    }
+    const align = rules.map((rule,col) => {
+      if (rule.endsWith(':')) return rule.startsWith(':') ? 'center' : 'right';
+      if (rule.startsWith(':')) return 'left';
+      const values = rows.map(row => row[col].replace(/\*\*/g,'')).filter(Boolean);
+      return values.length && values.every(v => /^(?:R\$\s*)?[+-]?\d[\d.,]*%?$/.test(v)) ? 'right' : 'left';
+    });
+    const rowHtml = (cells,tag) => '<tr>' + cells.map((cell,col) =>
+      `<${tag}${tag==='th'?' scope="col"':''} data-align="${align[col]}">${formatChatText(cell)}</${tag}>`
+    ).join('') + '</tr>';
+    if (i > start) parts.push(formatChatText(lines.slice(start,i).join('\n')));
+    parts.push(`<div class="chat-table-scroll" role="region" aria-label="Tabela da resposta" tabindex="0"><table><thead>${rowHtml(header,'th')}</thead><tbody>${rows.map(row=>rowHtml(row,'td')).join('')}</tbody></table></div>`);
+    start = next;
+    i = next - 1;
+  }
+  if (start < lines.length) parts.push(formatChatText(lines.slice(start).join('\n')));
+  return parts.join('\n');
 }
 
 export function bindChatFileDrop(area, {addFiles, isBusy}) {
@@ -119,6 +167,9 @@ export function plainChatResponse(body) {
  for(const link of copy.querySelectorAll('a[href]')){
    const url=link.getAttribute('href');
    if(link.textContent!==url)link.append(' ('+url+')');
+ }
+ for(const table of copy.querySelectorAll('.chat-table-scroll table')){
+   table.replaceWith(Array.from(table.rows,row=>Array.from(row.cells,cell=>cell.textContent).join('\t')).join('\n'));
  }
  return copy.textContent;
 }

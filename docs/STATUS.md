@@ -1,3 +1,12 @@
+# 2026-12-15 - Publicação de tabelas e referências do chat
+- Codex na main. Consolidando as duas entregas abaixo sobre c02b410, imagem 205. Sem alterações de banco ou de configuração. 19 testes de chat passaram localmente.
+
+# 2026-12-15 - Tabelas nas respostas da IA
+- Codex em codex/itau-gestao-diaria. Formatação e cópia de tabelas no chat. general-chat.js, styles.css, app.js, index.html e teste do chat. Integrado na main local. Oito testes passaram. Chromium em 320, 390 e 1366 px nos dois chats, incluindo cópia tabulada. Sem publicação.
+
+# 2026-12-15 - Referências verdes da IA
+- Codex em codex/itau-gestao-diaria. Ajuste local em styles.css e index.html para os links nas respostas e fontes do chat. Cor #74ff9a conferida no Chromium em 390 e 1366 px nos dois chats. Integrado na main local, sem publicação.
+
 # 2026-12-15 - Publicação consolidada
 - Codex em main, consolidação autorizada do cadastro documental Itaú, Gestão diária, cópia sem formatação, ditado por toque, painel flutuante e extensão Windows 0.5.0. Base 56f6f78, imagem anterior 204. Banco com três horários opcionais na fila de conversas. Preservar os quatro PDFs privados e as configurações existentes. Publicação e validação externa em andamento.
 

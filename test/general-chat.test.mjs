@@ -5,10 +5,22 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {PDFDocument} from 'pdf-lib';
-import {bindChatImagePaste,copyChatText,copyChatSelection} from '../general-chat.js';
+import {bindChatImagePaste,copyChatText,copyChatSelection,formatGeneralChat} from '../general-chat.js';
 import {createGeneralChatStorage} from '../services/general-chat-storage.service.mjs';
 import {createGeneralChatService,selectChatModel,GENERAL_CHAT_MODULES} from '../services/general-chat.service.mjs';
 const auth={tenantId:1,user:{id:5}},other={tenantId:1,user:{id:6}},env={AUDITA_CHAT_DOCUMENTS_ENCRYPTION_KEY:'fictitious-key-'.repeat(4)};
+test('tabelas da IA preservam alinhamento, destaque, conteúdo seguro e texto externo',()=>{
+ const table=formatGeneralChat('Antes\n' + "| Categoria | Modelo líder | Emplacamentos |\n|---|---|---:|\n| **Geral — automóveis e comerciais leves** | **Fiat Strada** | **155.845** |\n| **Somente automóveis de passeio** | **Volkswagen Polo** | **104.271** |" + '\nDepois');
+ assert.equal((table.match(/<th /g)||[]).length,3);
+ assert.equal((table.match(/<td /g)||[]).length,6);
+ assert.ok(table.includes('<td data-align="right"><strong>155.845</strong></td>'));
+ assert.ok(table.startsWith('Antes')&&table.endsWith('Depois'));
+ const safe=formatGeneralChat('A | B\n---|:---:\n<img> | x\\|y');
+ assert.ok(safe.includes('&lt;img&gt;')&&safe.includes('data-align="center">x|y'));
+ assert.ok(!formatGeneralChat('A | B\n---|---|---').includes('<table'));
+ assert.ok(!formatGeneralChat('```\nA | B\n---|---\n```').includes('<table'));
+});
+
 test('copying an assistant selection replaces rich clipboard data with plain text only',()=>{
  const data=new Map([['text/html','<b>texto</b>']]);
  const event={clipboardData:{clearData:()=>data.clear(),setData:(k,v)=>data.set(k,v)},preventDefault(){this.handled=true;}};
