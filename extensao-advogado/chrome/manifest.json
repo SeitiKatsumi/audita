@@ -1,15 +1,15 @@
 {
   "manifest_version": 3,
   "minimum_chrome_version": "120",
-  "name": "Audita · Petições",
-  "version": "0.2.0",
-  "description": "Prepare petições no portal do tribunal com o Codex e acompanhe cada etapa no painel lateral da Audita.",
+  "name": "Audita · Assistente jurídico",
+  "version": "0.4.0",
+  "description": "Converse com o Codex e acompanhe o cursor da Audita durante a preparação assistida de petições.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz7NX3r1L/NvqvsY5abmiGTJQUr98oHFEhym/d7pDIn9TvWjTZJ3dImObpcamgOnQWjb0IDpEem1zeDAJBSnVFeSPRB/talTMLjvBvvCD6re+TiVG555XXqDRskPF+f47M8xk+BVKGhO09+h0edpgQibczTI9ID7/uTwkaLe58ZwAsplgFAY2lush4GS9bqCdaeeV2XBWnIE00wG5g9fHNgrIZQsAMse/49hmpmvCABrg1nrHEdqScp6Gj/oBvHUXUUBbuKklTAgnhTGzP635MHX/viAF1eaXRWmDrX1iLe8TBeZdG4z92+mX7UGzTXRSkUtjJO/A24cOKXj7kZNAmwIDAQAB",
   "icons": {
     "192": "audita.png"
   },
   "action": {
-    "default_title": "Abrir petições da Audita",
+    "default_title": "Conversar com a Audita",
     "default_icon": "audita.png"
   },
   "background": {

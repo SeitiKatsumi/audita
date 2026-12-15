@@ -12,18 +12,27 @@ Se o local do codex.exe mudar após uma atualização, execute o instalador de n
 No Chrome, abra chrome://extensions e ative o Modo do desenvolvedor.
 Em Carregar sem compactação, escolha a pasta chrome ao lado desta pasta codex.
 Fixe a extensão da Audita na barra e abra o painel lateral.
+Para atualizar, rode o instalador novamente e recarregue a extensão no Chrome.
 
-Nesta versão local, use o servidor Local e entre em http://localhost:3000/#advogados.
-O servidor da Audita deve estar em execução na mesma máquina. Em outro computador,
-o servidor Audita só oferecerá o preenchimento após a publicação da nova rota.
-Assuma uma petição e atualize a lista na extensão. Confira o tribunal e o sistema
+Converse com a Audita ou escolha um atalho no botão +. Para ver o cursor virtual
+com a petição fictícia, envie /simular. O teste público /tjsp termina antes do
+login e não envia dados da petição. Explicar esta etapa resume o que aconteceu.
+O chat envia sua pergunta, parte da conversa e indicadores de progresso ao Codex.
+Não digite dados pessoais, conteúdo sigiloso ou credenciais.
+
+O padrão é Audita online. Entre em https://app.auditainteligente.com.br/#advogados
+como advogado, no mesmo perfil do Chrome. Atualize a fila após entrar.
+Em Minhas petições, use Trocar servidor para consultar a porta 3000 local.
+As três minutas de teste funcionam sem login. Clique em Simular para preencher
+somente o formulário interno. O portal do tribunal abre separado, sem dados.
+Assuma uma petição e abra Minhas petições na extensão. Confira o tribunal e o sistema
 da comarca antes de iniciar. Permita acesso apenas ao domínio do tribunal escolhido.
-Faça o login pessoalmente e clique em Retomar com Codex. Revise os dados propostos
+Faça o login pessoalmente e clique em Retomar navegação. Revise os dados propostos
 e confira os arquivos antes de anexá-los. O PDF pode incluir o contrato de honorários.
-Para interromper a navegação, clique em Assumir controle. Registre o número
+Para interromper a navegação, clique em Pausar. Registre o número
 do protocolo na Área do advogado depois de concluir o envio no tribunal.
 
-O Codex recebe a plataforma e os nomes das ações disponíveis e já executadas.
+Para navegar, o Codex recebe a plataforma e os nomes das ações disponíveis e já executadas.
 A ponte usa sua conta do Codex e consome sua cota. Login, assinatura e protocolo
 ficam com o advogado.
 

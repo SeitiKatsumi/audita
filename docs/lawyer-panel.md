@@ -1,25 +1,37 @@
 # Painel de advogados
 
-## Extensão Audita · Petições (Windows)
+## Audita · Assistente jurídico para Chrome (Windows)
 
-### Testar com a petição fictícia
+### Conversa e navegação
 
-Na versão 0.2.0, o cartão **Teste · TJSP** funciona sem entrar na Audita. **Ver PDF** abre a demonstração DEMO-SP-001 de Campinas com valor de R$ 250,00. O exemplo fica no pacote da extensão, separado da fila de clientes.
+A versão 0.4.0 abre no chat. Digite uma pergunta e pressione **Enter**. **Shift+Enter** insere uma linha. O botão **+** reúne os atalhos. Durante uma navegação, use **Explicar esta etapa** para perguntar ao Codex o que aconteceu e o que falta. Expanda o histórico da atividade para rever os passos e as justificativas curtas baseadas nos controles reconhecidos.
 
-- **Testar acesso ao TJSP** solicita permissão apenas para `www.tjsp.jus.br`. O Codex identifica o acesso cível do JEC na [página oficial do eproc](https://www.tjsp.jus.br/eproc). A única navegação permitida nesse modo é abrir o endereço público do eproc de primeiro grau, sem parâmetros. A extensão encerra a automação nessa transição. Não entre no tribunal para continuar a demonstração.
+Os comandos individuais são `/petições`, `/tjsp`, `/simular`, `/pausar` e `/retomar`. Respostas do chat nunca executam ações. O cursor virtual identificado como Audita destaca os controles antes de agir. Você mantém o controle do mouse. Clicar, digitar ou rolar a página enquanto a Audita avalia um alvo interrompe essa ação. Com redução de movimento, o cursor aparece diretamente no alvo.
+
+**Nova conversa** encerra a navegação e limpa a conversa do painel. **Parar resposta** descarta a resposta pendente. A chamada já iniciada pode consumir a cota do Codex.
+
+### Testar com as petições fictícias
+
+Em **Minhas petições**, abra **Petições fictícias** para ler as minutas de Campinas (TJSP), Belo Horizonte (TJMG) e Brasília (TJDFT). **Simular** preenche os campos do exemplo em uma aba interna sem conexão com o tribunal. Os links de MG e DF abrem o login do PJe sem automação. Não entre para continuar o teste. Os exemplos ficam fora da contagem e do banco da Audita.
+
+Os atalhos de teste funcionam sem entrar na Audita. **Ver petição fictícia** abre a demonstração DEMO-SP-001 de Campinas com valor de R$ 250,00. O exemplo fica no pacote da extensão, separado da fila de clientes.
+
+- **Navegar no TJSP** solicita permissão apenas para `www.tjsp.jus.br`. O Codex identifica o acesso cível do JEC na [página oficial do eproc](https://www.tjsp.jus.br/eproc). A única navegação permitida nesse modo é abrir o endereço público do eproc de primeiro grau, sem parâmetros. A extensão encerra a automação nessa transição. Não entre no tribunal para continuar a demonstração.
 - **Simular preenchimento** ou **Continuar no simulador** abre uma página interna. O Codex escolhe as ações, a extensão preenche somente os valores de exemplo e para na revisão. A página não possui formulário de envio. O botão **Protocolar** fica desativado. O simulador não reproduz a área autenticada do TJSP.
-- **Assumir controle** interrompe o fluxo e **Voltar às petições** permite repetir o teste. Se houver atualização da ponte, reinstale-a e recarregue a extensão antes de iniciar.
+- **Pausar** interrompe o fluxo. Clique em **Encerrar** e escolha outro teste em **+**. Se houver atualização da ponte, reinstale-a e recarregue a extensão antes de iniciar.
 
 ### Instalar e usar com a fila documental
 
 1. Use Node.js 20+ e o Codex atualizado, com sua própria conta conectada. Execute `.\instalar.ps1` em `extensao-advogado/codex` pelo PowerShell. Para atualizar a ponte após uma mudança do executável do Codex, repita a instalação. Para remover, use `.\instalar.ps1 -Remover`.
 2. No Chrome 120+, abra `chrome://extensions`, ative **Modo do desenvolvedor**, clique em **Carregar sem compactação** e selecione `extensao-advogado/chrome`. Clique no ícone da Audita para abrir o painel lateral.
-3. Entre na [Área do advogado local](http://localhost:3000/#advogados) no mesmo perfil do Chrome. Em **Local**, a extensão consulta a porta 3000. O seletor **Audita** destina-se ao servidor publicado e requer a rota nova para preencher dados. O acesso usa a sessão da Audita, sem copiar cookies ou senhas.
-4. Assuma o atendimento na Audita e atualize a fila da extensão. Ela mostra as petições da fila documental (Itaú e Dívidas Bancárias) em `claimed` atribuídas a você. Confira o identificador, o PDF, a competência e o sistema da comarca antes de clicar em **Iniciar**. O tribunal é uma sugestão pela UF do cadastro. Autorize o domínio escolhido no Chrome.
-5. A extensão abre uma aba e opera somente nela. Autentique-se pessoalmente e clique em **Retomar com Codex**. **Assumir controle** descarta decisões pendentes. Intervenção no formulário, troca de aba, campos ambíguos, CAPTCHA e assinatura exigem conferência. A extensão trabalha com controles HTML visíveis do quadro principal. Em telas não reconhecidas, avance manualmente e retome na mesma aba.
+3. Entre na [Área do advogado](https://app.auditainteligente.com.br/#advogados) com o mesmo perfil do Chrome. O padrão é **Audita online**. Em **Minhas petições**, clique em **Trocar servidor** para consultar o ambiente local na porta 3000. Cada ambiente exige sua própria sessão.
+4. Assuma o atendimento na Audita e abra **Minhas petições** na extensão. Ela mostra as petições da fila documental (Itaú e Dívidas Bancárias) em `claimed` atribuídas a você. Confira o identificador, o PDF, a competência e o sistema da comarca antes de clicar em **Iniciar**. O tribunal é uma sugestão pela UF do cadastro. Autorize o domínio escolhido no Chrome.
+5. A extensão abre uma aba e opera somente nela. Autentique-se pessoalmente e clique em **Retomar navegação**. **Pausar** descarta decisões pendentes. Intervenção no formulário, troca de aba, campos ambíguos, CAPTCHA e assinatura exigem conferência. A extensão trabalha com controles HTML visíveis do quadro principal. Em telas não reconhecidas, avance manualmente e retome na mesma aba.
 6. Para preenchimento, a rota privada `GET /api/advogados/jobs/:id/filing-fields` exige o advogado responsável e o caso em aberto. Revise o destino e os campos no painel. Confirmar o preenchimento insere dados no portal, que pode gravá-los imediatamente. Confira os valores no próprio formulário. Classe, competência, anexos, assinatura e protocolo são manuais. O PDF pode conter contrato de honorários e documentos pessoais. Selecione apenas os arquivos revisados. Após o envio, registre o número na Área do advogado.
 
-A ponte [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) aceita apenas o ID desta extensão e executa [Codex CLI](https://developers.openai.com/codex/noninteractive/) por ação com sessão efêmera. Consome a cota da conta local. O modelo recebe o sistema e códigos de ações disponíveis e já realizadas. O Chrome valida e executa a escolha. Não enviamos ao modelo HTML, capturas, textos de documentos, valores ou credenciais. O histórico visível dura apenas durante a sessão do painel.
+A ponte [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) aceita apenas o ID desta extensão e executa [Codex CLI](https://developers.openai.com/codex/noninteractive/) por ação com sessão efêmera. Consome a cota da conta local. Para escolher o próximo passo, o Codex recebe o sistema e códigos de ações disponíveis e já realizadas. O Chrome valida e executa a escolha. A extensão não envia automaticamente ao modelo HTML, capturas, documentos ou valores dos campos.
+
+No chat, o Codex recebe a pergunta, até sete mensagens anteriores e indicadores de modo, etapa, ação atual ou motivo de pausa e até doze ações concluídas. Não digite dados pessoais, sigilosos ou credenciais. A conversa fica na memória do painel até você fechá-lo, trocar de servidor ou iniciar outra conversa.
 
 Os endereços de primeiro grau em `tribunais.js` têm permissão opcional por domínio. O [catálogo do PJe](https://www.pje.jus.br/navegador/), as páginas estaduais, incluindo [TJSP](https://www.tjsp.jus.br/eproc), [TJBA](https://www.tjba.jus.br/portal/pje-do-tjba/), [TJES](https://www.tjes.jus.br/pje/1o-grau/) e o [cronograma do TJRJ](https://www.tjrj.jus.br/pt/eproc/cronogramas), orientam a seleção. A disponibilidade de um endereço não comprova a habilitação da comarca nem a automação do portal autenticado. As validações usaram páginas e casos fictícios.
 

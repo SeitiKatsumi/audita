@@ -1,3 +1,7 @@
+# 2026-12-15 - Distribuição da extensão e testes da fila
+- Codex em `codex/publicar-extensao`. Pacote 0.4.0 para Windows em distribuicao. A fila abre na Audita online, mantém o filtro do responsável e oferece acesso ao servidor local. Minutas isoladas de SP, MG e DF no painel. Sem mudanças na API, no banco ou em credenciais.
+- Testes em Chromium com Codex concluíram as três simulações locais na revisão. PJe de MG e DF abriu o login, sem envio de dados. Teste com fila simulada conferiu acesso, titularidade e contagem. Conferir os casos atribuídos após login do advogado. Sem envio à Chrome Web Store nem protocolo.
+
 # 2026-12-14 - Publicação consolidada da Audita
 - Codex em `codex/producao-20261214`, com autorização do usuário para publicar a versão consolidada da main local. Inclui chat, atendimento, ditado, colagem, condições do Itaú, painel e rotas da extensão. Arquivos compartilhados incluem `server.mjs`, `index.html`, `app.js`, `styles.css` e `db/schema.sql`. A extensão permanece instalada por usuário. Documentos privados e configurações fora das rotas públicas.
 - Base remota `2b8c6f8` e imagem de retorno 203. A comparação da imagem com a base detectou cinco arquivos divergentes. Preservados Estados, filtros, prévias, ordenação e permissões do painel. Extensão 0.2.0 incluída. Backup do PostgreSQL conferido por leitura completa e catálogo de 652 entradas. Nenhuma cobrança ou protocolo de teste.
