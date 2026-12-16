@@ -44,6 +44,13 @@ ALTER TABLE audita_support_chats ADD COLUMN IF NOT EXISTS first_reply_at TIMESTA
 ALTER TABLE audita_support_chats ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS audita_support_inbox ON audita_support_chats (lawyer_id, updated_at DESC);
 
+CREATE TABLE IF NOT EXISTS audita_lawyer_routing (
+  singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+  lawyer_id BIGINT REFERENCES audita_users(id),
+  updated_by BIGINT NOT NULL REFERENCES audita_users(id),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS audita_lawyer_jobs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id BIGINT NOT NULL REFERENCES audita_tenants(id),

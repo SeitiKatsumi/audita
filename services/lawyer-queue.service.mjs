@@ -37,11 +37,31 @@ export function requireLawyerPanelAccess(user) {
 const canReviewJob = `(COALESCE(lawyer_id = $1, false) OR ($2::boolean AND user_id = $1 AND tenant_id = $3))`;
 const reviewParams = user => [user.id, user.role === "super_admin", user.tenant_id];
 
+// A suspensão da conta reabre a fila manual para novos pedidos.
+export const activeLawyerRouting = `SELECT u.id FROM audita_lawyer_routing r
+  JOIN audita_users u ON u.id=r.lawyer_id AND u.role='lawyer' AND u.status='active'`;
+
 export function createLawyerQueueService({ getDb }) {
   function db() {
     const { pool, dbReady } = getDb();
     if (!pool || !dbReady) throw queueError(503, "A fila está indisponível. Tente novamente; sua solicitação ainda não foi enviada.");
     return pool;
+  }
+
+  async function routing(actor, input) {
+    if (actor?.role !== "super_admin") throw queueError(403, "Acesso restrito à administração.");
+    if (input !== undefined) {
+      const id = input?.lawyerId;
+      if (id !== null && (!Number.isSafeInteger(id) || id < 1)) throw queueError(422, "Advogado inválido.");
+      const result = await db().query(`INSERT INTO audita_lawyer_routing (lawyer_id, updated_by)
+        SELECT $1::bigint, $2::bigint WHERE $1::bigint IS NULL OR EXISTS
+          (SELECT 1 FROM audita_users WHERE id=$1 AND role='lawyer' AND status='active')
+        ON CONFLICT (singleton) DO UPDATE SET lawyer_id=EXCLUDED.lawyer_id,
+          updated_by=EXCLUDED.updated_by, updated_at=NOW() RETURNING lawyer_id`, [id, actor.id]);
+      if (!result.rows.length) throw queueError(422, "Selecione um advogado ativo.");
+    }
+    const { rows } = await db().query(activeLawyerRouting);
+    return { lawyerId: rows[0]?.id ?? null };
   }
 
   async function submit(user, { key, claimant, documents, acceptance, sources = [] }) {
@@ -51,9 +71,16 @@ export function createLawyerQueueService({ getDb }) {
       throw queueError(422, "Documentos e assinatura precisam estar completos.");
     }
     // ponytail: PDFs ficam no PostgreSQL para salvar o conjunto atomicamente; mover para armazenamento privado se o volume exigir.
-    const result = await db().query(`INSERT INTO audita_lawyer_jobs
-      (tenant_id, user_id, submission_key, claimant, acceptance, report_pdf, power_of_attorney_pdf, agreement_pdf, source_documents)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    // A indicação em procuração anterior prevalece. Reenvios não mudam o responsável.
+    const result = await db().query(`WITH destination AS (
+        SELECT (${activeLawyerRouting}
+          WHERE $4::jsonb->>'lawyerUserId' IS NULL OR u.id::text=$4::jsonb->>'lawyerUserId') AS id
+      ) INSERT INTO audita_lawyer_jobs
+      (tenant_id, user_id, submission_key, claimant, acceptance, report_pdf, power_of_attorney_pdf, agreement_pdf,
+       source_documents, lawyer_id, status, claimed_at)
+      SELECT $1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9, destination.id,
+        CASE WHEN destination.id IS NULL THEN 'queued' ELSE 'claimed' END,
+        CASE WHEN destination.id IS NOT NULL THEN NOW() END FROM destination
       ON CONFLICT (user_id, submission_key) DO UPDATE SET submission_key = EXCLUDED.submission_key
       RETURNING id, status, created_at, claimant->'analysisSummary' AS "analysisSummary"`, [user.tenant_id, user.id,
       createHash("sha256").update(key).digest("hex"), claimant, acceptance,
@@ -214,5 +241,5 @@ export function createLawyerQueueService({ getDb }) {
     if (!result.rows[0]) throw queueError(409, "O caso não está disponível para conclusão por sua conta.");
     return result.rows[0];
   }
-  return { submit, list, daily, claim, filingFields, document, customerReport, complete };
+  return { routing, submit, list, daily, claim, filingFields, document, customerReport, complete };
 }

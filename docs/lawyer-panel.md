@@ -1,5 +1,11 @@
 # Painel de advogados
 
+## Distribuição dos novos protocolos
+
+Com a migração de `db/schema.sql` aplicada, o superadministrador consulta a regra global por GET em /api/super-admin/lawyer-routing. Para ativar, use PUT na mesma rota com JSON {"lawyerId":123} e o ID numérico de um advogado ativo. Para desativar, use {"lawyerId":null}. A configuração fica no banco de cada ambiente.
+
+A atribuição ocorre na criação do pedido. Reenvios e casos existentes mantêm o responsável. Em Dívidas Bancárias, a revisão apresenta o advogado configurado antes da assinatura. Procurações anteriores com outro advogado mantêm o acesso restrito ao indicado. Se o responsável configurado estiver inativo ou perder o perfil, os novos pedidos voltam à fila manual. A regra não altera conversas nem envia documentos aos tribunais.
+
 ## Audita · Assistente jurídico para Chrome (Windows)
 
 ### Conversa e navegação
@@ -25,7 +31,7 @@ Os atalhos de teste funcionam sem entrar na Audita. **Ver petição fictícia** 
 1. Use Node.js 20+ e o Codex atualizado, com sua própria conta conectada. Execute `.\instalar.ps1` em `extensao-advogado/codex` pelo PowerShell. Para atualizar a ponte após uma mudança do executável do Codex, repita a instalação. Para remover, use `.\instalar.ps1 -Remover`.
 2. No Chrome 120+, abra `chrome://extensions`, ative **Modo do desenvolvedor**, clique em **Carregar sem compactação** e selecione `extensao-advogado/chrome`. Clique no ícone da Audita para abrir o painel lateral.
 3. Entre na [Área do advogado](https://app.auditainteligente.com.br/#advogados) com o mesmo perfil do Chrome. O padrão é **Audita online**. Em **Minhas petições**, clique em **Trocar servidor** para consultar o ambiente local na porta 3000. Cada ambiente exige sua própria sessão.
-4. Assuma o atendimento na Audita e abra **Minhas petições** na extensão. Ela mostra as petições da fila documental (Itaú e Dívidas Bancárias) em `claimed` atribuídas a você. Confira o identificador, o PDF, a competência e o sistema da comarca antes de clicar em **Iniciar**. O tribunal é uma sugestão pela UF do cadastro. Autorize o domínio escolhido no Chrome.
+4. Abra **Minhas petições** na extensão. Os pedidos atribuídos automaticamente já aparecem ao carregar ou atualizar a lista. Para pedidos da fila manual, assuma o atendimento na Audita primeiro. Ela mostra as petições da fila documental (Itaú e Dívidas Bancárias) em `claimed` atribuídas a você. Confira o identificador, o PDF, a competência e o sistema da comarca antes de clicar em **Iniciar**. O tribunal é uma sugestão pela UF do cadastro. Autorize o domínio escolhido no Chrome.
 5. A extensão abre uma aba e opera somente nela. Autentique-se pessoalmente e clique em **Retomar navegação**. **Pausar** descarta decisões pendentes. Intervenção no formulário, troca de aba, campos ambíguos, CAPTCHA e assinatura exigem conferência. A extensão trabalha com controles HTML visíveis do quadro principal. Em telas não reconhecidas, avance manualmente e retome na mesma aba.
 6. Para preenchimento, a rota privada `GET /api/advogados/jobs/:id/filing-fields` exige o advogado responsável e o caso em aberto. Revise o destino e os campos no painel. Confirmar o preenchimento insere dados no portal, que pode gravá-los imediatamente. Confira os valores no próprio formulário. Classe, competência, anexos, assinatura e protocolo são manuais. O PDF pode conter contrato de honorários e documentos pessoais. Selecione apenas os arquivos revisados. Após o envio, registre o número na Área do advogado.
 

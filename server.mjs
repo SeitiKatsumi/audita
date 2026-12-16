@@ -3934,6 +3934,26 @@ async function handleApi(request, response, pathname) {
     return true;
   }
 
+  if (pathname === "/api/super-admin/lawyer-routing" && ["GET", "PUT"].includes(request.method)) {
+    response.setHeader("cache-control", "private, no-store");
+    try {
+      const actor = await getTenantIdForRequest(request);
+      if (actor.unauthorized || !actor.user) sendJson(response, 401, { error: "authentication_required" });
+      else if (actor.user.role !== "super_admin") sendJson(response, 403, { error: "super_admin_required" });
+      else if (request.method === "PUT" && (!String(request.headers["content-type"]).startsWith("application/json") ||
+        request.headers["sec-fetch-site"] === "cross-site" ||
+        (request.headers.origin && new URL(request.headers.origin).host !== request.headers.host))) {
+        sendJson(response, 403, { error: "same_origin_required" });
+      } else {
+        const input = request.method === "PUT" ? await readJsonBody(request) : undefined;
+        sendJson(response, 200, await lawyerQueue.routing(actor.user, input));
+      }
+    } catch (error) {
+      sendJson(response, error.status || 503, { error: "lawyer_routing_failed" });
+    }
+    return true;
+  }
+
   if (pathname === "/api/super-admin/dashboard" && request.method === "GET") {
     try {
       const authContext = await getTenantIdForRequest(request);

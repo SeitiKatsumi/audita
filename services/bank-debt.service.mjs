@@ -5,7 +5,11 @@ import {hasUnlimitedAccess} from './complimentary-access.mjs';
 import {PDFDocument} from 'pdf-lib';
 import {DEBT_VERSION,DEBT_TERMS,DEBT_QUESTIONS,debtDetails,debtClaimant,debtReview,debtParse,debtRequire,debtLegalTexts,debtTriageStatus} from './bank-debt-domain.mjs';
 import {debtHash,debtDocuments,debtPdf} from './bank-debt-pdf.mjs';
-import {createLawyerQueueService} from './lawyer-queue.service.mjs';
+import {activeLawyerRouting,createLawyerQueueService} from './lawyer-queue.service.mjs';
+
+// A revisão deve identificar o destinatário antes de gerar a procuração e o contrato.
+const eligibleLawyers = `SELECT id,name FROM audita_users WHERE role='lawyer' AND status='active'
+  AND id=COALESCE((${activeLawyerRouting}),id)`;
 
 export function createBankDebtService({getDb,checkout,paymentRequired=true,rateProvider,extractor,now=()=>new Date()}) {
   function db(){const d=getDb();debtRequire(d.pool&&d.dbReady,'Seu atendimento está temporariamente indisponível. Tente novamente.',503);return d.pool;}
@@ -102,7 +106,7 @@ export function createBankDebtService({getDb,checkout,paymentRequired=true,rateP
     }else if(action==='review'){
       debtRequire(operator(auth),'Acesso restrito à equipe responsável.',403);debtRequire(['calculation_pending','offer','paid'].includes(r.status),'O caso não está disponível para revisão.',409);
       const review=debtParse(debtReview,input.review);if(p.paid)review.priceCents=p.paid.amountCents;debtRequire(p.details,'Confira os dados da dívida antes da revisão.');debtRequire(review.reviewedCents<p.details.chargedCents,'O cálculo precisa indicar uma diferença positiva para esta contratação.');
-      const lawyer=(await c.query("SELECT id,name FROM audita_users WHERE id=$1 AND role='lawyer' AND status='active'",[review.lawyerUserId])).rows[0];
+      const lawyer=(await c.query(`${eligibleLawyers} AND id=$1`,[review.lawyerUserId])).rows[0];
       debtRequire(lawyer,'Selecione um advogado ativo e autorizado na Audita.');review.lawyerName=lawyer.name;
       const evidence=await c.query("SELECT id FROM audita_debt_documents WHERE case_id=$1 AND kind='evidence'",[id]);debtRequire(evidence.rows.length,'Anexe a documentação da cobrança antes de publicar a análise.');
       debtRequire(p.details,'Confira os dados extraídos antes da revisão.');p.review={...review,id:randomUUID(),by:auth.user.id,at:now().toISOString(),version:DEBT_VERSION};r.status=p.paid?'paid':'offer';
@@ -200,5 +204,5 @@ export function createBankDebtService({getDb,checkout,paymentRequired=true,rateP
       return {bytes:await debtPdf('Relatório para negociação extrajudicial',content),mime:'application/pdf',name:'audita-negociacao.pdf'};
     }if(['report','powerOfAttorney','agreement'].includes(name)){debtRequire(r.payload.jobId,'Conclua o envio ao advogado para baixar o conjunto.',409);const column={report:'report_pdf',powerOfAttorney:'power_of_attorney_pdf',agreement:'agreement_pdf'}[name];const row=(await c.query(`SELECT ${column} AS bytes FROM audita_lawyer_jobs WHERE id=$1`,[r.payload.jobId])).rows[0];return {bytes:Buffer.from(row.bytes),mime:'application/pdf',name:`audita-dividas-${name}.pdf`};}const row=(await c.query('SELECT bytes,mime,name FROM audita_debt_documents WHERE id=$1 AND case_id=$2',[name,id])).rows[0];debtRequire(row,'Documento não encontrado.',404);return {...row,bytes:Buffer.from(row.bytes)};}
   return {list,create,get,command,startAnalysis,upload,createCheckout,paymentEvent,download,configuration:async auth=>({authenticated:!!auth?.user,operator:operator(auth),ready:!!getDb().dbReady,version:DEBT_VERSION,
-    lawyers:operator(auth)&&getDb().dbReady?(await db().query("SELECT id,name FROM audita_users WHERE role='lawyer' AND status='active' ORDER BY name")).rows:[]})};
+    lawyers:operator(auth)&&getDb().dbReady?(await db().query(`${eligibleLawyers} ORDER BY name`)).rows:[]})};
 }

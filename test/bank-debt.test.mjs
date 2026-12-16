@@ -53,7 +53,13 @@ test('dívida: validações e fluxo persistente de análise, pagamento, assinatu
     const pdf=await PDFDocument.create();pdf.addPage();const bytes=Buffer.from(await pdf.save());
     c=await service.upload(owner,c.id,{bytes,name:'cobranca.pdf',kind:'evidence'});
     await assert.rejects(service.upload(owner,c.id,{bytes:Buffer.from('<script>'),name:'x.pdf',kind:'evidence'}),{status:422});
+    const routing = createLawyerQueueService({getDb});
+    await pg.exec("INSERT INTO audita_users(id,tenant_id,email,name,role,password_hash) VALUES (105,1,'outro@example.test','Outro','lawyer','test')");
+    await routing.routing(admin.user,{lawyerId:104});
+    assert.deepEqual((await service.configuration(admin)).lawyers.map(u=>Number(u.id)),[104]);
+    await assert.rejects(action('review',{review:{...review,lawyerUserId:105}},admin),{status:422});
     await action('review',{review},admin);assert.equal(c.status,'offer');
+    await routing.routing(admin.user,{lawyerId:null});
     const offered=(await pg.query('SELECT payload FROM audita_debt_cases WHERE id=$1',[c.id])).rows[0].payload;
     const freeCase=await service.create(owner),freeOwner={...owner,user:{...owner.user,role:'admin'}};
     await pg.query("UPDATE audita_debt_cases SET status='offer',payload=$2 WHERE id=$1",[freeCase.id,offered]);
