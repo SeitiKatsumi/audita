@@ -407,7 +407,8 @@ Solicito, para conferência da relação contratual e dos lançamentos:
 1. cópia do contrato, proposta ou termo de adesão original do cartão;
 2. cópia de proposta, termo, apólice ou registro que comprove minha autorização prévia e expressa para seguros, assistências, proteções, tarifas ou serviços vinculados;
 3. cópia das faturas e/ou extratos completos de [MÊS/ANO INICIAL] a [MÊS/ANO FINAL], com todos os lançamentos;
-4. número do protocolo, confirmação do período disponibilizado e indicação do canal de entrega.
+4. histórico detalhado e segunda via de todas as faturas dos últimos 5 anos vinculadas ao meu CPF, inclusive de cartões antigos, cancelados ou de lojas parceiras administrados pelo Itaú;
+5. número do protocolo, confirmação do período disponibilizado e indicação do canal de entrega.
 
 Peço que os documentos sejam enviados para [E-MAIL] ou disponibilizados pelo canal oficial do atendimento.
 
@@ -1441,12 +1442,12 @@ if (stage) {
         <ol class="charge-no-documents-channels">
           <li>
             <strong>Aplicativo Itaú ou Itaú Cartões</strong>
-            <span>Abra a área da conta ou do cartão, procure Extrato ou Faturas, escolha o período e baixe ou exporte em PDF. Os nomes das opções podem variar conforme o aplicativo.</span>
+            <span>Procure Cartões → Faturas → Faturas anteriores. Escolha o mês e baixe o PDF. Para extratos, abra a conta e selecione o período. Os menus e os meses disponíveis podem variar conforme o aplicativo e a situação do cartão.</span>
             <a href="${ITAU_INVOICE_CHANNELS_URL}" target="_blank" rel="noreferrer">Ver orientação oficial do Itaú</a>
           </li>
           <li>
             <strong>Internet banking do Itaú</strong>
-            <span>Acesse o site oficial do banco e consulte os extratos ou faturas mês a mês, na área de Conta corrente ou Cartões. Baixe todos os meses do período que deseja analisar, com os lançamentos completos.</span>
+            <span>No site do Itaú, procure Cartões → Faturas → Faturas anteriores e baixe os PDFs disponíveis, mês a mês. Para extratos, acesse Conta corrente. Se faltarem meses ou o cartão já estiver encerrado, solicite o histórico pelo SAC.</span>
           </li>
           <li>
             <strong>Agência bancária</strong>
@@ -1458,8 +1459,8 @@ if (stage) {
             <a href="${ITAU_INVOICE_CHANNELS_URL}" target="_blank" rel="noreferrer">Confirmar canal oficial</a>
           </li>
           <li>
-            <strong>SAC Itaú: 0800 728 0728</strong>
-            <span>Use o atendimento para solicitar o período que não estiver disponível nos canais digitais e anote o protocolo.</span>
+            <strong>SAC Itaú · 24 horas<br><a href="tel:08007280728">0800 728 0728</a></strong>
+            <span>Peça o histórico detalhado e a segunda via de todas as faturas dos últimos 5 anos vinculadas ao seu CPF. Inclua cartões antigos, cancelados e de lojas parceiras administrados pelo Itaú. Anote o número do protocolo.</span>
             <a href="${ITAU_PHONE_CHANNELS_URL}" target="_blank" rel="noreferrer">Consultar telefones oficiais</a>
           </li>
           <li>
@@ -1475,6 +1476,14 @@ if (stage) {
           <button type="button" class="secondary-action" data-charge-action="copy-document-request">Copiar carta</button>
           <span id="chargeDocumentRequestCopyStatus" role="status" aria-live="polite"></span>
         </div>
+        <section class="charge-insurance-contacts" aria-labelledby="chargeInsuranceTitle">
+          <h4 id="chargeInsuranceTitle">Acordo Itaú, MPMG e Idec sobre seguros</h4>
+          <p>Para pedir o ressarcimento de seguros não contratados ou cobrados após o cancelamento, confira as condições do acordo. Para solicitar faturas antigas, use os canais acima.</p>
+          <p>Telefone do acordo <a href="tel:30048428">3004-8428</a></p>
+          <p>E-mail indicado pelo Itaú<br><a href="mailto:evidenciascontratacaoseguros@itau-unibanco.com.br">evidenciascontratacaoseguros@<wbr>itau-unibanco.com.br</a></p>
+          <p>Endereço também divulgado pelo MPMG<br><a href="mailto:evidenciascontratacaoseguros@correio.itau.com.br">evidenciascontratacaoseguros@<wbr>correio.itau.com.br</a></p>
+          <a href="https://factopoles.itau.com.br/tac-mpmg-e-idec-cartoes/" target="_blank" rel="noreferrer">Conferir o acordo e os canais atuais no Itaú</a>
+        </section>
         <p class="charge-no-documents-warning"><strong>Guarde os protocolos e os arquivos recebidos.</strong> Esta orientação não promete restituição nem define uma tese jurídica.</p>
       </section>
       <div class="charge-result-actions charge-no-documents-actions">

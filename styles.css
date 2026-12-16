@@ -9231,6 +9231,19 @@ dialog.login-screen[open]::backdrop { animation: login-backdrop-enter 220ms ease
   line-height: 1.55;
 }
 
+.charge-insurance-contacts {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.charge-insurance-contacts :is(h4,p) { margin: 0; min-width: 0; }
+.charge-insurance-contacts a { color: var(--lime); overflow-wrap: anywhere; }
 .charge-no-documents-channels {
   display: grid;
   margin: 0;

@@ -1,3 +1,14 @@
+# 2026-12-16 - Publicação dos canais e da petição Itaú
+- Codex em codex/itau-peticao-novembro. Consolidação com os canais de codex/itau-gestao-diaria sobre a main 82fe768, imagem 206. Compartilhados server.mjs, serviços JEC, charge-analysis.js, index.html e styles.css. Alterações de modalidades em andamento preservadas fora desta versão.
+- 100 testes aprovados no checkout isolado. Kit jurídico verificado por SHA-256. Entrega via integração Git do CapRover, com a imagem 206 como base e referência para reversão. Conferir SHA, saúde, ativos e rotas após a publicação.
+
+# 2026-12-15 - Revisão da petição Itaú de 16/11/2026
+- Codex em codex/itau-peticao-novembro. Comparação com o PDF enviado, modelos do JEC, montagem, impressão e testes. Base develop avançada à main 82fe768. Integrado à main local na porta 3000. server.mjs e serviços JEC usam o PDF de 16/11 na contratação com advogado, com os três recortes do acordo, pedidos conforme provas e honorários conforme contrato. Protocolo próprio e PDFs arquivados preservados.
+- 56 testes passaram. Exemplo fictício de 23 páginas e memória de cálculo conferidos. git diff --check limpo. Saúde local OK com banco e autenticação, rotas de prévia e PDF exigem login. Sem envio de caso, protocolo, push ou deploy. Antes do protocolo, revisar fatos e pedidos, identificar o advogado e confirmar dados bancários.
+
+# 2026-12-15 - Canais de faturas e acordo Itaú
+- Codex em codex/itau-gestao-diaria. Orientações na etapa sem extratos, contatos do acordo, estilos e testes em charge-analysis.js, index.html, styles.css e test/charge-analysis-ui.test.mjs. Integrado à main local, porta 3000. 44 testes passaram. Chromium em 390 e 1366 px com dados fictícios, conferidos os dois e-mails e a volta ao envio de documentos. Sem publicação.
+
 # 2026-12-15 - Publicação de tabelas e referências do chat
 - Codex na main. Consolidando as duas entregas abaixo sobre c02b410, imagem 205. Sem alterações de banco ou de configuração. 19 testes de chat passaram localmente.
 

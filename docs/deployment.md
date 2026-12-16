@@ -1,3 +1,7 @@
+# Publicação de 16/12/2026 pelo Git do CapRover
+
+A entrega de canais e petição Itaú usa a imagem local `img-captain-audita:206` como base do `captain-definition`. Os arquivos da aplicação vêm do Git. Os quatro PDFs privados vêm da imagem e são verificados por SHA-256 durante a montagem, pois o clone automático pode trazer apenas ponteiros LFS. Para atualizar o kit ou trocar de servidor, faça o build completo pelo Dockerfile com LFS hidratado e atualize a base e os hashes. O Dockerfile continua sendo usado pelo CI. Sem alteração de banco, ambiente ou volumes.
+
 # Deploy
 
 ## Publicação consolidada de 14/12/2026

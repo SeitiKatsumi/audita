@@ -1,3 +1,4 @@
+import { buildItauFinalPetition } from "./jec-petition-itau-final.mjs";
 import {
   getJecPetitionTemplate,
   renderJecPetitionTemplate,
@@ -1044,7 +1045,19 @@ function buildCourtAddress(claimant = {}) {
     : "";
 }
 
-function buildDraft({ caseData, claimant, templateId, generatedAt }) {
+function exhibitionPeriod(caseData, partial) {
+  const dates = getDisputedCandidates(caseData).map(item => item.date)
+    .filter(date => formatEvidenceDate(date)).sort();
+  if (!dates.length) return "desde o início da cobrança impugnada";
+  const first = formatEvidenceDate(dates[0]).slice(3);
+  const last = formatEvidenceDate(dates.at(-1)).slice(3);
+  const range = first === last ? `de ${first}` : `de ${first} a ${last}`;
+  return partial
+    ? `desde o início da cobrança, incluindo os meses faltantes e o período documentado ${range}`
+    : range;
+}
+
+function buildDraft({ caseData, claimant, templateId, generatedAt, contractMode, calculationReport }) {
   const optionalClaims = buildOptionalClaimText(claimant);
   const optionalTestimony = "__AUDITA_OPTIONAL_CONSUMER_TESTIMONY__";
   const consumerTestimony = cleanText(
@@ -1054,9 +1067,11 @@ function buildDraft({ caseData, claimant, templateId, generatedAt }) {
     5_000,
   );
   const journey = resolveJourney(caseData, claimant);
-  return renderJecPetitionTemplate(templateId, {
+  const values = {
     ACTION_TITLE: buildActionTitle(templateId, claimant),
-    COURT_ADDRESS: buildCourtAddress(claimant),
+    COURT_ADDRESS: contractMode && claimant.uf === "DF"
+      ? `EXCELENTÍSSIMO SENHOR DOUTOR JUIZ DE DIREITO DE UM DOS JUIZADOS ESPECIAIS CÍVEIS DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ${claimant.district.toLocaleUpperCase("pt-BR")}/DF`
+      : buildCourtAddress(claimant),
     CITY_UF:
       claimant.city && claimant.uf ? `${claimant.city}/${claimant.uf}` : "",
     FULL_NAME: claimant.fullName,
@@ -1083,16 +1098,30 @@ function buildDraft({ caseData, claimant, templateId, generatedAt }) {
     TECHNICAL_REPORT_SECTION: buildTechnicalReportSection(caseData, journey),
     EMERGENCY_GROUNDS: buildEmergencyGrounds(caseData),
     EMERGENCY_REQUEST: buildEmergencyRequest(caseData),
-    DOUBLE_REFUND: formatPetitionMoney(claimant.doubleRefundAmount),
+    DOUBLE_REFUND: contractMode && !(claimant.doubleRefundAmount > 0) ? "" : formatPetitionMoney(claimant.doubleRefundAmount),
     LOST_PROFITS: formatPetitionMoney(claimant.lostProfitsAmount),
     MORAL_DAMAGES: formatPetitionMoney(claimant.moralDamagesAmount),
     LOST_PROFITS_GROUNDS: optionalClaims.lostProfitsGrounds,
     DOUBLE_REFUND_REQUEST: buildDoubleRefundRequest(claimant, templateId),
     LOST_PROFITS_REQUEST: optionalClaims.lostProfitsRequest,
     MORAL_DAMAGES_REQUEST: optionalClaims.moralDamagesRequest,
-    CASE_VALUE: formatPetitionMoney(claimant.caseValue),
+    CASE_VALUE: formatPetitionMoney(claimant.caseValue) || (contractMode ? "a apurar" : ""),
     DATE: formatPetitionDate(generatedAt),
-  })
+  };
+  const partial = templateId === "document_exhibition";
+  const draft = contractMode
+    ? buildItauFinalPetition(values, {
+        fixed: contractMode === "fixed",
+        partial,
+        urgent: hasCurrentChargeRisk(caseData),
+        period: exhibitionPeriod(caseData, partial),
+        hasReport: Boolean(calculationReport),
+        agency: claimant.bankAgency,
+        lostProfits: claimant.lostProfitsAmount,
+        moral: claimant.moralDamagesAmount > 0,
+      })
+    : renderJecPetitionTemplate(templateId, values);
+  return draft
     .replaceAll(optionalClaims.omitted, "")
     .replaceAll(optionalTestimony, "")
     .replace(/\n{3,}/g, "\n\n");
@@ -1102,6 +1131,7 @@ export function prepareJecPetition({
   caseData = {},
   claimant = {},
   calculation = caseData?.calculation || null,
+  contractMode,
   uf,
   city,
   generatedAt = new Date(),
@@ -1125,14 +1155,26 @@ export function prepareJecPetition({
   const document = normalizeDocument(claimant.document);
   const phone = normalizeDocument(claimant.phone).slice(0, 11);
   const structuredAddress = buildProfileAddress(claimant);
-  const normalizedAddress = structuredAddress || cleanText(claimant.address, 300);
+  const address = cleanText(claimant.address, 300);
+  const normalizedAddress = contractMode && address && !cleanText(claimant.street, 160)
+    ? address
+    : structuredAddress || address;
   const journey = resolveJourney(caseData, claimant);
   const documentAvailability = resolveDocumentAvailability(caseData, journey);
   const templateId =
     documentAvailability === "complete"
       ? "audited_values"
       : "document_exhibition";
-  const template = getJecPetitionTemplate(templateId);
+  const baseTemplate = getJecPetitionTemplate(templateId);
+  const template = contractMode ? {
+    ...baseTemplate,
+    label: "Petição Itaú com representação por advogado",
+    sourceFile: "PETIÇÃO FINALIZADA - ITAU 16.11.2026.pdf",
+    reviewNotes: [
+      "Antes do protocolo, conferir os fatos, a opção pela dispensa de conciliação, as provas e os pedidos com o cliente.",
+      "Completar qualificação, OAB e assinatura do advogado e conferir os dados de levantamento.",
+    ],
+  } : baseTemplate;
   const missingFields = [];
   if (!cleanText(claimant.fullName, 160)) missingFields.push("fullName");
   if (!validateProfileCpf(document)) missingFields.push("document");
@@ -1211,6 +1253,8 @@ export function prepareJecPetition({
       caseData,
       claimant: normalizedClaimant,
       templateId,
+      contractMode,
+      calculationReport,
       generatedAt,
     }),
     calculationReport,
@@ -1218,6 +1262,7 @@ export function prepareJecPetition({
       id: template.id,
       label: template.label,
       sourceModel: template.sourceModel,
+      ...(contractMode && { revision: "2026-11-16" }),
       sourceFile: template.sourceFile,
       evidenceMode: template.evidenceMode,
       reviewNotes: [...template.reviewNotes],
@@ -1246,7 +1291,7 @@ export function prepareJecPetition({
         ? ["A memória de cálculo parcela a parcela será anexada ao final do PDF da petição."]
         : []),
       ...(documentAvailability === "partial"
-        ? ["A prova é parcial: o relatório e os valores abrangem somente os documentos enviados; o Modelo 2 pede a exibição do restante."]
+        ? ["A prova é parcial: o relatório e os valores abrangem somente os documentos enviados; a petição pede a exibição do restante."]
         : []),
       ...(documentAvailability === "none"
         ? ["Sem extratos/faturas, nenhum valor é estimado e o rascunho não fica pronto enquanto faltarem fatos e valor da causa revisados."]
@@ -1256,7 +1301,7 @@ export function prepareJecPetition({
             `O valor da causa ultrapassa o limite operacional de R$ ${formatPetitionMoney(smallClaimsEligibility.maximumCaseValueBrl)} para o fluxo sem advogado. A IA AUDITA não abrirá o portal de pequenas causas e exibirá o contato provisório do time.`,
           ]
         : []),
-      ...(templateId === "document_exhibition" && !normalizedClaimant.bankAgency
+      ...(!contractMode && templateId === "document_exhibition" && !normalizedClaimant.bankAgency
         ? ["O número da agência Itaú não foi informado e ficou identificado como ausente no rascunho."]
         : []),
       ...(!(lostProfitsAmount > 0)

@@ -4888,11 +4888,12 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       const body = await readJsonBody(request);
-      const { caseData } = await resolveItauSubmission(body, authContext);
+      const { contract, caseData } = await resolveItauSubmission(body, authContext);
       const reviewedTestimony = body.caseData?.answers?.consumerTestimony;
       if (reviewedTestimony) caseData.answers = { ...caseData.answers, consumerTestimony: reviewedTestimony };
       const prepared = prepareJecPetition({
         caseData,
+        contractMode: contract?.mode ?? "success",
         calculation: await buildJecPetitionCalculation(caseData),
         claimant: body.claimant || {},
         uf: body.uf,
@@ -4952,6 +4953,7 @@ async function handleApi(request, response, pathname) {
       const { contract, caseData } = await resolveItauSubmission(body, authContext);
       const prepared = prepareJecPetition({
         caseData,
+        contractMode: contract?.mode ?? "success",
         claimant: body.claimant || {},
         uf: body.uf,
         city: body.city,
@@ -5076,6 +5078,7 @@ async function handleApi(request, response, pathname) {
       const calculation = await buildJecPetitionCalculation(caseData);
       let prepared = prepareJecPetition({
         caseData,
+        contractMode: contract?.mode ?? "success",
         calculation,
         claimant: body.claimant || {},
         uf: body.uf,
@@ -5122,6 +5125,7 @@ async function handleApi(request, response, pathname) {
       };
       prepared = prepareJecPetition({
         caseData,
+        contractMode: contract?.mode ?? "success",
         calculation,
         claimant: body.claimant || {},
         uf: body.uf,

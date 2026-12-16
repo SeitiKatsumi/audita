@@ -647,3 +647,33 @@ test("JEC browser is disabled by default while PDF and manual filing stay availa
   assert.match(source, /jec_browser_temporarily_disabled/);
   assert.match(source, /O envio assistido esta temporariamente desativado/);
 });
+
+test("petição Itaú de 16/11 adapta honorários, prova e urgência à contratação", () => {
+  const withCounsel = (mode, answers) => prepareJecPetition({
+    contractMode: mode,
+    claimant: completeClaimant,
+    caseData: { ...sampleCase, answers: { ...sampleCase.answers, ...answers } },
+  });
+  const success = withCounsel("success", { currentChargeActive: "yes" });
+  assert.equal(success.ready, true);
+  assert.match(success.draft, /BANCO ITAUCARD S\.A\.[\s\S]+ITAÚ UNIBANCO S\.A\./);
+  assert.match(success.draft, /I\.II\. DA DISPENSA DA AUDIÊNCIA/);
+  assert.match(success.draft, /IV\. DA TUTELA DE URGÊNCIA/);
+  assert.match(success.draft, /m\) que, depositada.*70%.*30%/);
+  assert.match(success.draft, /Imagem 3: cláusulas 4 e 4\.4/);
+  assert.match(success.draft, /ABC123/);
+  assert.match(success.draft, /Rua de Teste, 100/);
+  assert.equal(success.template.sourceModel, 1);
+  assert.equal(success.template.revision, "2026-11-16");
+  assert.match(success.draft, /Dá-se à causa o valor de R\$ 5\.079,80/);
+  assert.doesNotMatch(success.draft, /Jus Postulandi|__AUDITA|«|PENDENTE:|\(mês|Brasília\/DF|complemento que a exibição/);
+
+  const fixed = withCounsel("fixed", {
+    documentAvailability: "partial", priorComplaint: "no", currentChargeActive: "no",
+  });
+  assert.equal(fixed.template.sourceModel, 2);
+  assert.match(fixed.draft, /honorários fixos/);
+  assert.match(fixed.draft, /meses faltantes.*07\/2026/);
+  assert.match(fixed.draft, /Proteção Horizonte/);
+  assert.doesNotMatch(fixed.draft, /ABC123|__AUDITA|30%|70%|tutela de urgência/i);
+});

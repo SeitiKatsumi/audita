@@ -1,6 +1,6 @@
 import { buildItauContractPreviewHtml } from "./itau-contract-preview.mjs";
 import { resolveItauContract } from "./itau-contract-text.mjs";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PDFDocument } from "pdf-lib";
@@ -386,7 +386,7 @@ function paragraphClass(text, index, paragraphs, claimantName) {
   if (index === 0 && text.startsWith("EXCELENTÍSSIMO")) return "court-address";
   if (text.startsWith("AÇÃO ")) return "action-title";
   if (
-    /^(?:DA LIMITAÇÃO TEMPORAL|[IVX]+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|[1-5]\.\s+(?:Da|Do|Dos|DAS|DA))/u.test(
+    /^(?:DA LIMITAÇÃO TEMPORAL|(?:[IVX]+\.)+\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|[1-5]\.\s+(?:Da|Do|Dos|DAS|DA))/u.test(
       text,
     )
   ) {
@@ -412,6 +412,15 @@ export function buildJecPetitionHtml(prepared) {
     .filter(Boolean);
   const claimantName = String(prepared.claimant?.fullName || "").trim();
   const renderedParagraphs = paragraphs.map((paragraph, index) => {
+    const figure = /^Imagem ([123]): /.exec(paragraph);
+    if (figure && prepared.template?.revision === "2026-11-16") {
+      const url = new URL(`./itau-acordo-${figure[1]}.jpg`, import.meta.url);
+      const data = readFileSync(url, "base64");
+      return {
+        className: "agreement",
+        html: `<figure><img src="data:image/jpeg;base64,${data}" alt=""><figcaption>${escapeHtml(paragraph)}</figcaption></figure>`,
+      };
+    }
     const className = paragraphClass(
       paragraph,
       index,
@@ -482,6 +491,10 @@ export function buildJecPetitionHtml(prepared) {
         font-weight: 700;
         page-break-after: avoid;
       }
+      figure { margin: 12pt 0; text-align: center; break-inside: avoid; }
+      figure img { max-width: 100%; max-height: 135mm; }
+      figcaption { font-size: 10pt; line-height: 1.25; }
+      .body:has(+ .signature-block) { break-after: avoid; }
       .signature {
         margin: 4pt 0;
         text-align: center;
@@ -659,7 +672,7 @@ export async function createJecPetitionPdf(
   try {
     const page = await browser.newPage();
     await page.setContent(buildJecPetitionHtml(prepared), {
-      waitUntil: "domcontentloaded",
+      waitUntil: "load",
     });
     await page.emulateMedia({ media: "print" });
     return await page.pdf({
@@ -670,7 +683,7 @@ export async function createJecPetitionPdf(
       headerTemplate: "<span></span>",
       footerTemplate: `
         <div style="width:100%;padding:0 22mm 6mm 30mm;font:8px Arial,sans-serif;color:#667085;display:flex;justify-content:space-between;">
-          <span>Relatório Técnico gerado pela IA AUDITA - revisar antes do protocolo</span>
+          <span>${prepared.template?.revision ? "Minuta de petição e relatório" : "Relatório Técnico"} - IA AUDITA - revisar antes do protocolo</span>
           <span><span class="pageNumber"></span>/<span class="totalPages"></span></span>
         </div>
       `,

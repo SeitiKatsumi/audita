@@ -421,6 +421,13 @@ test("the no-document path requests evidence without calculation or legal handof
   assert.doesNotMatch(chargeAnalysisJs, /itau-solicitacao-extratos-e-autorizacao-debito\.docx/);
   assert.match(chargeAnalysisJs, /data-charge-action="resume-document-upload"/);
   assert.match(chargeAnalysisJs, /0800 728 0728/);
+  assert.match(chargeAnalysisJs, /Cartões → Faturas → Faturas anteriores/);
+  assert.match(ITAU_DOCUMENT_REQUEST_TEMPLATE, /últimos 5 anos vinculadas ao meu CPF/);
+  assert.match(ITAU_DOCUMENT_REQUEST_TEMPLATE, /cartões antigos, cancelados ou de lojas parceiras/);
+  for (const domain of ["itau-unibanco.com.br","correio.itau.com.br"]) {
+    assert.ok(chargeAnalysisJs.includes("mailto:evidenciascontratacaoseguros@"+domain));
+  }
+  assert.ok(chargeAnalysisJs.includes("tel:30048428"));
   assert.match(chargeAnalysisJs, /0800 570 0011/);
   assert.match(chargeAnalysisJs, /www\.itau\.com\.br\/atendimento-itau/);
   assert.doesNotMatch(ITAU_DOCUMENT_REQUEST_TEMPLATE, /\d{3}\.\d{3}\.\d{3}-\d{2}/);

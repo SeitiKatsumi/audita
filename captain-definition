@@ -1,4 +1,33 @@
 {
   "schemaVersion": 2,
-  "dockerfilePath": "./Dockerfile"
+  "dockerfileLines": [
+    "FROM img-captain-audita:206",
+    "WORKDIR /app",
+    "ARG CAPROVER_GIT_COMMIT_SHA=local",
+    "ENV APP_VERSION=${CAPROVER_GIT_COMMIT_SHA}",
+    "RUN printf '%s\\n' '5650f79f86d822b8971bc8bc5db7191a6556aa3ef4406d0afb6d921075002ce5  private-documents/itau-lawyer-kit/homologacao-acordo.pdf' 'e5bddc7e70ee809a4a32d2bcd4a75e9ca841f8e7163cf559948e4c0e4e86e3c5  private-documents/itau-lawyer-kit/processo-completo.pdf' 'aa7b0b8a7e4e2430b9061bcac91f19f89a52a522b4a8277bf3b5d5eba67cd1dd  private-documents/itau-lawyer-kit/processo-sentenca.pdf' '2a102bd656bbc6004d8c4fff812225b2b8ac0e3453f132c342dab097f2f63dbf  private-documents/itau-lawyer-kit/suspensao-24-meses.pdf' | sha256sum -c -",
+    "COPY package*.json ./",
+    "RUN npm ci --omit=dev",
+    "COPY energy-audit.js energy-audit.css services-catalog.js index.html styles.css app.js billing-admin.js charge-analysis.js charge-calculation.js itau-faq.js server.mjs ./",
+    "COPY analysis-segments.js ./",
+    "COPY idle-refresh.js manifest.webmanifest pwa-install.js pwa-sw.js ./",
+    "COPY certificate-selection.js ./",
+    "COPY judicial-processes.js ./",
+    "COPY process-online.js process-online.css ./",
+    "COPY advogados.html advogados.js advogados.css ./",
+    "COPY plans.html plans.css plans.js ./",
+    "COPY ir-exemption.css ir-exemption.js audita-chat-motion.js pis-pasep.js pis-pasep-panel.js ./",
+    "COPY bank-debt.css bank-debt.js ./",
+    "COPY judicial-report.js ./",
+    "COPY import-audit.js import-audit.css ./",
+    "COPY glosas.js glosas.css ./",
+    "COPY chat-subscription.js chat-subscription.css general-chat.js ./",
+    "COPY super-admin.html super-admin.css super-admin.js ./",
+    "COPY assets ./assets",
+    "COPY data ./data",
+    "COPY db ./db",
+    "COPY collectors ./collectors",
+    "COPY services ./services",
+    "RUN node --check server.mjs && node --input-type=module -e \"import './services/jec-petition.service.mjs'; import './services/jec-petition-pdf.service.mjs'\""
+  ]
 }
