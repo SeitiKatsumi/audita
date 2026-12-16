@@ -520,3 +520,44 @@ test("Itaú binds a single commercial choice to the owner and the complete batch
   assert.ok((await fixed).url);
   assert.equal(service.getCase(fresh[0], owner).case.selection.entitled, false);
 });
+
+test("cadastro tenta outro modelo de visão se o primeiro estiver indisponível", async () => {
+  const models = [];
+  const client = {responses:{async create(request) {
+    models.push(request.model);
+    assert.equal(request.store, false);
+    if (models.length === 1) throw Object.assign(new Error(), {status:404,code:"model_not_found"});
+    assert.ok(!request.reasoning);
+    return {output_text: JSON.stringify({
+      fullName:"Ana Exemplo", document:"529.982.247 - 25", rg:"52998224725",
+      profession:"Não informado", postalCode:"01310 - 100", uf:"sp",
+    })};
+  }}};
+  const image = {bytes: Buffer.from([255,216,255,224])};
+  const result = await readItauRegistration([image,image], {env:{},client});
+  assert.deepEqual(models, ["gpt-5.4-mini","gpt-4.1-mini"]);
+  assert.equal(result.model, models[1]);
+  assert.deepEqual(result.fields, {fullName:"Ana Exemplo",document:"52998224725",postalCode:"01310100",uf:"SP"});
+});
+
+test("sem IA, cadastro lê rótulos no PDF e não troca o titular pelo pagador nem a instalação pelo emissor", async () => {
+  const {PDFDocument} = await import("pdf-lib");
+  async function pdf(lines) {
+    const file = await PDFDocument.create();
+    const page = file.addPage();
+    lines.forEach((line,i)=>page.drawText(line,{x:20,y:760-25*i,size:12}));
+    return {bytes:Buffer.from(await file.save({useObjectStreams:false}))};
+  }
+  const id = await pdf(["Identidade", "Nome: ANA EXEMPLO", "RG: 12.345.678-X", "CPF: 529.982.247-25",
+    "Nacionalidade: Brasileira", "Estado civil: Solteira", "Profissão: Analista", "Filiação: MARIA EXEMPLO"]);
+  const bill = await pdf(["Nome: OUTRO TITULAR", "Rua da Empresa, 21", "CEP: 01310-100 - São Paulo/SP",
+    "Endereço da instalação", "Rua das Flores, 214 - Apto 32", "Bairro: Centro", "CEP: 13010-000 - Campinas/SP"]);
+  const result = await readItauRegistration([id,bill], {env:{}});
+  assert.equal(result.usage, null);
+  assert.deepEqual(result.fields, {
+    fullName:"ANA EXEMPLO",rg:"12.345.678-X",document:"52998224725",nationality:"Brasileiro(a)",
+    maritalStatus:"Solteiro(a)",profession:"Analista",street:"Rua das Flores",addressNumber:"214",
+    addressComplement:"Apto 32",district:"Centro",postalCode:"13010000",city:"Campinas",uf:"SP",
+  });
+  await assert.rejects(readItauRegistration([bill,id], {env:{}}), /itau_reader_unavailable/);
+});

@@ -1,3 +1,7 @@
+# 2026-12-16 - Leitura dos documentos no cadastro Itaú
+- Codex em codex/itau-extracao-documentos sobre a produção 0a173b0. Diagnóstico, correção e publicação do preenchimento de identidade e endereço. Compartilhados charge-analysis.js, index.html, server.mjs e serviços Itaú. Preservar o trabalho paralelo de modalidades.
+- Erro 503 reproduzido em produção nos dois formatos. Modelo antigo indisponível no teste direto. Novo modelo de visão, segunda opção para falha e leitura local de dados rotulados em PDF. 124 testes passaram. Conferir em produção com amostras fictícias sem assinatura ou protocolo.
+
 # 2026-12-16 - Publicação dos canais e da petição Itaú
 - Codex em codex/itau-peticao-novembro. Consolidação com os canais de codex/itau-gestao-diaria sobre a main 82fe768, imagem 206. Compartilhados server.mjs, serviços JEC, charge-analysis.js, index.html e styles.css. Alterações de modalidades em andamento preservadas fora desta versão.
 - 100 testes aprovados no checkout isolado. Kit jurídico verificado por SHA-256. Entrega via integração Git do CapRover, com a imagem 206 como base e referência para reversão. Conferir SHA, saúde, ativos e rotas após a publicação.

@@ -2300,6 +2300,9 @@ if (stage) {
     result.textContent = message;
     if (!Object.keys(fields).length) return;
     form.dataset.read = 'true';
+    if (fields.postalCode && form.elements.postalCode.value === fields.postalCode) {
+      form.querySelector('[data-postal-status]').textContent = 'Confira o CEP e o endereço do comprovante.';
+    }
     for (const [name, value] of Object.entries(fields)) {
       const field = form.elements.namedItem(name);
       if (!field || !value || !field.closest('[data-recovery-step="1"],[data-recovery-step="2"]')) continue;
@@ -2348,18 +2351,18 @@ if (stage) {
     const next = form.querySelector('[data-recovery-next]');
     const controls = form.querySelectorAll('button,input[type="file"]');
     const controller = new AbortController();
-    const timeout = setTimeout(()=>controller.abort(),50000);
+    const timeout = setTimeout(()=>controller.abort(),55000);
     recovery.reading = controller;
     form.setAttribute('aria-busy','true');
     next.textContent = 'Lendo documentos…';
     form.querySelector('[data-recovery-step-status]').textContent = 'Lendo identidade e comprovante…';
     controls.forEach(el=>{ el.disabled=true; });
     const fields = {};
-    let message = 'Não foi possível ler os documentos. Os arquivos estão anexados. Complete o cadastro manualmente.';
+    let message = 'Não foi possível ler os documentos. Os arquivos estão anexados. Volte para tentar de novo ou complete o cadastro manualmente.';
     try {
       const response = await fetch('/api/itau-refund/registration',{method:'POST',body:data,signal:controller.signal});
       if (response.ok) {
-        const values = (await response.json()).fields;
+        const { fields: values } = await response.json();
         for (const name of ['fullName','document','rg','nationality','maritalStatus','profession','postalCode','street','addressNumber','addressComplement','district','city','uf']) {
           const value = values?.[name];
           if (typeof value !== 'string' || !value.trim()) continue;
@@ -2367,7 +2370,17 @@ if (stage) {
           if (field.options && !Array.from(field.options).some(option=>option.value===value)) continue;
           fields[name] = name==='document' ? formatRecoveryCpf(value) : name==='postalCode' ? formatRecoveryPostalCode(value) : value;
         }
-        if (Object.keys(fields).length) message = 'Confira os dados lidos dos documentos e complete os campos em branco.';
+        const identity = fields.fullName && fields.document;
+        const address = fields.street && fields.city && fields.uf && fields.postalCode;
+        message = identity && address
+          ? 'Confira os dados da identidade e do comprovante. Complete os campos em branco.'
+          : !Object.keys(fields).length
+            ? 'Não encontramos dados legíveis. Volte e tente fotos mais nítidas ou preencha os campos manualmente.'
+            : 'Leitura parcial. Confira ' + (!identity && !address ? 'a identidade e o endereço' : !identity ? 'o nome e o CPF' : 'o endereço') + ' e complete os campos em branco.';
+      } else if (response.status === 401 || response.status === 403) {
+        message = 'Não foi possível confirmar o acesso à análise. Entre novamente e reabra a análise para ler os documentos.';
+      } else if (response.status === 422 || response.status === 413) {
+        message = 'Confira os dois anexos. Para a leitura, use PDF, JPG ou PNG de até 12 MB por arquivo.';
       }
     } catch {
       // A revisão manual continua disponível quando a leitura não responde.
@@ -2879,6 +2892,7 @@ if (stage) {
         form.querySelectorAll('.registration-source').forEach(node=>node.remove());
         form.querySelectorAll('.registration-choice').forEach(node=>node.replaceWith(node.querySelector('label')));
         form.querySelector('[data-recovery-result]').textContent = '';
+        form.querySelector('[data-postal-status]').textContent = 'Digite os 8 dígitos do CEP para buscar o endereço.';
         recoveryStep(form,0,false);
       } else if (recovery.autofilled?.[event.target.name]) {
         delete recovery.autofilled[event.target.name];

@@ -4866,11 +4866,11 @@ async function handleApi(request, response, pathname) {
       const {caseIds,contractMode} = body;
       await resolveItauSubmission({caseIds,contractMode}, auth);
       const {fields,usage,model} = await readItauRegistration(attachments);
-      await apiUsageService.record(auth, {
+      if (usage) await apiUsageService.record(auth, {
         provider:"openai", service:"responses", operation:"itau_registration", model,
         referenceId:caseIds[0], unitName:"token", ...usage
       });
-      sendJson(response, 200, {fields});
+      sendJson(response, 200, {fields, method:model ? "ai" : "pdf"});
     } catch (error) {
       const status = error.code === "JEC_CONTRACT_INVALID" ? 403
         : ["BODY_TOO_LARGE","JEC_PDF_ATTACHMENT_TOO_LARGE"].includes(error.code) ? 413

@@ -25,7 +25,7 @@ export async function saveAndExtractPdfBuffer({ consultaId, fonte, fileName, buf
   };
 }
 
-export async function extractPdfText(buffer) {
+export async function extractPdfText(buffer, { preserveLines = false } = {}) {
   if (!buffer?.length) {
     return "";
   }
@@ -33,6 +33,7 @@ export async function extractPdfText(buffer) {
   try {
     const parser = require("pdf-parse/lib/pdf-parse.js");
     const parsed = await withPdfParseWarningFilter(() => parser(new Uint8Array(buffer)));
+    if (preserveLines) return String(parsed.text || "").replace(/\r\n?/g, "\n").replace(/[ \t]+/g, " ").trim();
     return String(parsed.text || "").replace(/\s+/g, " ").trim();
   } catch {
     return "";

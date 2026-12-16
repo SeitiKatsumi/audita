@@ -10,7 +10,7 @@ Para novas análises em `#analise-cobrancas`, as três faixas servem apenas para
 
 ## Cadastro do titular
 
-Após a contratação, peça a identidade (RG ou CNH) e o comprovante de residência na primeira etapa. Cada anexo pode ter até 12 MB. **Ler com IA e continuar** envia os dois arquivos em PDF, JPG ou PNG para `POST /api/itau-refund/registration`. O servidor verifica a sessão, a conta, as análises e a modalidade escolhida. Usa o modelo de análise do Itaú e solicita a extração com `store: false`. A rota de leitura não grava o cadastro nem cria atendimento.
+Após a contratação, peça a identidade (RG ou CNH) e o comprovante de residência na primeira etapa. Cada anexo pode ter até 12 MB. **Ler com IA e continuar** envia os dois arquivos em PDF, JPG ou PNG para `POST /api/itau-refund/registration`. O servidor verifica a sessão, a conta, as análises e a modalidade escolhida. A leitura usa gpt-5.4-mini por padrão (ITAU_REGISTRATION_MODEL ou ITAU_ANALYSIS_MODEL para configuração) e store: false. Se o modelo estiver indisponível, há uma tentativa com outro modelo de visão. Se a IA falhar, PDFs com texto podem fornecer campos rotulados da identidade e do endereço da instalação. Não preencha dados ausentes por suposição. A rota de leitura não grava o cadastro nem cria atendimento.
 
 O titular pode escolher **Preencher manualmente**. Se a leitura falhar, o formulário continua com os anexos selecionados. Revise os dados pessoais e o endereço. Quando um valor lido for diferente do perfil, o titular pode escolher qual usar. A assinatura é sempre manual e fica na última etapa. Os anexos seguem no envio definitivo depois da revisão e do aceite.
 
