@@ -9,6 +9,7 @@ import { normalizeDfSellerInput, normalizeSellerInput, buildDfSellerAuditRequest
 import { planSellerDocuments,getSellerDocumentCoverage } from "../services/seller-documents.service.mjs";
 import { collectAutonomousCertificates, planAutonomousCertificates,getAutonomousCertificateCoverage } from "../services/state-court-autonomous.service.mjs";
 import {createCertificateOrderService,CERTIFICATE_PRICE_MULTIPLIER,certificateQuote} from '../services/certificate-order.service.mjs';
+import {analysisSource,analysisQuote,billableStates} from '../analysis-segments.js';
 import { sellerStatePlans,sellerQueriesForState } from '../services/seller-state-plan.mjs';
 import { createDirectDataSellerService } from "../services/direct-data-seller.service.mjs";
 import { createSellerReviewService } from '../services/seller-review.service.mjs';
@@ -131,7 +132,7 @@ test("seller POST validates selection and consent, persists the selected source 
     const context = vm.createContext({
       crypto, auditService,certificateOrderService,CERTIFICATE_PRICE_MULTIPLIER,certificateQuote,billingConfiguration:()=>({checkoutReady:true,webhookReady:true}), normalizeDfSellerInput, normalizeSellerInput, normalizePersonBirthDate, buildDfSellerAuditRequest, planSellerDocuments, planAutonomousCertificates, validateCnpj, personNamesMatch,
       chatAccessService:{getAccess:async(_,options)=>{assert.equal(options.includeTestAccess,false);return {source:subscriber?'entitlement':'test',active:true};}},
-      getSellerDocumentCoverage,getAutonomousCertificateCoverage,sellerStatePlans,sellerQueriesForState,sellerReviewService:{ready:()=>true},
+      getSellerDocumentCoverage,getAutonomousCertificateCoverage,analysisSource,analysisQuote,billableStates,sellerStatePlans,sellerQueriesForState,sellerReviewService:{ready:()=>true},
       processOnlineRoute: async () => false,
       getTenantIdForRequest: auth, readJsonBody: async (request) => request.body,
       directDataSellerService: provider,
@@ -243,7 +244,10 @@ test("seller POST validates selection and consent, persists the selected source 
     assert.equal(automaticSaved.extraFieldsProvided.sellerState,true);
     assert.equal(automaticSaved.extraFieldsProvided.discoverCompanies,true);
     assert.equal(automaticRequest.companyCnpjs.length,0);
-    assert.equal(automaticRequest.sellerQueries.length,15);
+    assert.equal(automaticRequest.sellerQueries.length,7);
+    assert.equal(automatic.body.amountCents,24900);
+    assert.ok(!automaticRequest.sellerQueries.some(q=>/criminal|quod|agrupados/.test(q)));
+    assert.ok(automaticRequest.sellerQueries.includes('processos-completos'));
     assert.ok(automaticRequest.sellerQueries.includes('rfb-pgfn-cpf'));
     assert.ok(automaticRequest.sellerQueries.includes('cnd-sp'));
     assert.ok(!automaticRequest.sellerQueries.includes('cnd-mg'));
@@ -278,7 +282,7 @@ test('CPF enrichment asks only missing RG; CNPJ starts company sources and persi
     const review=createSellerReviewService({getDb:()=>({pool:pg,dbReady:true}),auditService,ai:{ready:()=>true,read:async()=>({summary:'Cadastro empresarial obtido no material ficticio.',identity:'compatible',outcome:'informational',issuedAt:null,validUntil:null,limitations:[],findings:[]})}});
     const certificateOrderService=createCertificateOrderService({getDb:()=>({pool:pg,dbReady:true}),env:{AUDITA_PROFILE_ENCRYPTION_KEY:'fictional-certificate-secret-at-least-32-characters'},checkout:async()=>{throw Error('complimentary orders must not call Stripe');},startAudit:(r,o)=>auditService.startAudit(r,o)});
     const code=await readFile(new URL('../server.mjs',import.meta.url),'utf8');
-    const sandbox=vm.createContext({crypto,auditService,certificateOrderService,certificateQuote,billingConfiguration:()=>({checkoutReady:false,webhookReady:false}),chatAccessService:{getAccess:async(_,options)=>{assert.equal(options.includeTestAccess,false);return {source:'complimentary',active:true};}},normalizeDfSellerInput,normalizeSellerInput,normalizePersonBirthDate,buildDfSellerAuditRequest,planSellerDocuments,planAutonomousCertificates,validateCnpj,personNamesMatch,sellerStatePlans,sellerQueriesForState,getSellerDocumentCoverage,getAutonomousCertificateCoverage,sellerReviewService:review,
+    const sandbox=vm.createContext({crypto,auditService,certificateOrderService,certificateQuote,billingConfiguration:()=>({checkoutReady:false,webhookReady:false}),chatAccessService:{getAccess:async(_,options)=>{assert.equal(options.includeTestAccess,false);return {source:'complimentary',active:true};}},normalizeDfSellerInput,normalizeSellerInput,normalizePersonBirthDate,buildDfSellerAuditRequest,planSellerDocuments,planAutonomousCertificates,validateCnpj,personNamesMatch,analysisSource,analysisQuote,billableStates,sellerStatePlans,sellerQueriesForState,getSellerDocumentCoverage,getAutonomousCertificateCoverage,sellerReviewService:review,
       collectSellerCompany:async()=>companyProfile,
       getTenantIdForRequest:auth,readJsonBody:async request=>request.body,sendJson:(response,status,body)=>Object.assign(response,{status,body}),
       directDataSellerService:{getStatus:()=>({configured:true})},directDataCertificatesService:{getStatus:()=>({configured:true,allowedUfs:['AP']})},

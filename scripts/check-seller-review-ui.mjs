@@ -16,11 +16,12 @@ import { createSellerReviewService } from '../services/seller-review.service.mjs
 import { extractPdfText } from '../services/pdf.service.mjs';
 import {createCertificateOrderService,CERTIFICATE_PRICE_MULTIPLIER,certificateQuote} from '../services/certificate-order.service.mjs';
 import {createStripeBillingService} from '../services/stripe-billing.service.mjs';
+import {analysisSource,analysisQuote,billableStates} from '../analysis-segments.js';
 import { sellerStatePlans,sellerQueriesForState } from '../services/seller-state-plan.mjs';
 
 const serveOnly=process.argv.includes('--serve');
 const sourceCoverage=getSellerDocumentCoverage({configured:true});sourceCoverage.queries=sourceCoverage.queries.filter(q=>['protestos','cndt','vinculos','cndt-company','fgts-company'].includes(q.id)||(serveOnly&&q.kind==='data'));
-const courtCoverage={ufs:['ES','AP'],certificates:[{id:'ES:Cível',uf:'ES',type:'Cível',provider:'portal'},{id:'AP:Cível',uf:'AP',type:'Cível',provider:'direct_data',requiredIdentityFields:['birthDate','motherName','rg','gender']}]};
+const courtCoverage={ufs:['ES','AP'],certificates:[{id:'ES:Cível',uf:'ES',type:'Cível',provider:'portal',documentTypes:['cpf']},{id:'AP:Cível',uf:'AP',type:'Cível',documentTypes:['cpf'],provider:'direct_data',requiredIdentityFields:['birthDate','motherName','rg','gender']}]};
 const fixtureCoverage={aiReady:true,certificatePriceMultiplier:CERTIFICATE_PRICE_MULTIPLIER,certificateCheckoutReady:true,...courtCoverage,sellerSources:sourceCoverage};fixtureCoverage.states=sellerStatePlans(fixtureCoverage);fixtureCoverage.companyStates=sellerStatePlans(fixtureCoverage,'cnpj');
 const planFixtureCertificates=(ufs,configuration={},ids)=>{
   if(!Array.isArray(ufs)||ufs.some(uf=>!courtCoverage.ufs.includes(uf)))throw Error('unsupported_autonomous_uf');
@@ -59,7 +60,7 @@ try {
  const stripe=createStripeBillingService({env:paymentEnv,getDb:()=>({pool:pg,dbReady:true}),onCertificatePaymentEvent:event=>orderService.paymentEvent(event),fetchImpl:async()=>new Response(JSON.stringify({id:'cs_ui_fixture',url:'https://checkout.stripe.com/c/pay/fictional-ui-fixture'}),{status:200})});
  orderService=createCertificateOrderService({getDb:()=>({pool:pg,dbReady:true}),env:paymentEnv,checkout:(a,o)=>stripe.createCertificateCheckoutSession(a,o),startAudit:(r,o)=>audit.startAudit(r,o)});
  const sandbox=vm.createContext({certificateOrderService:orderService,CERTIFICATE_PRICE_MULTIPLIER,certificateQuote,chatAccessService:{getAccess:async(_,options)=>{assert.equal(options.includeTestAccess,false);return {source:subscriber?'entitlement':'test',active:true};}},billingConfiguration:()=>({checkoutReady:true,webhookReady:true}),URL,crypto:{randomUUID},sellerReviewService:review,auditService:audit,normalizeDfSellerInput,normalizeSellerInput,normalizePersonBirthDate,personNamesMatch,collectSellerCompany:companyFixture,buildDfSellerAuditRequest,planSellerDocuments,planAutonomousCertificates:planFixtureCertificates,validateCnpj,
-   getSellerDocumentCoverage:()=>sourceCoverage,getAutonomousCertificateCoverage:()=>courtCoverage,sellerStatePlans,sellerQueriesForState,
+   getSellerDocumentCoverage:()=>sourceCoverage,getAutonomousCertificateCoverage:()=>courtCoverage,sellerStatePlans,sellerQueriesForState,analysisSource,analysisQuote,billableStates,
    directDataPersonService:{lookup:async input=>{identityCalls++;return {result:{document:input.cpf,fullName:'Vendedor Fictício',motherName:'Mãe Fictícia',birthDate:'1980-01-01',gender:'Masculino',rg:''}};}},directDataCertificatesService:{getStatus:()=>({configured:true,allowedUfs:['AP']})},directDataSellerService:{getStatus:()=>({configured:true})},getTenantIdForRequest:async()=>auth,
    readJsonBody:async req=>req.body,sendJson:(res,status,body)=>Object.assign(res,{status,body}),
  });
@@ -78,7 +79,7 @@ try {
    if(serveOnly&&path==='/api/test/certificate-payment'&&req.method()==='POST') {await confirmCertificateOrder(req.postDataJSON().orderId||lastId);return route.fulfill({json:{ok:true}});}
    if(serveOnly&&path==='/api/test/subscription'&&req.method()==='POST'){subscriber=!subscriber;return route.fulfill({json:{subscriber}});}
    if(path==='/api/seller-analysis/coverage')return route.fulfill({json:{...fixtureCoverage,certificateSubscriber:subscriber,certificateComplimentary:false}});
-   if(['/', '/index.html','/app.js','/styles.css','/certificate-selection.js'].includes(path)){
+   if(['/', '/index.html','/app.js','/styles.css','/certificate-selection.js','/analysis-segments.js','/assets/jec-df.js'].includes(path)){
      const file=path==='/'?'index.html':path.slice(1);let text=await readFile(new URL('../'+file,import.meta.url),'utf8');
      if(serveOnly&&file==='index.html')text=text.replace('</body>',`<aside style="position:fixed;right:8px;top:8px;z-index:99999;background:#17283d;padding:8px;border:1px solid #ffcf60;font-size:12px"><strong>TESTE — provedores fictícios</strong> <button type="button" id="fixtureSubscription">${subscriber?'Simular não assinante':'Simular assinante'}</button> <button type="button" id="fixturePayment">Confirmar pagamento fictício</button></aside><script>document.getElementById('fixtureSubscription').onclick=async()=>{await fetch('/api/test/subscription',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});location.reload()};document.getElementById('fixturePayment').onclick=async()=>{const response=await fetch('/api/test/certificate-payment',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:sessionStorage.getItem('auditaCertificateOrder')})});if(response.ok)location.reload()};</script></body>`);
      return route.fulfill({status:200,headers:{'content-type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':'text/javascript'},body:text});
@@ -152,14 +153,17 @@ try {
  await page.getByRole('heading',{name:'Pagamento da emissão',exact:true}).waitFor();assert.equal(providerCalls,3);await confirmCertificateOrder(lastId);
  await page.locator('#sellerCollectionDetails > summary').click();
  await page.getByRole('link',{name:'Abrir PDF',exact:true}).waitFor();
- await page.getByRole('heading',{name:'Análise opcional das certidões',exact:true}).waitFor();
- assert.equal(aiCalls,2,'issuance does not call AI');assert.equal(providerCalls,4);
  const pdfLink=await page.getByRole('link',{name:'Abrir PDF',exact:true}).getAttribute('href');
+ await page.locator('[data-seller-open-analysis]').click();
+ await page.locator('#certificateAnalysisTitle').waitFor();
+ assert.equal(aiCalls,2,'issuance does not call AI');assert.equal(providerCalls,4);
  assert.match(await extractPdfText(Buffer.from(await (await fetch(base+pdfLink)).arrayBuffer())),/CERTIDAO FICTICIA/);
  const state=await review.get(lastId,auth);assert.equal(state.status,'not_started');
  const refusal={};await sandbox.handle(`/api/seller-analysis/${lastId}/review`,{method:'POST',body:{consent:true},headers:{'content-type':'application/json',host:new URL(base).host,origin:base}},refusal);assert.equal(refusal.status,402);
  await page.screenshot({path:'output/playwright/certificates-mobile.png',fullPage:true});
- await page.reload();await page.locator('#sellerCollectionDetails > summary').click();await page.getByRole('link',{name:'Abrir PDF',exact:true}).waitFor();assert.equal(providerCalls,4);assert.equal(aiCalls,2);
+ await page.reload();await page.locator('#certificateAnalysisTitle').waitFor();
+ await page.locator('[data-seller-stage="2"]').click();
+ await page.locator('#sellerCollectionDetails > summary').click();await page.getByRole('link',{name:'Abrir PDF',exact:true}).waitFor();assert.equal(providerCalls,4);assert.equal(aiCalls,2);
  await page.locator('#sellerReviewHistory > summary').click();await page.locator('[data-seller-history]').first().waitFor();assert.equal(await page.locator('[data-seller-history]').count(),1);
  await page.goto(base+'/#analise-vendedor');await download.waitFor();
  await page.locator('#sellerReviewHistory > summary').click();await page.locator('[data-seller-history]').first().waitFor();assert.equal(await page.locator('[data-seller-history]').count(),1);

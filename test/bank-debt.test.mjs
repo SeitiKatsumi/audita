@@ -5,12 +5,18 @@ import {PGlite} from '@electric-sql/pglite';
 import {PDFDocument} from 'pdf-lib';
 import {createBankDebtService} from '../services/bank-debt.service.mjs';
 import {createLawyerQueueService} from '../services/lawyer-queue.service.mjs';
-import {debtHash} from '../services/bank-debt-pdf.mjs';
+import {debtCourtAddress,debtHash} from '../services/bank-debt-pdf.mjs';
 import {debtClaimant,debtDetails,debtParse} from '../services/bank-debt-domain.mjs';
 const owner={tenantId:1,user:{id:101,tenant_id:1,role:'member',email:'cliente@example.test'}},admin={tenantId:1,user:{id:102,role:'super_admin'}},stranger={tenantId:2,user:{id:103,role:'member'}};
 const details={creditor:'Banco de Teste',kind:'overdraft',since:'2025-03-01',originalCents:1000000,chargedCents:4000000,offeredCents:1200000,description:'Notificações recebidas por e-mail. Dados fictícios.',consent:true};
 const claimant={fullName:'Cliente de Teste',document:'52998224725',email:'cliente@example.test',phone:'11999999999',nationality:'Brasileiro',maritalStatus:'Solteiro',profession:'Professor',street:'Rua de Teste',number:'10',complement:'',neighborhood:'Centro',city:'Jundiaí',uf:'SP',postalCode:'13201000'};
 const review={reviewedCents:1500000,priceCents:19900,methodology:'Cálculo fictício para teste: principal R$ 10.000 e encargos documentados R$ 5.000. Não utilizar em caso real.',legalBasis:'Fundamentação fictícia para teste de geração documental. Não protocolar este atendimento.',creditorLegalName:'Banco de Teste SA',creditorDocument:'00000000000000',creditorAddress:'Endereço fictício, SP',lawyerUserId:104,lawyerName:'Advogado de Teste',lawyerOab:'SP 000000',confirmed:true};
+test('a minuta de dívida resolve a circunscrição do DF sem modificar os dados assinados',()=>{
+  const df=Object.freeze({...claimant,uf:'DF',city:'Brasília',neighborhood:'Fercal'});
+  assert.match(debtCourtAddress(df),/CIRCUNSCRIÇÃO JUDICIÁRIA DE SOBRADINHO\/DF/);
+  assert.match(debtCourtAddress({...df,neighborhood:'Areal'}),/Conferir a circunscrição/);
+  assert.match(debtCourtAddress(claimant),/COMARCA DE JUNDIAÍ\/SP/);
+});
 test('dívida: validações e fluxo persistente de análise, pagamento, assinatura, PDF e advogado',async()=>{
   const pg=new PGlite();try{
     await pg.exec((await readFile(new URL('../db/schema.sql',import.meta.url),'utf8')).replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;',''));

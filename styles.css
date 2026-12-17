@@ -3518,7 +3518,15 @@ h2 {
 
 .charge-paywall-plans :is(h3, p) { margin: 0; }
 .charge-paywall-plans h3 { color: #86dbff; font-size: 21px; }
-.charge-paywall-plans .charge-tier-discount { color: #63f3af; }
+.charge-tier-price small {
+  display: inline-block;
+  color: #b8cee0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+.charge-paywall-plans .charge-tier-discount { color: #63f3af; font-weight: 600; }
 .charge-inclusions summary { cursor: pointer; color: #bfefff; }
 .charge-inclusions li { margin: 8px 0; }
 
@@ -12852,6 +12860,21 @@ body:is([data-active-page="analise-cobrancas"], [data-active-page="isencao-ir"],
 .charge-result-summary .charge-result-actions .secondary-action { background: transparent; color: var(--aqua); border: 1px solid var(--line-strong); box-shadow: none; }
 .charge-result-summary .charge-result-actions > p { flex-basis: 100%; margin: 8px 0 0; }
 @media (max-width: 760px) { .charge-result-summary { grid-template-columns: minmax(0, 1fr); padding: 20px; gap: 24px; } .charge-result-summary .charge-audit-report { border-left: 0; border-top: 1px solid var(--line); padding: 20px 0 0; } .charge-result-summary .charge-result-actions button { width: 100%; min-height: 48px; } }
+
+@media (max-width: 760px) {
+  .charge-result-summary:has([data-charge-action="view-itau-options"]) {
+    gap: 16px;
+    padding: 16px;
+  }
+  .charge-result-summary .charge-result-amount {
+    font-size: clamp(1.5rem, calc(10vw - 7px), 2rem);
+    text-wrap: balance;
+  }
+  .charge-result-summary .charge-audit-report { padding-top: 14px; }
+  .charge-result-summary .charge-audit-report footer p { line-height: 1.6; }
+  .charge-result-summary .charge-result-actions { padding-top: 16px; }
+  .charge-result-actions:has([data-charge-action="view-itau-options"]) .charge-result-next { display: none; }
+}
 
 /* Clear upload targets retain the native accessible picker and existing drop events. */
 .charge-recovery-form-grid label.charge-recovery-file-drop { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; padding: 28px 20px; text-align: center; border: 1px dashed #397180; border-radius: 14px; background: #0b2334; }

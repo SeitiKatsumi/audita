@@ -88,24 +88,24 @@ export const ITAU_FAQ_ITEMS = Object.freeze([
     answer: `<p>Os documentos enviados devem ser utilizados exclusivamente para a auditoria contratada, observando a Lei Geral de Prote&ccedil;&atilde;o de Dados, a pol&iacute;tica de privacidade da plataforma e as medidas de seguran&ccedil;a aplic&aacute;veis.</p>`,
   },
   {
-    question: "O que recebo ao contratar o plano?",
-    answer: `<p>Dependendo do plano contratado, o consumidor poder&aacute; receber:</p><ul><li>auditoria documental realizada por Intelig&ecirc;ncia Artificial;</li><li>Relat&oacute;rio T&eacute;cnico de Auditoria;</li><li>identifica&ccedil;&atilde;o das cobran&ccedil;as encontradas;</li><li>organiza&ccedil;&atilde;o cronol&oacute;gica da documenta&ccedil;&atilde;o;</li><li>c&aacute;lculos estimativos dos valores potencialmente discut&iacute;veis;</li><li>refer&ecirc;ncias &agrave; legisla&ccedil;&atilde;o e a precedentes que poder&atilde;o subsidiar eventual demanda;</li><li>orienta&ccedil;&otilde;es sobre os pr&oacute;ximos passos.</li></ul><p>O conte&uacute;do entregue depender&aacute; da documenta&ccedil;&atilde;o apresentada e do plano contratado.</p>`,
+    question: "O que recebo se comprar só o relatório?",
+    answer: `<p>A IA Audita prepara o relatório técnico em PDF com os lançamentos identificados e a memória de cálculo. Você pode levá-lo ao seu advogado ou anexá-lo ao seu pedido no Juizado Especial Cível, quando cabível.</p><p>A compra é feita uma única vez. Não inclui representação jurídica nem cobrança sobre o resultado.</p>`,
   },
   {
     question: "Vale a pena contratar a auditoria mesmo sem ter certeza da cobran&ccedil;a?",
     answer: `<p>A auditoria pode ajudar a identificar lan&ccedil;amentos que merecem investiga&ccedil;&atilde;o mais aprofundada. Entretanto, sua contrata&ccedil;&atilde;o n&atilde;o garante a exist&ecirc;ncia de cr&eacute;dito nem o &ecirc;xito de eventual a&ccedil;&atilde;o judicial.</p>`,
   },
   {
-    question: "Como contratar o plano?",
-    answer: `<p>Siga o procedimento informado pela plataforma e envie a documenta&ccedil;&atilde;o solicitada. Ap&oacute;s a confirma&ccedil;&atilde;o da contrata&ccedil;&atilde;o e o recebimento dos documentos necess&aacute;rios, a IA AUDITA iniciar&aacute; o processamento da auditoria.</p>`,
+    question: "Preciso comprar o relatório antes de seguir com um advogado da rede?",
+    answer: `<p>Não. Escolha <strong>Seguir com advogado</strong> após a simulação. Um advogado credenciado avalia seu caso e assume os custos do processo conforme o contrato. Você não paga entrada. Só paga honorários sobre o valor que receber. Se não receber nada, não paga nada.</p><p>Essa cobertura é contratual. Ela não impede que o juízo fixe despesas e não cobre multas pessoais por má-fé.</p>`,
   },
   {
-    question: "A IA entra com a a&ccedil;&atilde;o judicial para mim?",
-    answer: `<p>N&atilde;o. A IA AUDITA n&atilde;o representa judicialmente o consumidor. Quando a lei permitir que o cidad&atilde;o proponha a a&ccedil;&atilde;o sem advogado, a plataforma poder&aacute; auxiliar na organiza&ccedil;&atilde;o dos documentos e gerar uma minuta personalizada.</p><p>O consumidor continua respons&aacute;vel pela confer&ecirc;ncia das informa&ccedil;&otilde;es, pelo protocolo e pelo acompanhamento do processo.</p>`,
+    question: "Quem entra com a ação e acompanha o processo?",
+    answer: `<p>Se contratar um advogado da rede credenciada, ele avalia a viabilidade da ação e, com sua autorização, faz o protocolo e acompanha o caso.</p><p>Se comprar apenas o relatório, você pode buscar seu próprio advogado ou apresentar o pedido por conta própria quando a lei permitir. A IA Audita não representa o cliente em juízo.</p>`,
   },
   {
-    question: "Como fa&ccedil;o para protocolar a peti&ccedil;&atilde;o preparada pela IA?",
-    answer: `<p>O protocolo e o ajuizamento s&atilde;o responsabilidade direta do cliente. O procedimento varia conforme as regras do Tribunal do seu Estado ou regi&atilde;o e pode ser feito das seguintes formas:</p><ol><li><strong>Canal de atendimento ao cidad&atilde;o:</strong> alguns Tribunais disponibilizam canais espec&iacute;ficos para o peticionamento inicial por cidad&atilde;os sem advogado.</li><li><strong>Meio eletr&ocirc;nico:</strong> o cliente pode acessar o sistema do Tribunal, como PJe, eproc ou portal do cidad&atilde;o, normalmente usando conta Gov.br ou certificado digital, preencher os dados e anexar a peti&ccedil;&atilde;o e os comprovantes em PDF.</li><li><strong>Presencialmente:</strong> o cliente pode ir ao f&oacute;rum competente, levando a peti&ccedil;&atilde;o, documentos pessoais e comprovantes de cobran&ccedil;a ao setor de Aterma&ccedil;&atilde;o.</li></ol><p>Ao finalizar a peti&ccedil;&atilde;o, a IA AUDITA fornecer&aacute; orienta&ccedil;&otilde;es e o passo a passo com links e canais do Tribunal da regi&atilde;o informada.</p><p>&Eacute; responsabilidade do consumidor conferir as informa&ccedil;&otilde;es atualizadas diretamente nos canais oficiais do Tribunal antes do envio.</p>`,
+    question: "Como uso o relatório para dar entrada no Juizado Especial Cível?",
+    answer: `<p>Nas causas de até 20 salários mínimos que o Juizado pode receber, é possível apresentar o pedido inicial sem advogado. Para recorrer, é necessário advogado.</p><p>Consulte o tribunal da sua região para saber se o atendimento é presencial ou eletrônico. Apresente o pedido, os documentos pessoais, os comprovantes das cobranças e o relatório. Guarde o protocolo e acompanhe o andamento.</p>`,
   },
   {
     question: "Quais s&atilde;o as vantagens da IA antes da a&ccedil;&atilde;o judicial?",

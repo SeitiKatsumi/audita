@@ -1,3 +1,4 @@
+import {dfCourtOptions} from '../assets/jec-df.js';
 import {estimateText} from './bank-debt-estimate.mjs';
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 import {createHash} from 'node:crypto';
@@ -20,13 +21,19 @@ export async function debtPdf(title,sections) {
   const pages=pdf.getPages();pages.forEach((pg,i)=>pg.drawText(`${i+1} / ${pages.length} · Documento para revisão do advogado`,{x:45,y:30,font,size:8}));
   return Buffer.from(await pdf.save());
 }
+export function debtCourtAddress(c) {
+  if (c.uf !== 'DF') return `AO JUÍZO COMPETENTE DA COMARCA DE ${c.city.toUpperCase()}/${c.uf}`;
+  const options = dfCourtOptions({district:c.neighborhood, street:c.street, addressComplement:c.complement, city:c.city});
+  if (options.length === 1) return `AO JUÍZO COMPETENTE DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ${options[0].toLocaleUpperCase('pt-BR')}/DF`;
+  return 'AO JUÍZO COMPETENTE DO DISTRITO FEDERAL\nConferir a circunscrição na tabela do TJDFT antes do protocolo.';
+}
 export async function debtDocuments(p,id) {
   const c=p.claimant,d=p.details,r=p.review,a=p.acceptance,texts=debtLegalTexts(p);
   const signature=`ASSINATURA ELETRÔNICA\n${a.name} · CPF ${c.document}\nConfirmada em ${a.at} · Registro ${a.id}\nVersão ${a.version} · Hash dos termos: ${a.termsHash}\nIP observado: ${a.ip} · Navegador: ${a.userAgent}`;
   const powerOfAttorney=await debtPdf('Procuração',[texts.powerOfAttorney,signature]);
   const agreement=await debtPdf('Contrato de prestação de serviço',[texts.agreement,signature]);
   const report=await debtPdf('Petição de revisão de dívida bancária — minuta para conferência e protocolo',[
-    `AO JUÍZO COMPETENTE DA COMARCA DE ${c.city.toUpperCase()}/${c.uf}\nA unidade e a via processual serão confirmadas pelo advogado antes do protocolo.`,
+    `${debtCourtAddress(c)}\nA unidade e a via processual serão confirmadas pelo advogado antes do protocolo.`,
     `AUTOR: ${c.fullName}, CPF ${c.document}, ${c.nationality}, ${c.maritalStatus}, ${c.profession}, ${c.street}, ${c.number}, ${c.complement}, ${c.neighborhood}, ${c.city}/${c.uf}, CEP ${c.postalCode}, ${c.email}, telefone ${c.phone}.\nADVOGADO: ${r.lawyerName}, OAB ${r.lawyerOab}.\nRÉU: ${r.creditorLegalName}, CNPJ ${r.creditorDocument}, ${r.creditorAddress}.`,
     `I — DOS FATOS\nO autor relata dívida em aberto desde ${d.since}, com principal informado de ${debtMoney(d.originalCents)} e cobrança atual de ${debtMoney(d.chargedCents)}. Questiona os encargos cobrados.\nRelato: ${d.description||'Conforme documentos anexos.'}`,
     `II — DA ANÁLISE FINANCEIRA\nValor recalculado submetido à revisão: ${debtMoney(r.reviewedCents)}. Diferença em discussão: ${debtMoney(d.chargedCents-r.reviewedCents)}.\nMemória e metodologia:\n${r.methodology}`,

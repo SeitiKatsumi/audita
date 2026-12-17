@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { dfCourtField, dfCourtOptions } from "../assets/jec-df.js";
+import { buildJecPetitionHtml } from "../services/jec-petition-pdf.service.mjs";
 
 import {
   buildJecAgentProfile,
@@ -160,7 +162,7 @@ test("petition draft uses the supplied audited-values model", () => {
   assert.match(profile.agentInstructions, /Confirmar ajuizamento/i);
 });
 
-test("DF uses the claimant district in the specific TJDFT heading for both PDF models", () => {
+test("DF resolves the judicial district for both PDF models", () => {
   const dfClaimant = {
     ...completeClaimant,
     city: "Brasília",
@@ -196,6 +198,48 @@ test("DF uses the claimant district in the specific TJDFT heading for both PDF m
   }
   assert.equal(model1.template.sourceModel, 1);
   assert.equal(model2.template.sourceModel, 2);
+});
+
+test("DF preserves the residential district and validates the court before generating either petition", () => {
+  const prepare = (district, street, judicialDistrict, contractMode) => prepareJecPetition({
+    caseData: sampleCase, contractMode,
+    claimant: { ...completeClaimant, city: "Brasília", uf: "DF", district, street, judicialDistrict },
+  });
+  for (const contractMode of [undefined, "success"]) {
+    for (const district of ["Setor de Mansões do Lago Norte", "SMLN", "Sudoeste", "Asa Norte"]) {
+      const item = prepare(district, "Rua de Teste", "Paranoá", contractMode);
+      assert.equal(item.ready, true);
+      assert.equal(item.claimant.district, district);
+      assert.equal(item.claimant.judicialDistrict, "Brasília");
+      assert.match(buildJecPetitionHtml(item), /CIRCUNSCRIÇÃO JUDICIÁRIA DE BRASÍLIA/);
+    }
+    for (const choice of [undefined, "Guará", "texto livre"]) {
+      const item = prepare("Areal", "QS 07", choice, contractMode);
+      assert.equal(item.ready, false);
+      assert.deepEqual(item.missingFields, ["judicialDistrict"]);
+    }
+    const resolved = prepare("Areal", "QS 07", "Taguatinga", contractMode);
+    assert.equal(resolved.ready, true);
+    assert.match(resolved.draft, /CIRCUNSCRIÇÃO JUDICIÁRIA DE TAGUATINGA/);
+    assert.equal(prepare("Bairro desconhecido", "Rua A", "", contractMode).ready, false);
+  }
+});
+
+test("TJDFT localities and shared sectors use the official address rules", () => {
+  for (const [district, street, expected] of [
+    ["Fercal", "", "Sobradinho"], ["Arapoanga", "", "Planaltina"], ["Água Quente", "", "Recanto das Emas"],
+    ["Park Way", "", "Núcleo Bandeirante"], ["Sol Nascente", "", "Ceilândia"], ["Riacho Fundo II", "", "Riacho Fundo"],
+    ["Vicente Pires", "Rua 01", "Guará"], ["Vicente Pires", "Rua 10", "Águas Claras"],
+    ["Areal", "QS 2", "Taguatinga"], ["Areal", "QS 8", "Águas Claras"], ["Areal", "QS 6 Católica", "Taguatinga"],
+    ["SIA", "ParkShopping", "Guará"], ["SMAS", "Trecho 3", "Brasília"], ["SMAS", "Trecho 02", "Guará"],
+    ["Paranoá", "Quadra 1", "Paranoá"], ["Samambaia Sul", "", "Samambaia"],
+    ["Santa Maria", "", "Santa Maria"], ["sao sebastiao", "", "São Sebastião"],
+    ["Itapoa", "", "Itapoã"], ["Brazlândia", "", "Brazlândia"], ["Gama", "", "Gama"],
+  ]) assert.deepEqual(dfCourtOptions({ district, street }), [expected], district + " " + street);
+  assert.deepEqual(dfCourtOptions({ district: "SIA" }), ["Brasília", "Guará"]);
+  assert.equal(dfCourtOptions({ district: "Desconhecido", city: "Brasília" }).length, 17);
+  assert.match(dfCourtField({ uf: "DF", district: "Areal" }), /Selecione após conferir no TJDFT/);
+  assert.doesNotMatch(dfCourtField({ uf: "SP" }), /<select/);
 });
 
 test("non-DF headings remain unchanged and DF requires a district", () => {

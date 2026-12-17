@@ -1,3 +1,4 @@
+import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
 import { ITAU_FAQ_ITEMS, ITAU_FAQ_LEGAL_NOTICE } from "./itau-faq.js";
 import { buildChargeCalculationSnapshot } from "./charge-calculation.js";
 
@@ -190,6 +191,7 @@ export function bindRecoveryPostalCode(stage, fetchAddress = fetch) {
       if (form.elements[name].value === value) form.elements[name].value = "";
     }
     request.filled = {};
+    updateDfCourt(form);
     if (cep.length !== 8) {
       status.textContent = "Digite os 8 dígitos do CEP para buscar o endereço.";
       return;
@@ -211,6 +213,7 @@ export function bindRecoveryPostalCode(stage, fetchAddress = fetch) {
           request.filled[name] = field.value;
         }
       }
+      updateDfCourt(form);
       status.textContent = "Endereço consultado. Confira os dados e complete número e campos que faltarem.";
     } catch (error) {
       if (!current()) return;
@@ -434,6 +437,7 @@ const RECOVERY_FIELD_LABELS = Object.freeze({
   street: "logradouro",
   addressNumber: "número",
   district: "bairro",
+  judicialDistrict: "a circunscrição judiciária do DF",
   city: "cidade",
   uf: "UF do endereço",
   address: "endereço completo",
@@ -612,7 +616,7 @@ export function buildChargeProgressSnapshot(flowState = {}) {
   } else if (documentChoiceComplete && selectedFileCount === 0) {
     message = "Selecione os documentos para continuar.";
   } else if (screen === "paywall") {
-    message = "A análise localizou cobranças a revisar. Assine o Standard para acessar os detalhes e a simulação.";
+    message = "Confira a estimativa e as opções disponíveis para seu caso.";
   } else if (selectedFileCount > 0 && !analysisComplete) {
     message = "Documentos selecionados. Falta concluir a análise dos anexos.";
   } else if (analysisComplete && !audit.candidateCount) {
@@ -631,6 +635,11 @@ export function buildChargeProgressSnapshot(flowState = {}) {
 
   if (documentAvailability === "partial" && selectedFileCount > 0) {
     message = `${message} A cobertura é parcial e ainda faltam documentos do período completo.`;
+  }
+
+  if (screen === "result" && flowState.access?.entitled && flowState.access.mode === "fixed") {
+    activeStep = "report";
+    message = "Seu relatório está disponível para download em PDF.";
   }
 
   if (screen === "brands") {
@@ -1050,7 +1059,7 @@ if (stage) {
       if (!target?.isConnected) return;
       target.scrollIntoView?.({
         behavior: prefersReducedMotion ? "auto" : "smooth",
-        block: state.screen === "analyzing" ? "center" : "end",
+        block: state.screen === "analyzing" ? "center" : ["result", "paywall"].includes(state.screen) ? "start" : "end",
       });
     });
   }
@@ -1619,8 +1628,7 @@ if (stage) {
       state.calculationWarning = error?.message || "Não foi possível calcular a correção monetária.";
     } finally {
       state.busy = false;
-      const calculation = currentCalculation();
-      state.screen = state.access?.entitled || !calculation.itemCount ? "result" : "paywall";
+      state.screen = "result";
       render();
     }
   }
@@ -1655,57 +1663,53 @@ if (stage) {
   function renderPaywall() {
     const pricing = state.billingCatalog?.itauChargeService;
     const money = cents => escapeChargeHtml(formatChargeCurrency(cents / 100));
-    const calculation = currentCalculation();
-    const tiers = itauServiceTiers();
-    const selectedTier = selectedItauServiceTier(calculation);
-    const claimCents = Math.round(Number(calculation.estimatedClaimValue || 0) * 100);
-    const minimumClaimCents = Math.min(...tiers.map((tier) => Number(tier.minimumClaimCents || 0)));
-    const belowMinimum = Number.isFinite(minimumClaimCents) && claimCents < minimumClaimCents;
+    const handoff = currentJecHandoff();
     stage.innerHTML = `
       <div class="charge-paywall">
         <section class="charge-paywall-result" role="status">
           <span class="charge-analysis-mark" aria-hidden="true"><img src="assets/audita-logo-original.png" alt="" /></span>
           <div>
-            <p class="eyebrow">Simulação preliminar concluída</p>
-            <h3>${selectedTier ? `Você pode ter entre ${escapeChargeHtml(tierRangeLabel(selectedTier))} para receber.` : belowMinimum ? "Esta simulação ficou abaixo da faixa atendida pela IA AUDITA." : "Esta simulação ficou fora das faixas atendidas automaticamente."}</h3>
-            ${selectedTier ? "" : `<p>${belowMinimum ? `No momento, atendemos casos a partir de ${escapeChargeHtml(formatChargeCurrency(minimumClaimCents / 100))}.` : "O contato com o time IA AUDITA será disponibilizado em breve."}</p>`}
+            <p class="eyebrow">Opções de contratação</p>
+            <h3 tabindex="-1">Como você prefere seguir?</h3>
           </div>
         </section>
 
-        ${selectedTier ? `
           <section id="chargePaywallPlans" class="charge-paywall-plans" aria-label="Escolha uma forma de contratação">
             <article>
-              <h3>Preço fixo</h3>
-              <strong class="charge-tier-price">${money(fixedItauPrice())}</strong>
-              <p>Pagamento único no cartão, sem percentual sobre o resultado.</p>
+              <h3>Comprar só o relatório</h3>
+              <strong class="charge-tier-price">${money(fixedItauPrice())} <small>uma única vez</small></strong>
+              <p>A IA Audita prepara o relatório técnico com as cobranças e os cálculos. Você baixa o PDF e pode levá-lo ao seu advogado.</p>
+              <p>No Juizado Especial Cível (Pequenas Causas), você pode usar o relatório para dar entrada sem advogado em causas de até 20 salários mínimos.</p>
               <p class="charge-tier-discount">${pricing.discountPercent}% de desconto ${state.access?.subscriber
-                ? `aplicado pela sua assinatura da IA Audita. Preço normal de ${money(pricing.fullPrice.cents)}.`
+                ? `já aplicado. De ${money(pricing.fullPrice.cents)} por ${money(pricing.subscriberPrice.cents)}.`
                 : `para assinantes da IA Audita. Com a assinatura, você paga ${money(pricing.subscriberPrice.cents)}.`}</p>
-              <button type="button" class="primary-action" data-charge-action="continue-itau-service" ${state.busy || !pricing.checkoutAvailable ? "disabled" : ""}>${pricing.checkoutAvailable ? "Pagar no cartão" : "Pagamento indisponível"}</button>
+              <button type="button" class="primary-action" data-charge-action="continue-itau-service" ${state.busy || !pricing.checkoutAvailable ? "disabled" : ""}>${pricing.checkoutAvailable ? "Comprar relatório no cartão" : "Pagamento indisponível"}</button>
             </article>
             <article>
-              <h3>Pagamento no êxito</h3>
-              <strong class="charge-tier-price">${pricing.successFeePercent}%</strong>
-              <p>Sem entrada. Você só paga se recuperar algum valor.</p>
-              <p>Os honorários incidem apenas sobre o valor efetivamente recebido. Consulte no contrato as condições sobre despesas judiciais.</p>
-              <button type="button" class="primary-action" data-charge-action="continue-itau-success" ${state.busy ? "disabled" : ""}>Continuar sem entrada</button>
+              <h3>Contratar um advogado da rede</h3>
+              <strong class="charge-tier-price">${pricing.successFeePercent}% <small>somente se você receber</small></strong>
+              <p>Um advogado credenciado pela IA Audita avalia o caso e, se for viável, entra com a ação e acompanha o processo.</p>
+              <p>O advogado assume os custos do processo. Você não precisa comprar o relatório nem pagar entrada.</p>
+              <p class="charge-tier-discount">Você só paga ${pricing.successFeePercent}% do valor que receber. Se não receber nada, não paga nada.</p>
+              <button type="button" class="primary-action" data-charge-action="continue-itau-success" ${state.busy || !handoff.ready ? "disabled" : ""}>Seguir com advogado</button>
+              ${handoff.reason ? `<p role="status">${escapeChargeHtml(handoff.reason)}</p>` : ""}
             </article>
           </section>
           <details class="charge-inclusions">
-            <summary>O que está incluído nas duas opções</summary>
+            <summary>Como usar o relatório e o que a rede cobre</summary>
             <ul>
-              <li><strong>Relatório Técnico de Auditoria Financeira.</strong> Atualiza mês a mês e levanta todas as parcelas debitadas, com juros, correção monetária, repetição do indébito e perdas e danos para revisão.</li>
-              <li>Elaboração, assinatura e protocolo da petição, se o caso for viável.</li>
-              <li>Acompanhamento jurídico completo da ação até a Câmara Recursal.</li>
+              <li><strong>Relatório Técnico de Auditoria Financeira.</strong> Mostra os lançamentos mês a mês, com juros, correção monetária, repetição do indébito e perdas e danos para revisão. A compra não inclui advogado nem cobrança sobre o resultado.</li>
+              <li><strong>Protocolo por conta própria.</strong> O relatório ajuda a fundamentar seu pedido. Leve também seus documentos e comprovantes. Consulte o Juizado da sua região para confirmar se ele pode receber a ação. Para recorrer, é necessário advogado.</li>
+              <li><strong>Rede credenciada.</strong> O advogado cobre custas e despesas do processo conforme o contrato, inclusive se você não receber nada. Multas pessoais por má-fé não fazem parte dessa cobertura. Você pode ler a procuração e o contrato antes de assinar.</li>
             </ul>
-          </details>` : ""}
-        <div class="charge-result-actions"><button type="button" class="secondary-action" data-charge-action="new-document">Voltar aos documentos</button></div>
+          </details>
+        <div class="charge-result-actions"><button type="button" class="secondary-action" data-charge-action="back-to-result" ${state.busy ? "disabled" : ""}>Voltar à simulação</button></div>
       </div>
     `;
   }
 
   async function purchaseItauService(mode) {
-    if (state.busy) return;
+    if (state.busy || state.screen !== "paywall" || state.access?.entitled) return;
     const caseIds = state.caseBatches.map((item) => item.id).filter(Boolean);
     state.busy = true;
     state.error = "";
@@ -1725,7 +1729,7 @@ if (stage) {
           throw new Error(data.message || "Não foi possível selecionar a modalidade de êxito. Tente novamente.");
         }
         state.access = data.access;
-        state.screen = "result";
+        startRecoveryFlow();
         return;
       }
       if (!response.ok || !data.url) throw new Error(data.message || "Não foi possível abrir o pagamento. Sua análise foi mantida. Tente novamente.");
@@ -2025,16 +2029,70 @@ if (stage) {
     };
   }
 
+  async function downloadPaidReport(button) {
+    if (button.disabled || !state.access?.entitled || state.access.mode !== "fixed") return;
+    button.disabled = true;
+    button.textContent = "Preparando relatório…";
+    try {
+      const priorError = stage.querySelector("[data-report-error]");
+      if (priorError) priorError.textContent = "";
+      const response = await fetch("/api/itau-refund/report.pdf", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/pdf" },
+        body: JSON.stringify({ caseIds: state.caseBatches.map(item => item.id) }),
+      });
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf")) {
+        throw new Error("itau_report_unavailable");
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = "relatorio-audita.pdf";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    } catch {
+      const alert = stage.querySelector("[data-report-error]");
+      if (alert) alert.textContent = "Não foi possível baixar o PDF. Tente novamente sem repetir o pagamento.";
+    } finally {
+      button.disabled = false;
+      button.textContent = "Baixar relatório em PDF";
+    }
+  }
+
   function renderResult() {
+    if (state.access?.entitled && state.access.mode === "fixed") {
+      stage.innerHTML = `
+        <section class="charge-result-summary" aria-label="Relatório disponível">
+          <div class="charge-result-heading">
+            <div>
+              <p class="eyebrow">Pagamento confirmado</p>
+              <h3 tabindex="-1">Seu relatório está disponível</h3>
+              <p>Baixe o PDF com as cobranças e a memória de cálculo.</p>
+            </div>
+          </div>
+          <section class="charge-audit-report">
+            <footer>
+              <h4>Como usar o relatório</h4>
+              <p>Leve o PDF ao seu advogado ou apresente-o com seu pedido e os comprovantes no Juizado Especial Cível.</p>
+            </footer>
+          </section>
+          <div class="charge-result-actions">
+            <button type="button" class="secondary-action" data-charge-action="new-document">Nova análise</button>
+            <button type="button" class="primary-action" data-charge-action="download-paid-report">Baixar relatório em PDF</button>
+            <p role="alert" data-report-error></p>
+          </div>
+        </section>`;
+      return;
+    }
     const calculation = currentCalculation();
     const tiers = itauServiceTiers();
-    const selectedTier = state.access?.entitled ? selectedItauServiceTier(calculation) : null;
+    const selectedTier = calculation.itemCount ? selectedItauServiceTier(calculation) : null;
+    const showOptions = selectedTier && !state.access?.entitled;
     const claimCents = Math.round(Number(calculation.estimatedClaimValue || 0) * 100);
     const minimumClaimCents = Math.min(...tiers.map((tier) => Number(tier.minimumClaimCents || 0)));
     const belowMinimum = Number.isFinite(minimumClaimCents) && claimCents < minimumClaimCents;
     const isPartialHistory = state.documentAvailability === "partial";
     const reportFooter = isPartialHistory
-      ? "Esta apuração é parcial e limitada aos documentos enviados. Ela não comprova integralmente períodos ausentes e não contém estimativas."
+      ? "A estimativa considera apenas os documentos enviados. Os meses sem faturas ou extratos ficaram de fora."
       : "Esta apuração usa somente os lançamentos presentes nos documentos enviados e compatíveis com as cinco famílias analisadas.";
 
     stage.innerHTML = `
@@ -2042,23 +2100,23 @@ if (stage) {
       <div class="charge-result-heading">
         <div>
           <p class="eyebrow">Simulação concluída</p>
-          <h3>${selectedTier ? `Você pode ter entre <span class="charge-result-amount">${escapeChargeHtml(tierRangeLabel(selectedTier))}</span> para receber.` : belowMinimum ? "Esta simulação ficou abaixo da faixa atendida pela IA AUDITA." : "Esta simulação ficou fora das faixas atendidas automaticamente."}</h3>
-          <p>${selectedTier ? "A faixa considera repetição em dobro, correção, juros e danos morais sugeridos para revisão." : belowMinimum ? `No momento, atendemos casos a partir de ${escapeChargeHtml(formatChargeCurrency(minimumClaimCents / 100))}.` : "O contato com o time IA AUDITA será disponibilizado em breve."}</p>
+          <h3 tabindex="-1">${selectedTier ? `Você pode ter entre <span class="charge-result-amount">${escapeChargeHtml(tierRangeLabel(selectedTier))}</span> para receber.` : belowMinimum ? "Esta simulação ficou abaixo da faixa atendida pela IA AUDITA." : "Esta simulação ficou fora das faixas atendidas automaticamente."}</h3>
+          <p>${selectedTier ? "A simulação inclui a possível devolução em dobro, correção monetária, juros e uma estimativa de danos morais." : belowMinimum ? `No momento, atendemos casos a partir de ${escapeChargeHtml(formatChargeCurrency(minimumClaimCents / 100))}.` : "O contato com o time IA AUDITA será disponibilizado em breve."}</p>
         </div>
       </div>
 
       <section class="charge-audit-report" aria-label="Resumo da simulação">
         <footer>
           <h4>Sobre esta estimativa</h4>
-          <p>${reportFooter} O valor exato e a memória de cálculo permanecem no relatório técnico para revisão. A faixa não garante restituição, indenização ou êxito judicial.</p>
+          <p>${reportFooter} Essa faixa não garante que você receberá o valor. O relatório técnico detalha os cálculos para revisão.</p>
           ${state.calculationWarning ? `<p>${escapeChargeHtml(state.calculationWarning)}</p>` : ""}
         </footer>
       </section>
 
       <div class="charge-result-actions">
-        ${selectedTier ? '<div class="charge-result-next"><strong>Próximo passo</strong><p>Confira seus documentos e prossiga para a coleta dos dados da recuperação.</p></div>' : ""}
+        ${selectedTier ? `<div class="charge-result-next"><strong>Próximo passo</strong><p>${showOptions ? "Compare as duas formas de seguir com o seu caso." : "Confira seus documentos antes de prosseguir."}</p></div>` : ""}
         <button type="button" class="secondary-action" data-charge-action="new-document">Revisar documentos</button>
-        ${selectedTier ? documentationActionMarkup() : ""}
+        ${showOptions ? '<button type="button" class="primary-action" data-charge-action="view-itau-options">Ver opções de contratação</button>' : selectedTier ? documentationActionMarkup() : ""}
       </div>
       </section>
     `;
@@ -2174,6 +2232,7 @@ if (stage) {
           <label><span>Complemento <small>opcional</small></span><input name="addressComplement" maxlength="80" autocomplete="address-line3" value="${escapeChargeHtml(claimant.addressComplement || "")}" /></label>
           <label><span>UF do seu endereço</span><select name="uf" required><option value="">Selecione</option>${recoveryUfOptions(String(claimant.uf || "").toUpperCase())}</select></label>
           <label><span>Cidade</span><input name="city" required maxlength="100" autocomplete="address-level2" value="${escapeChargeHtml(claimant.city || "")}" /></label>
+          ${dfCourtField(claimant)}
         </div>
 
         </fieldset>
@@ -2181,7 +2240,7 @@ if (stage) {
         <div class="charge-power-of-attorney">
           <strong>Procuração e contrato</strong>
           ${fixed ? `<p><strong>Preço fixo de ${escapeChargeHtml(formatChargeCurrency(state.access.paidCents / 100))}, sem percentual sobre o resultado.</strong></p>`
-            : state.access?.mode === "success" ? `<p><strong>Sem entrada. Honorários de ${Number(state.billingCatalog.itauChargeService.successFeePercent)}% sobre o valor efetivamente recebido.</strong></p>` : ""}
+            : state.access?.mode === "success" ? `<p><strong>O advogado cobre os custos do processo. Você paga ${Number(state.billingCatalog.itauChargeService.successFeePercent)}% do que receber. Se não receber nada, não paga nada.</strong></p>` : ""}
           <p><a href="/assets/documents/procuracao-ad-judicia-et-extra.pdf" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview${contractQuery}" target="_blank" rel="noopener noreferrer">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
           <label class="jec-confirmation">
             <input type="checkbox" name="powerOfAttorneyAccepted" ${powerOfAttorneyAcceptance.accepted ? "checked" : ""} />
@@ -2281,6 +2340,7 @@ if (stage) {
       addressNumber: normalizeRecoveryText(data.get("addressNumber")),
       addressComplement: normalizeRecoveryText(data.get("addressComplement")),
       district: normalizeRecoveryText(data.get("district")),
+      judicialDistrict: normalizeRecoveryText(data.get("judicialDistrict")),
       historicalDocumentsAvailable: String(data.get("historicalDocumentsAvailable") || "").trim(),
       doubleRefundAmount: String(data.get("doubleRefundAmount") || "").trim(),
       lostProfitsAmount: String(data.get("lostProfitsAmount") || "").trim(),
@@ -2322,6 +2382,7 @@ if (stage) {
         accept.addEventListener('click', () => {
           field.value = value;
           recovery.autofilled[name] = value;
+          updateDfCourt(form, name);
           clearRecoverySignature(form);
           captureRecoveryDraft(form);
           accept.remove();
@@ -2401,6 +2462,7 @@ if (stage) {
         recovery.autofilled[name] = value;
       }
     }
+    updateDfCourt(form);
     showRegistration(form,recovery);
     recoveryStep(form,1);
     captureRecoveryDraft(form);
@@ -2618,6 +2680,9 @@ if (stage) {
     else if (triageStarted) renderTriage();
     else stage.innerHTML = '<div class="charge-analysis-conversation" data-charge-conversation></div>';
     syncFloatingAssistantAvatar();
+    if (!state.busy && ["result", "paywall"].includes(state.screen)) {
+      stage.querySelector('h3[tabindex="-1"]')?.focus({ preventScroll: true });
+    }
     if (state.screen !== "recovery") scrollLatestMessage(stage.querySelector(".charge-analysis-conversation"));
     setError(state.error);
   }
@@ -2835,6 +2900,11 @@ if (stage) {
       resetRecovery();
       state.documentAvailability = "";
       state.screen = "documents";
+    } else if (action === "view-itau-options") {
+      if (state.busy || state.screen !== "result" || state.access?.entitled) return;
+      const calculation = currentCalculation();
+      if (!calculation.itemCount || !selectedItauServiceTier(calculation)) return;
+      state.screen = "paywall";
     } else if (action === "continue-itau-service") {
       void purchaseItauService("fixed");
       return;
@@ -2844,7 +2914,11 @@ if (stage) {
     } else if (action === "purchase-lawyer-kit") {
       void purchaseLawyerKit();
       return;
+    } else if (action === "download-paid-report") {
+      void downloadPaidReport(button);
+      return;
     } else if (action === "start-recovery") {
+      if (!state.access?.entitled || state.access.mode === "fixed") return;
       startRecoveryFlow();
       return;
     } else if (action === "back-to-result") {
@@ -2860,7 +2934,10 @@ if (stage) {
   });
 
   stage.addEventListener("input", (event) => {
-    if (event.target.form?.id === 'chargeRecoveryForm') captureRecoveryDraft(event.target.form);
+    if (event.target.form?.id === 'chargeRecoveryForm') {
+      updateDfCourt(event.target.form, event.target.name);
+      captureRecoveryDraft(event.target.form);
+    }
     if (event.target.id === "chargeBrandSearch") {
       state.brandSearch = event.target.value;
       renderBrands();
@@ -2893,6 +2970,7 @@ if (stage) {
         form.querySelectorAll('.registration-choice').forEach(node=>node.replaceWith(node.querySelector('label')));
         form.querySelector('[data-recovery-result]').textContent = '';
         form.querySelector('[data-postal-status]').textContent = 'Digite os 8 dígitos do CEP para buscar o endereço.';
+        updateDfCourt(form);
         recoveryStep(form,0,false);
       } else if (recovery.autofilled?.[event.target.name]) {
         delete recovery.autofilled[event.target.name];

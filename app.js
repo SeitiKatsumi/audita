@@ -1,9 +1,10 @@
+import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
 import { initGeneralChat, initExamConversation, initSupportChat } from './general-chat.js?v=20261215-tabelas';
 import { initProcessOnline } from './process-online.js?v=20261026-admin-access';
 import { processNumbers, normalizedCnj } from './judicial-processes.js';
 import { initServicesCatalog } from "./services-catalog.js?v=20261030-service-icons";
 import { initChatSubscription } from "./chat-subscription.js?v=20261214-chat-input";
-import { analysisSegments, getAnalysisSegment } from './analysis-segments.js';
+import { analysisSegments, getAnalysisSegment, analysisSource, analysisQuote, billableStates } from './analysis-segments.js';
 import {certificateSelection,certificateQuote,serviceCertificateSelection,NATIONAL_PROCESS_PAGE,NATIONAL_PROCESS_TITLE} from './certificate-selection.js?v=20261022-national';
 for (const element of document.querySelectorAll('[data-page], [data-nav-pages]')) {
   for (const key of ['page', 'navPages']) {
@@ -2590,6 +2591,8 @@ function itauConversationGuidance(caseData = {}) {
 
 function jecMissingFieldLabel(field) {
   const labels = {
+    district: "bairro",
+    judicialDistrict: "circunscrição judiciária do DF",
     fullName: "nome completo",
     document: "CPF",
     rg: "RG",
@@ -3399,6 +3402,7 @@ function renderJecPetitionPanel(caseData = {}) {
             <span>Complemento</span>
             <input name="addressComplement" maxlength="80" autocomplete="address-line3" value="${escapeHtml(claimant.addressComplement || "")}" />
           </label>
+          ${dfCourtField(claimant)}
           <label class="jec-field-wide">
             <span>Documentos históricos</span>
             <select name="historicalDocumentsAvailable" required>
@@ -4034,6 +4038,7 @@ function readJecClaimant(form) {
     addressNumber: normalizeJecText(data.get("addressNumber")),
     addressComplement: normalizeJecText(data.get("addressComplement")),
     district: normalizeJecText(data.get("district")),
+    judicialDistrict: normalizeJecText(data.get("judicialDistrict")),
     historicalDocumentsAvailable: String(
       data.get("historicalDocumentsAvailable") || "",
     ).trim(),
@@ -5093,6 +5098,7 @@ chatMessages?.addEventListener("submit", (event) => {
 });
 
 chatMessages?.addEventListener("input", (event) => {
+  if (event.target.form?.matches("[data-jec-form]")) updateDfCourt(event.target.form, event.target.name);
   const courtDocument = event.target.closest(
     "[data-court-certificate-document]",
   );
@@ -6657,6 +6663,7 @@ function configureSellerFlow(page) {
   document.querySelector('#sellerAuthorizationLabel').hidden=certificates;
   sellerAnalysisAuthorization.disabled=certificates;
   sellerAnalysisAuthorization.required=!certificates;
+  document.querySelector('#sellerStatesChoice').hidden=false;
   document.querySelector('#sellerStatesChoice').open=certificates;
   document.querySelector('#sellerStatesChoice summary').textContent=certificates?'Estados da consulta':'Certidões de outros estados ou Brasil inteiro';
   document.querySelector('#sellerManualCompanies').hidden=true;
@@ -6674,6 +6681,9 @@ function configureSellerFlow(page) {
   document.querySelector('#sellerAnalysisDocumentType').value=certificates?'cpf':segment.defaultDocumentType;
   sellerAnalysisCpf.value = '';
   document.querySelector('#sellerAnalysisState').value = '';
+  document.querySelector('#sellerRural').checked=false;
+  const requested=new URLSearchParams(location.search).get('pacote');
+  document.querySelector('#analysisPack').value=(!certificates&&['50','100'].includes(requested))?requested:'0';
   document.querySelector('#sellerAnalysisAuthorization').checked = false;
   document.querySelector('#sellerDocumentTypeField').hidden=false;
   document.querySelector('#sellerDocumentTypeField').firstChild.textContent = !certificates&&segment.id === 'analise-vendedor' ? 'Tipo de vendedor' : 'Tipo de titular';
@@ -6745,9 +6755,10 @@ function selectedSellerCertificates() {
   if (isNationalProcessPage()) return [];
   const ufs = selectedSellerUfs();
   const ids = isCertificateOnly() ? new Set([...document.querySelectorAll('#sellerAnalysisQueries input[data-certificate-court]:checked')].map(input=>input.value)) : null;
-  return (sellerCoverage?.certificates || []).filter((item) => ufs.includes(item.uf) && (item.documentTypes||['cpf']).includes(sellerDocumentType()) && (!ids || ids.has(item.id || item.uf+':'+item.type)));
+  return (sellerCoverage?.certificates || []).filter((item) => ufs.includes(item.uf) && (item.documentTypes||['cpf']).includes(sellerDocumentType()) && (ids ? ids.has(item.id || item.uf+':'+item.type) : analysisSource(activeAnalysisSegment().id,item)));
 }
 function selectedSellerUfs() {
+  if(!isCertificateOnly()&&selectedAnalysisPack())return [selectedSellerState()?.uf].filter(Boolean);
   const checked=[...document.querySelectorAll('#sellerAnalysisUfs input:checked')].map(input=>input.value);
   return [...new Set([...(isCertificateOnly()?[]:[selectedSellerState()?.uf].filter(Boolean)),...checked])];
 }
@@ -6755,7 +6766,7 @@ function selectedSellerQueries() {
   if(!isCertificateOnly()) {
     const state=selectedSellerState(),city=document.querySelector('#sellerAnalysisMunicipality')?.value;
     const states=(sellerDocumentType()==='cnpj'?sellerCoverage?.companyStates:sellerCoverage?.states)||[],ids=new Set(states.filter(s=>selectedSellerUfs().includes(s.uf)).flatMap(s=>s.queryIds));
-    return (sellerCoverage?.sellerSources?.queries||[]).filter(item=>!item.manualOnly&&(ids.has(item.id)||(state&&city&&item.documentTypes.includes(sellerDocumentType())&&item.endpoint==='CertidaoNegativaDebitosMunicipal'&&item.params.MUNICIPIO===`${city}-${state.uf}`)));
+    return (sellerCoverage?.sellerSources?.queries||[]).filter(item=>analysisSource(activeAnalysisSegment().id,item,sellerDocumentType()==='cpf'&&document.querySelector('#sellerRural').checked)&&(ids.has(item.id)||(state&&city&&item.documentTypes.includes(sellerDocumentType())&&item.endpoint==='CertidaoNegativaDebitosMunicipal'&&item.params.MUNICIPIO===`${city}-${state.uf}`)));
   }
   const ids = [...document.querySelectorAll("#sellerAnalysisQueries input:checked")].map((input) => input.value);
   return (sellerCoverage?.sellerSources?.queries || []).filter((item) => ids.includes(item.id));
@@ -6763,18 +6774,44 @@ function selectedSellerQueries() {
 function sellerCompanyCnpjs() {
   return sellerDocumentType()==='cnpj'?[sellerAnalysisCpf.value.replace(/\D/g,'')].filter(Boolean):[];
 }
+function selectedAnalysisPack(){
+  return isCertificateOnly()||sellerCoverage?.certificateComplimentary?0:Number(document.querySelector('#analysisPack')?.value||0);
+}
 function updateSellerEstimate() {
+  const packField=document.querySelector('#analysisPackField');
+  const pack=selectedAnalysisPack();
+  if(packField){
+    packField.hidden=isCertificateOnly()||!!sellerCoverage?.certificateComplimentary;
+    document.querySelector('#sellerRuralField').hidden=isCertificateOnly()||activeAnalysisSegment().id!=='analise-vendedor'||sellerDocumentType()!=='cpf'||!sellerCoverage?.sellerSources?.queries?.some(q=>q.id==='agrolitics-imoveis-rurais');
+    const balance=sellerCoverage?.analysisBalance||0;
+    const use=document.querySelector('#analysisPack option[value="1"]');
+    use.hidden=!balance;
+    use.textContent='Usar 1 análise do saldo ('+balance+' disponíveis)';
+    const info=document.querySelector('#analysisPackInfo');
+    info.textContent=pack?'Uma UF por análise. '+(pack===1?'O saldo será debitado ao iniciar.':'Pagamento único, sem desconto adicional. Esta análise é a primeira. Use as demais nos nove módulos com esta conta.'):'Uma UF incluída. R$ 39 por UF que acrescentar fontes, antes do desconto.'+(balance?' Você tem '+balance+' análises disponíveis no saldo.':'');
+    if(!isCertificateOnly())document.querySelector('#sellerStatesChoice').hidden=!!pack;
+  }
   const selected = selectedSellerCertificates();
   const queries = selectedSellerQueries();
   const companyCount = sellerDocumentType()==='cnpj'?1:sellerCompanyCnpjs().length;
   const costs=[...selected.map(item=>({key:item.id||item.uf+':'+item.type,costBrl:item.provider==='direct_data'?sellerCoverage?.pdfQueryCostBrl||.54:0})),...queries.flatMap(item=>Array(item.documentTypes?.includes('cpf')?1:companyCount).fill({key:item.id,costBrl:Number(item.costBrl||0)}))];
-  const quote=certificateQuote(costs,sellerCoverage?.certificateSubscriber===true,sellerCoverage?.certificatePricing);
+  const states=sellerDocumentType()==='cnpj'?sellerCoverage?.companyStates:sellerCoverage?.states;
+  const billed=isCertificateOnly()?0:billableStates(selectedSellerUfs(),states||[],queries,selected);
+  const quote=isCertificateOnly()?certificateQuote(costs,sellerCoverage?.certificateSubscriber===true,sellerCoverage?.certificatePricing)
+    :analysisQuote(activeAnalysisSegment().id,billed,sellerCoverage?.certificateSubscriber===true,sellerCoverage?.certificatePricing,pack);
+  const sources=document.querySelector('#analysisSources');
+  if(sources){
+    sources.hidden=isCertificateOnly()||!selectedSellerState();
+    sources.querySelector('ul').replaceChildren(...[...selected.map(c=>c.uf+' · '+c.type),...queries.map(q=>q.label)].map(label=>{
+      const li=document.createElement('li');li.textContent=label;return li;
+    }));
+  }
   const paymentRequired=quote.amountCents>0&&sellerCoverage?.certificateComplimentary!==true;
   const target = document.querySelector("#sellerAnalysisCost");
   const state=selectedSellerState();
-  const brl=value=>`R$ ${value.toFixed(2).replace('.',',')}`;
+  const brl=value=>'R$ '+value.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   if(typeof sellerAnalysisSubmit!=='undefined'&&sellerAnalysisSubmit&&!sellerAnalysisSubmit.disabled)sellerAnalysisSubmit.textContent=paymentRequired?'Continuar para pagamento':sellerCoverage?.certificateComplimentary&&quote.amountCents>0?'Continuar':isCertificateOnly()?'Obter documentos e consultas':'Avançar e iniciar extração →';
-  if(target)target.innerHTML=!isCertificateOnly()&&!state?'Selecione o estado para calcular a estimativa.':`<small>${selected.length+queries.length} fontes selecionadas · ${isNationalProcessPage()?'consulta nacional':selectedSellerUfs().length+' estados'} · ${sellerCoverage?.certificateComplimentary?'pagamento dispensado':'pagamento único'}</small>${quote.discountCents?`<small><s>${brl(quote.baseCents/100)}</s> · ${sellerCoverage?.certificatePricing?.subscriberDiscountPercent??30}% de desconto de assinante</small>`:''}<strong>${brl(quote.amountCents/100)}</strong><small>A coleta depende de cada fonte. ${isCertificateOnly()?'Consultas de dados não são certidões oficiais. Análise opcional incluída para assinantes IA.':'Inclui levantamento e relatório de IA; até cinco empresas vinculadas ao CPF.'}${paymentRequired&&sellerCoverage?.certificateCheckoutReady===false?' Pagamento temporariamente indisponível. Tente novamente mais tarde.':''}</small>`;
+  if(target)target.innerHTML=!isCertificateOnly()&&!state?'Selecione o estado para calcular a estimativa.':`<small>${selected.length+queries.length} fontes selecionadas · ${isNationalProcessPage()?'consulta nacional':selectedSellerUfs().length+(selectedSellerUfs().length===1?' estado':' estados')} · ${sellerCoverage?.certificateComplimentary?'pagamento dispensado':'pagamento único'}</small>${quote.discountCents?`<small><s>${brl(quote.baseCents/100)}</s> · ${sellerCoverage?.certificatePricing?.subscriberDiscountPercent??30}% de desconto de assinante</small>`:''}<strong>${pack===1?'1 análise do saldo':brl(quote.amountCents/100)}</strong><small>${billed>0&&selectedSellerUfs().length>1?(billed===1?'Sem acréscimo pelas fontes repetidas. ':billed===2?'Uma UF adicional cobrada. ':(billed-1)+' UFs adicionais cobradas. '):''}A coleta depende de cada fonte. ${isCertificateOnly()?'Consultas de dados não são certidões oficiais. Análise opcional incluída para assinantes IA.':'Inclui relatório de IA.'+(queries.some(q=>q.id==='vinculos')?' Inclui até cinco empresas vinculadas ao CPF.':'')}${paymentRequired&&sellerCoverage?.certificateCheckoutReady===false?' Pagamento temporariamente indisponível. Tente novamente mais tarde.':''}</small>`;
   if(target && !isCertificateOnly()) target.innerHTML+=sellerCourtPortalsHtml(selectedSellerUfs());
   if (target && isCertificateOnly() && selectedSellerUfs().includes('SP') && !isNationalProcessPage()) target.innerHTML += `<aside class="seller-analysis-privacy" role="note"><strong>Certidões estaduais de São Paulo</strong><p>O TJSP recebe pedidos em uma etapa separada. A disponibilização pode levar até 5 dias. Informe um e-mail válido no portal para receber o protocolo e o link de acompanhamento; o PDF fica disponível para consulta no tribunal.</p><a href="https://www.tjsp.jus.br/Certidoes/Certidoes/CertidoesPrimeiraInstancia" target="_blank" rel="noopener noreferrer">Solicitar certidão no TJSP ↗</a><p>Esse pedido não é contratado nem iniciado pelo botão de coleta abaixo.</p></aside>`;
   for (const selector of ["#sellerAnalysisRg", "#sellerAnalysisGender"]) {
@@ -6864,13 +6901,14 @@ async function followCertificatePayment(id){
       if((order.flow||'certificates')!==(isCertificateOnly()?'certificates':'seller')||order.flow==='seller'&&order.segment!==activeAnalysisSegment().id){setSellerStep(1);return;}
       if(order.consultaId){
         sessionStorage.removeItem(key);sessionStorage.setItem(sellerHistoryKey(),order.consultaId);clearCertificateReturn();
+        if(order.pack>1){document.querySelector('#analysisPack').value='0';void loadSellerCoverage();}
         await loadSellerAnalysisResult(order.consultaId);return;
       }
       const review=order.status==='review_required',closed=['failed','expired'].includes(order.status),waiting=['paid','starting'].includes(order.status),free=order.complimentaryAvailable===true;
       const statusKey=order.status+':'+free;
       if(lastStatus!==statusKey){
         lastStatus=statusKey;
-        sellerAnalysisResult.innerHTML=`<article class="certificate-payment"><h3>${review?(order.complimentary?'Acesso liberado — confira com a equipe':order.testBypassed?'Pedido liberado — confira com a equipe':'Pagamento recebido — confira com a equipe'):closed?'Pagamento não concluído':waiting?(order.complimentary?'Acesso liberado — preparando coleta':order.testBypassed?'Preparando coleta':'Pagamento confirmado — preparando coleta'):order.flow==='seller'?'Pagamento da análise':'Pagamento da emissão'}</h3><p>${order.documentCount} fontes selecionadas</p>${order.discountCents?'<p>${sellerCoverage?.certificatePricing?.subscriberDiscountPercent??30}% de desconto de assinante aplicado.</p>':''}<strong class="certificate-price">R$ ${(order.amountCents/100).toFixed(2).replace('.',',')}</strong>${free||order.complimentary?'<small>Valor de referência · pagamento dispensado</small>':''}<p>${review?'O início da coleta precisa ser conferido pela equipe. Não pague nem envie este pedido novamente.':closed?'O pagamento falhou ou o checkout expirou. Volte à seleção para abrir um novo pedido.':waiting?(order.complimentary?'Aguarde o início da coleta sem cobrança. Nenhum pagamento foi registrado.':order.testBypassed?'Aguarde o início da coleta.':'Aguarde o início da coleta. Seu pagamento já foi confirmado; não pague novamente.'):free?'Seu perfil permite continuar sem pagamento.':'A coleta começa após a confirmação do pagamento. Os métodos disponíveis aparecem no checkout.'}</p><div class="certificate-payment-actions">${!review&&!closed&&!waiting&&!free&&order.checkoutUrl?'<button type="button" class="primary-action" data-certificate-pay>Ir para pagamento</button>':''}${free?'<button type="button" class="secondary-action" data-certificate-waive>Continuar</button>':''}<button type="button" class="secondary-action" data-certificate-refresh>Verificar pagamento</button>${!waiting&&!review?'<button type="button" class="secondary-action" data-certificate-back>Voltar à seleção</button>':''}</div><small role="status" data-certificate-status></small></article>`;
+        sellerAnalysisResult.innerHTML=`<article class="certificate-payment"><h3>${review?(order.complimentary?'Acesso liberado — confira com a equipe':order.testBypassed?'Pedido liberado — confira com a equipe':'Pagamento recebido — confira com a equipe'):closed?'Pagamento não concluído':waiting?(order.complimentary?'Acesso liberado — preparando coleta':order.testBypassed?'Preparando coleta':'Pagamento confirmado — preparando coleta'):order.flow==='seller'?'Pagamento da análise':'Pagamento da emissão'}</h3><p>${order.pack>1?'Pacote de '+order.pack+' análises · primeira análise incluída · ':''}${order.documentCount} fontes selecionadas</p>${order.discountCents?`<p>Desconto de assinante aplicado · R$ ${(order.discountCents/100).toFixed(2).replace('.',',')}</p>`:''}<strong class="certificate-price">R$ ${(order.amountCents/100).toFixed(2).replace('.',',')}</strong>${free||order.complimentary?'<small>Valor de referência · pagamento dispensado</small>':''}<p>${review?'O início da coleta precisa ser conferido pela equipe. Não pague nem envie este pedido novamente.':closed?'O pagamento falhou ou o checkout expirou. Volte à seleção para abrir um novo pedido.':waiting?(order.complimentary?'Aguarde o início da coleta sem cobrança. Nenhum pagamento foi registrado.':order.testBypassed?'Aguarde o início da coleta.':'Aguarde o início da coleta. Seu pagamento já foi confirmado; não pague novamente.'):free?'Seu perfil permite continuar sem pagamento.':'A coleta começa após a confirmação do pagamento. Os métodos disponíveis aparecem no checkout.'}</p><div class="certificate-payment-actions">${!review&&!closed&&!waiting&&!free&&order.checkoutUrl?'<button type="button" class="primary-action" data-certificate-pay>Ir para pagamento</button>':''}${free?'<button type="button" class="secondary-action" data-certificate-waive>Continuar</button>':''}<button type="button" class="secondary-action" data-certificate-refresh>Verificar pagamento</button>${!waiting&&!review?'<button type="button" class="secondary-action" data-certificate-back>Voltar à seleção</button>':''}</div><small role="status" data-certificate-status></small></article>`;
         sellerAnalysisResult.querySelector('[data-certificate-pay]')?.addEventListener('click',()=>{const url=new URL(order.checkoutUrl);if(url.protocol==='https:'&&url.hostname==='checkout.stripe.com')location.assign(url.href);});
         sellerAnalysisResult.querySelector('[data-certificate-waive]')?.addEventListener('click',async event=>{
           const button=event.currentTarget,status=sellerAnalysisResult.querySelector('[data-certificate-status]');
@@ -6923,8 +6961,10 @@ function updateSellerMunicipalities() {
   const value=select.value;
   select.innerHTML='<option value="">Não informado</option>'+(state?.municipalities||[]).map(city=>`<option>${escapeHtml(city)}</option>`).join('');
   select.value=(state?.municipalities||[]).includes(value)?value:'';
-  document.querySelector('#sellerMunicipalityField').hidden=isCertificateOnly()||!state?.municipalities.length;
+  document.querySelector('#sellerMunicipalityField').hidden=isCertificateOnly()||!state?.municipalities.length||!analysisSource(activeAnalysisSegment().id,{id:'municipal-plan'});
 }
+document.querySelector('#analysisPack')?.addEventListener('change',updateSellerEstimate);
+document.querySelector('#sellerRural')?.addEventListener('change',updateSellerEstimate);
 document.querySelector('#sellerAnalysisState')?.addEventListener('change',()=>{updateSellerMunicipalities();updateSellerEstimate();});
 document.querySelector('#sellerAnalysisMunicipality')?.addEventListener('change',updateSellerEstimate);
 document.querySelector('#sellerAnalysisDocumentType')?.addEventListener('change',()=>{sellerAnalysisCpf.value='';resetSellerIdentity();updateSellerDocumentType();sellerAnalysisError.textContent='';sellerAnalysisCpf.focus();});
@@ -9516,7 +9556,17 @@ sellerAnalysisForm?.addEventListener("submit", async (event) => {
     updatedAt: startedAt,
   });
 
+  const pack=selectedAnalysisPack();
   try {
+    // Recuperar a mesma reserva após queda de conexão, sem guardar o documento no navegador.
+    let redemptionId,reservation;
+    if(pack===1){
+      const bytes=new TextEncoder().encode(JSON.stringify([currentAuthState.user?.id,segment,cpf,state.uf,sellerQueries]));
+      const digest=await crypto.subtle.digest('SHA-256',bytes);
+      reservation='audita:reserve:'+Array.from(new Uint8Array(digest)).join('-');
+      redemptionId=sessionStorage.getItem(reservation)||crypto.randomUUID();
+      sessionStorage.setItem(reservation,redemptionId);
+    }
     const response = await fetch("/api/seller-analysis", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
@@ -9528,6 +9578,8 @@ sellerAnalysisForm?.addEventListener("submit", async (event) => {
         motherName,
         flow,
         segment,
+        pack,redemptionId,
+        rural:automatic&&sellerQueries.includes('agrolitics-imoveis-rurais'),
         automatic,state:state?.uf,states:automatic?selectedSellerUfs():undefined,municipality:automatic?document.querySelector('#sellerAnalysisMunicipality').value:'',
         aiConsent: flow !== 'certificates' && sellerAnalysisAuthorization.checked,
         ufs,
@@ -9542,6 +9594,7 @@ sellerAnalysisForm?.addEventListener("submit", async (event) => {
       }),
     });
     const data = await response.json().catch(() => ({}));
+    if(reservation&&response.ok&&data.consultaId)sessionStorage.removeItem(reservation);
     if (segment !== activeAnalysisSegment().id || flow !== (isCertificateOnly() ? "certificates" : "seller")) {
       if (response.ok && data.consultaId) sessionStorage.setItem(sellerHistoryKey(flow, segment), data.consultaId);
       return;
@@ -9560,6 +9613,10 @@ sellerAnalysisForm?.addEventListener("submit", async (event) => {
     }
     if (!response.ok || !data.consultaId) {
       setSellerStep(1);
+      if(data.error==='analysis_balance_empty'){
+        document.querySelector('#analysisPack').value='0';void loadSellerCoverage();
+        sellerAnalysisError.textContent='Seu saldo acabou. Escolha a forma de compra antes de continuar.';return;
+      }
       const startError = getSellerAnalysisStartError(data, response.status);
       const fields={fullName:'sellerAnalysisFullName',motherName:'sellerAnalysisMotherName',birthDate:'sellerAnalysisBirthDate',rg:'sellerAnalysisRg',gender:'sellerAnalysisGender'};
       for(const [field,id] of Object.entries(fields)) if(typeof data.identity?.[field]==='string') document.getElementById(id).value=data.identity[field];
@@ -9587,6 +9644,10 @@ sellerAnalysisForm?.addEventListener("submit", async (event) => {
     }
 
     sessionStorage.setItem(sellerHistoryKey(flow, segment), data.consultaId);
+    if(data.pack===1){
+      sellerCoverage.analysisBalance=Math.max(0,sellerCoverage.analysisBalance-1);
+      document.querySelector('#analysisPack').value='0';updateSellerEstimate();
+    }
     await loadSellerAnalysisResult(data.consultaId);
   } catch {
     if (segment !== activeAnalysisSegment().id || flow !== (isCertificateOnly() ? 'certificates' : 'seller')) return;
@@ -9595,7 +9656,7 @@ sellerAnalysisForm?.addEventListener("submit", async (event) => {
     renderSellerAnalysisFailure({
       documento: formatSellerDocument(cpf),
       message: "Falha de comunicação com a API da IA AUDITA.",
-      detail: "A extração não permaneceu em execução silenciosamente.",
+      detail: pack===1?"A reserva pode ter sido registrada. Para conferi-la, repita com os mesmos dados nesta aba.":"Confira seu histórico antes de tentar novamente.",
     });
   } finally {
     if (sellerAnalysisSubmit) {

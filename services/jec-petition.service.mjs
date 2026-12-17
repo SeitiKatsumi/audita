@@ -1,3 +1,4 @@
+import { dfCourtOptions } from "../assets/jec-df.js";
 import { buildItauFinalPetition } from "./jec-petition-itau-final.mjs";
 import {
   getJecPetitionTemplate,
@@ -655,7 +656,7 @@ function formatSuggestedMoney(value) {
   return Number.isFinite(value) ? formatPetitionMoney(value) : "";
 }
 
-function buildCalculationReport(calculation = {}) {
+export function buildCalculationReport(calculation = {}) {
   const items = (Array.isArray(calculation?.items) ? calculation.items : []).flatMap(
     (item) => {
       const amount = normalizeMoney(item?.amount);
@@ -1029,7 +1030,7 @@ function buildOptionalClaimText(claimant) {
   };
 }
 
-function buildCourtAddress(claimant = {}) {
+function buildCourtAddress(claimant, contractMode) {
   const cityUf = claimant.city && claimant.uf
     ? `${claimant.city}/${claimant.uf}`
     : "";
@@ -1039,7 +1040,10 @@ function buildCourtAddress(claimant = {}) {
       : "";
   }
 
-  const district = cleanText(claimant.district, 80).toLocaleUpperCase("pt-BR");
+  const district = claimant.judicialDistrict.toLocaleUpperCase("pt-BR");
+  if (contractMode && district) {
+    return `EXCELENTÍSSIMO SENHOR DOUTOR JUIZ DE DIREITO DE UM DOS JUIZADOS ESPECIAIS CÍVEIS DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ${district}/DF`;
+  }
   return district
     ? `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DO ___º JUIZADO ESPECIAL CÍVEL DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ${district} DO TRIBUNAL DE JUSTIÇA DO DISTRITO FEDERAL E DOS TERRITÓRIOS`
     : "";
@@ -1069,9 +1073,7 @@ function buildDraft({ caseData, claimant, templateId, generatedAt, contractMode,
   const journey = resolveJourney(caseData, claimant);
   const values = {
     ACTION_TITLE: buildActionTitle(templateId, claimant),
-    COURT_ADDRESS: contractMode && claimant.uf === "DF"
-      ? `EXCELENTÍSSIMO SENHOR DOUTOR JUIZ DE DIREITO DE UM DOS JUIZADOS ESPECIAIS CÍVEIS DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ${claimant.district.toLocaleUpperCase("pt-BR")}/DF`
-      : buildCourtAddress(claimant),
+    COURT_ADDRESS: buildCourtAddress(claimant, contractMode),
     CITY_UF:
       claimant.city && claimant.uf ? `${claimant.city}/${claimant.uf}` : "",
     FULL_NAME: claimant.fullName,
@@ -1184,9 +1186,6 @@ export function prepareJecPetition({
   if (!cleanText(claimant.profession, 120)) missingFields.push("profession");
   if (!normalizedCity) missingFields.push("city");
   if (!normalizedUf) missingFields.push("uf");
-  if (normalizedUf === "DF" && !cleanText(claimant.district, 80)) {
-    missingFields.push("district");
-  }
   if (!normalizedAddress) missingFields.push("address");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanText(claimant.email, 160))) {
     missingFields.push("email");
@@ -1238,6 +1237,18 @@ export function prepareJecPetition({
     moralDamagesAmount,
     caseValue,
   };
+
+  if (normalizedUf === "DF") {
+    const options = dfCourtOptions(normalizedClaimant);
+    normalizedClaimant.judicialDistrict = options.length === 1
+      ? options[0] : options.find(name => name === claimant.judicialDistrict) || "";
+    if (!normalizedClaimant.district) {
+      normalizedClaimant.judicialDistrict = "";
+      missingFields.push("district");
+    } else if (!normalizedClaimant.judicialDistrict) {
+      missingFields.push("judicialDistrict");
+    }
+  }
 
   return {
     ready: missingFields.length === 0,

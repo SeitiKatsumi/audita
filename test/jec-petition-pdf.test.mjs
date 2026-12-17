@@ -12,6 +12,7 @@ import {
   buildPowerOfAttorneyHtml,
   createLegalServicesAgreementPdf,
   createPowerOfAttorneyPdf,
+  createItauReportPdf,
   createJecPetitionPdf,
   resolveJecPdfBrowserExecutable,
   validatePowerOfAttorneyAcceptance,
@@ -401,4 +402,19 @@ test("multipart identity/residence accepts arbitrary types and keeps size and re
   await assert.rejects(read(request), e => e.code === "JEC_PDF_ATTACHMENT_REQUIRED");
   form.append("identityDocument", new Blob([new Uint8Array(12*1024*1024+1)]), "large.bin");
   await assert.rejects(read(request), e => e.code === "JEC_PDF_ATTACHMENT_TOO_LARGE");
+});
+
+test("a compra do relatório entrega só a memória de cálculo, sem mandato ou petição", async () => {
+  await assert.rejects(createItauReportPdf(null), /itau_report_missing/);
+  let html;
+  const page = {
+    setContent(value) { html = value; },
+    emulateMedia() {},
+    pdf() { return Buffer.from("PDF de teste"); },
+  };
+  const launch = async () => ({ newPage: () => page, close() {} });
+  await createItauReportPdf({ items: [{ date: "2026-01-09", amount: 123.45 }] }, { launch });
+  assert.match(html, /RELATÓRIO TÉCNICO DE AUDITORIA/);
+  assert.match(html, /123,45/);
+  assert.doesNotMatch(html, /<main>|EXCELENTÍSSIMO|PROCURAÇÃO|Assinatura/);
 });

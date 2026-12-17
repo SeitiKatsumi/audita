@@ -205,3 +205,55 @@ test('signed payment owns the exact price; no collection before payment, no dupl
     let result;for(let i=0;i<80;i++){result=await audit.findAudit(o.orderId,{auth:a});if(result?.resultados.some(r=>r.dados.certidoes?.[0]?.pdfPath==='fixture.pdf'))break;await new Promise(r=>setTimeout(r,10));}assert(result.resultados.some(r=>r.dados.certidoes?.[0]?.pdfPath==='fixture.pdf'));
   }finally{await pg.close();}
 });
+
+test('preço por mercado e pacote com saldo por usuário',async()=>{
+  const {analysisQuote,analysisSegments,analysisSource,billableStates}=await import('../analysis-segments.js');
+  const plans=['AC','AM'].map(uf=>({uf,queryIds:['rfb-pgfn-cnpj']}));
+  assert.equal(billableStates(['AC','AM'],plans,[{id:'rfb-pgfn-cnpj'}],[]),1);
+  assert.equal(billableStates(['AC','AM'],plans,[{id:'rfb-pgfn-cnpj'}],[{uf:'AM'}]),2);
+  for(const s of analysisSegments){
+    assert.ok([17900,19900,24900].includes(analysisQuote(s.id,1,false).amountCents));
+    for(const id of ['credito-quod','dossie-credito-completo','trf1-criminal'])assert.equal(analysisSource(s.id,{id}),false);
+  }
+  assert.equal(analysisQuote('analise-vendedor',2,true).amountCents,20160);
+  assert.equal(analysisQuote('analise-vendedor',1,true,undefined,100).amountCents,990000);
+  assert.throws(()=>analysisQuote('analise-vendedor',2,false,undefined,50));
+  assert.equal(analysisSource('analise-para-locacao',{id:'protestos'}),false);
+  assert.equal(analysisSource('analise-de-fornecedores',{id:'protestos'}),true);
+  const rural={id:'agrolitics-imoveis-rurais',manualOnly:true};
+  assert.equal(analysisSource('analise-vendedor',rural),false);
+  assert.equal(analysisSource('analise-vendedor',rural,true),true);
+  const pg=new PGlite(),collected=[];let checkouts=0,checkoutConfigured=true;
+  try{
+    await pg.exec((await readFile(new URL('../db/schema.sql',import.meta.url),'utf8')).replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;',''));
+    await pg.exec("INSERT INTO audita_users(id,tenant_id,email,name,password_hash) VALUES(811,1,'fixture@example.test','Pessoa Ficticia','disabled')");
+    const a={tenantId:1,user:{id:811}},env={AUDITA_PROFILE_ENCRYPTION_KEY:'fixture-key-that-is-at-least-thirty-two-characters'};
+    const make=()=>createCertificateOrderService({getDb:()=>({pool:pg,dbReady:true}),env,checkoutReady:()=>checkoutConfigured,
+      checkout:async()=>{checkouts++;return {id:'cs_fixture_'+checkouts,url:'https://checkout.stripe.com/c/pay/fixture'};},
+      startAudit:async(request,options)=>{collected.push(request.body);await new Promise(resolve=>setTimeout(resolve,10));return {consultaId:options.consultaId};},
+    });
+    const orders=make(),body={tipoDocumento:'cpf',documento:'52998224725',fontes:['tjdft'],extraFields:{sellerFlow:'seller',sellerAiConsent:true,sellerSegment:'analise-vendedor',sellerStates:['DF'],stateCourtFields:{fullName:'Pessoa Ficticia'},authorizationConfirmed:true}};
+    const purchase=await orders.create(a,body,{pack:50,subscriber:true,costs:[.54]});
+    assert.equal(purchase.amountCents,595000);
+    const redeem=(owner,id=crypto.randomUUID())=>orders.create(owner,body,{pack:1,costs:[.54],redemptionId:id});
+    await assert.rejects(redeem(a),/saldo|analysis_balance_empty/);
+    const metadata={certificate_order_id:purchase.orderId,audita_tenant_id:'1',audita_user_id:'811'};
+    const pay=amount=>orders.paymentEvent({type:'checkout.session.completed',data:{object:{mode:'payment',id:'cs_fixture_1',currency:'brl',payment_status:'paid',amount_total:amount,metadata}}});
+    await assert.rejects(pay(1));
+    assert.equal(await orders.balance(a),0);
+    await pay(595000);await pay(595000);
+    assert.equal(await orders.balance(a),49);assert.equal(collected.length,1);
+    await assert.rejects(redeem({...a,user:{id:812}}));assert.equal(await orders.balance({...a,tenantId:2}),0);
+    const first=await redeem(a);
+    assert.equal((await redeem(a,first.orderId)).consultaId,first.orderId);
+    assert.equal(await orders.balance(a),48);
+    await pg.exec('UPDATE audita_analysis_packs SET remaining=1');
+    const results=await Promise.allSettled([redeem(a),redeem(a)]);
+    assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+    assert.equal(collected.length,3);
+    await pg.exec('UPDATE audita_analysis_packs SET remaining=1');
+    await orders.paymentEvent({type:'charge.refunded',data:{object:{metadata,amount_refunded:595000}}});
+    assert.equal(await orders.balance(a),0);
+    await assert.rejects(redeem(a));
+  }finally{await pg.close()}
+});

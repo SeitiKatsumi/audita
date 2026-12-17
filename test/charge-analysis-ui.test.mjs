@@ -166,6 +166,9 @@ test("charge analysis keeps progress internal without rendering the step rail", 
 
 test("charge analysis exposes a searchable accessible FAQ dialog", () => {
   assert.equal(ITAU_FAQ_ITEMS.length, 34);
+  assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("Seguir com advogado") && item.answer.includes("Se não receber nada, não paga nada")));
+  assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("20 salários mínimos") && item.answer.includes("Para recorrer")));
+  assert.doesNotMatch(chargeAnalysisJs, /Assine o Standard para acessar os detalhes/);
   assert.match(ITAU_FAQ_ITEMS[0].question, /ressarcimento/);
   assert.match(ITAU_FAQ_ITEMS.at(-1).question, /indeniza&ccedil;&atilde;o ou restitui&ccedil;&atilde;o/);
   assert.match(ITAU_FAQ_LEGAL_NOTICE, /n&atilde;o presta servi&ccedil;os de advocacia/);
@@ -504,9 +507,18 @@ test("closed catalog analysis proceeds directly to documentary calculation", () 
 test("automatic analysis precedes the choice between fixed price and success fees", () => {
   assert.doesNotMatch(chargeAnalysisJs, /state\.screen = "review"/);
   assert.match(chargeAnalysisJs, /await openCalculation\(\)/);
-  assert.match(chargeAnalysisJs, /state\.screen = state\.access\?\.entitled \|\| !calculation\.itemCount \? "result" : "paywall"/);
-  assert.match(chargeAnalysisJs, /const selectedTier = state\.access\?\.entitled \? selectedItauServiceTier\(calculation\) : null/);
-  assert.match(chargeAnalysisJs, /Você pode ter entre \$\{escapeChargeHtml\(tierRangeLabel\(selectedTier\)\)\} para receber/);
+  const analysis = chargeAnalysisJs.slice(chargeAnalysisJs.indexOf("async function openCalculation()"), chargeAnalysisJs.indexOf("function itauServiceTiers()"));
+  assert.match(analysis, /state\.screen = "result"/);
+  assert.doesNotMatch(analysis, /paywall|checkout/);
+  const result = chargeAnalysisJs.slice(chargeAnalysisJs.indexOf("function renderResult()"), chargeAnalysisJs.indexOf("function formatRecoveryCpf"));
+  assert.match(result, /const selectedTier = calculation.itemCount \? selectedItauServiceTier\(calculation\) : null/);
+  assert.match(result, /const showOptions = selectedTier && !state.access\?\.entitled/);
+  assert.match(result, /Você pode ter entre <span class="charge-result-amount">.*tierRangeLabel.*para receber/);
+  assert.match(result, /data-charge-action="view-itau-options">Ver opções de contratação/);
+  assert.doesNotMatch(result, /charge-tier-price|continue-itau-service|continue-itau-success/);
+  assert.match(chargeAnalysisJs, /action === "view-itau-options"[\s\S]*?state\.screen = "paywall"/);
+  assert.match(chargeAnalysisJs, /Voltar à simulação/);
+  assert.match(chargeAnalysisJs, /state\.access = data\.access;\s+startRecoveryFlow\(\);/);
   assert.match(chargeAnalysisJs, /No momento, atendemos casos a partir de \$\{escapeChargeHtml\(formatChargeCurrency\(minimumClaimCents \/ 100\)\)\}/);
   assert.match(chargeAnalysisJs, /R\$ 2\.999 e R\$ 10 mil/);
   assert.doesNotMatch(chargeAnalysisJs, /Sua simulação documental indica \$\{formatChargeCurrency\(calculation\.estimatedMaterialClaim\)\}/);
@@ -524,12 +536,19 @@ test("automatic analysis precedes the choice between fixed price and success fee
   assert.doesNotMatch(chargeAnalysisJs, /Não é assinatura: você paga uma única vez para continuar este caso/);
   assert.doesNotMatch(chargeAnalysisJs, /Como o relatório gerou um provável valor a receber/);
   assert.doesNotMatch(chargeAnalysisJs, /A simulação é preliminar e não garante restituição/);
-  assert.match(chargeAnalysisJs, /Pagar no cartão/);
-  assert.match(chargeAnalysisJs, /Relatório Técnico de Auditoria Financeira/);
-  assert.match(chargeAnalysisJs, /Atualiza mês a mês e levanta todas as parcelas debitadas/);
-  assert.match(chargeAnalysisJs, /juros, correção monetária, repetição do indébito e perdas e danos/);
-  assert.match(chargeAnalysisJs, /Elaboração, assinatura e protocolo da petição/);
-  assert.match(chargeAnalysisJs, /Acompanhamento jurídico completo da ação até a Câmara Recursal/);
+  assert.match(chargeAnalysisJs, /Comprar relatório no cartão/);
+  assert.match(chargeAnalysisJs, /A IA Audita prepara o relatório técnico/);
+  assert.match(chargeAnalysisJs, /levá-lo ao seu advogado/);
+  assert.match(chargeAnalysisJs, /Juizado Especial Cível.*sem advogado.*20 salários mínimos/);
+  assert.match(chargeAnalysisJs, /Para recorrer, é necessário advogado/);
+  assert.match(chargeAnalysisJs, /advogado credenciado pela IA Audita/);
+  assert.match(chargeAnalysisJs, /O advogado assume os custos do processo/);
+  assert.match(chargeAnalysisJs, /Se não receber nada, não paga nada/);
+  assert.doesNotMatch(chargeAnalysisJs, /O que está incluído nas duas opções/);
+  assert.match(chargeAnalysisJs, /Baixar relatório em PDF/);
+  assert.match(result, /state.access.mode === "fixed"[\s\S]*download-paid-report[\s\S]*return;[\s\S]*: selectedTier \? documentationActionMarkup/);
+  assert.match(serverJs, /resolveItauSubmission\(\{ caseIds, contractMode: "fixed" \}, auth, \{ reportOnly: true \}\)/);
+  assert.match(serverJs, /if \(\(mode === "fixed"\) !== reportOnly\) invalid/);
   assert.doesNotMatch(chargeAnalysisJs, /primeira compra|10x no cartão|estão isentos deste pagamento|no laudo/i);
   assert.match(chargeAnalysisJs, /subscriberPrice\.cents/);
   assert.match(chargeAnalysisJs, /desconto.*assinantes/s);

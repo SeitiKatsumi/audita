@@ -2,17 +2,25 @@
 
 ## Contratação após a simulação no painel
 
+A simulação mostra primeiro a faixa estimada, os limites dos documentos e o aviso de que não há garantia de recebimento. **Ver opções de contratação** abre a comparação sem criar uma sessão de pagamento nem selecionar uma modalidade. **Voltar à simulação** mantém a análise. Após a escolha, a rede segue para os documentos do titular e o pagamento confirmado libera diretamente o PDF.
+
 Para novas análises em `#analise-cobrancas`, as três faixas servem apenas para verificar elegibilidade. A oferta em [Modelo comercial](modelo-comercial.md) vem de `ITAU_CHARGE_PRICING` no catálogo. Dívidas bancárias e kit profissional têm preços próprios.
 
-- A rota exclusiva `POST /api/itau-refund/checkout` confere a titularidade de todos os casos, os lançamentos e a faixa. No modo `fixed`, compara o preço exibido com a assinatura no servidor e cria a sessão com valor em centavos. Só o pagamento confirmado pelo webhook libera o pedido. Identificadores antigos de preço por faixa não são usados.
-- No modo `success` não há sessão Stripe. A escolha permite preparar os documentos. A cobrança de honorários depende da recuperação efetiva e não gera débito automático.
+- A rota exclusiva `POST /api/itau-refund/checkout` confere a titularidade de todos os casos, os lançamentos e a faixa. No modo `fixed`, compara o preço exibido com a assinatura no servidor e cria a sessão com valor em centavos. Só o pagamento confirmado pelo webhook libera o PDF em `POST /api/itau-refund/report.pdf`, sem procuração e sem encaminhamento à rede. O cliente pode levá-lo ao seu advogado ou juntá-lo ao pedido no Juizado Especial Cível. Para causas de até 20 salários mínimos no Juizado, o pedido inicial pode ser feito sem advogado. Recursos exigem advogado. Identificadores antigos de preço por faixa não são usados.
+- No modo `success` não há sessão Stripe nem compra prévia do relatório. Na versão 5 do contrato, o advogado cobre os custos do processo mesmo sem êxito. Consulte as cláusulas 5 a 7. A escolha permite preparar os documentos. A cobrança de honorários depende da recuperação efetiva e não gera débito automático.
 - A seleção acompanha os casos em memória até o envio. A vida útil da análise é de seis horas, limitada também a reinícios do processo. No envio, a modalidade e os valores integram o registro de aceite e o contrato da fila do advogado. As minutas anteriores são preservadas. Não repetir uma cobrança se o pagamento tiver sido concluído e a análise não estiver disponível.
 
 ## Cadastro do titular
 
-Após a contratação, peça a identidade (RG ou CNH) e o comprovante de residência na primeira etapa. Cada anexo pode ter até 12 MB. **Ler com IA e continuar** envia os dois arquivos em PDF, JPG ou PNG para `POST /api/itau-refund/registration`. O servidor verifica a sessão, a conta, as análises e a modalidade escolhida. A leitura usa gpt-5.4-mini por padrão (ITAU_REGISTRATION_MODEL ou ITAU_ANALYSIS_MODEL para configuração) e store: false. Se o modelo estiver indisponível, há uma tentativa com outro modelo de visão. Se a IA falhar, PDFs com texto podem fornecer campos rotulados da identidade e do endereço da instalação. Não preencha dados ausentes por suposição. A rota de leitura não grava o cadastro nem cria atendimento.
+Na opção pela rede credenciada, peça a identidade (RG ou CNH) e o comprovante de residência na primeira etapa. Cada anexo pode ter até 12 MB. **Ler com IA e continuar** envia os dois arquivos em PDF, JPG ou PNG para `POST /api/itau-refund/registration`. O servidor verifica a sessão, a conta, as análises e a modalidade escolhida. A leitura usa gpt-5.4-mini por padrão (ITAU_REGISTRATION_MODEL ou ITAU_ANALYSIS_MODEL para configuração) e store: false. Se o modelo estiver indisponível, há uma tentativa com outro modelo de visão. Se a IA falhar, PDFs com texto podem fornecer campos rotulados da identidade e do endereço da instalação. Não preencha dados ausentes por suposição. A rota de leitura não grava o cadastro nem cria atendimento.
 
 O titular pode escolher **Preencher manualmente**. Se a leitura falhar, o formulário continua com os anexos selecionados. Revise os dados pessoais e o endereço. Quando um valor lido for diferente do perfil, o titular pode escolher qual usar. A assinatura é sempre manual e fica na última etapa. Os anexos seguem no envio definitivo depois da revisão e do aceite.
+
+### Circunscrição do DF
+
+No Distrito Federal, o bairro do comprovante permanece na qualificação do titular. O formulário do Itaú, o chat JEC e o servidor usam a mesma [tabela do TJDFT de 22/01/2026](https://www.tjdft.jus.br/pje/documentos/tabela-ra-2026-01-22.pdf) para sugerir a circunscrição do domicílio. O Sudoeste e o Setor de Mansões do Lago Norte constam em Brasília. A Rua 1 da Colônia Agrícola Vicente Pires é uma exceção atendida pelo Guará.
+
+Se houver mais de uma possibilidade ou a localidade não for reconhecida, confira a tabela antes de selecionar a circunscrição. O servidor valida a escolha e bloqueia o PDF se faltar uma definição. Em Dívidas Bancárias, a minuta sinaliza ao advogado os endereços que exigem essa conferência. A revisão final do advogado continua necessária. Acompanhe atualizações na [consulta oficial](https://www.tjdft.jus.br/pje/consulta-de-circunscricoes-judiciarias) e atualize as regras de `assets/jec-df.js` e os testes correspondentes.
 
 ## Objetivo desta fase
 

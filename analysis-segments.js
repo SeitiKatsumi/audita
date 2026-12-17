@@ -12,3 +12,53 @@ export const analysisSegments = [
 ];
 
 export function getAnalysisSegment(id = 'analise-vendedor') { return analysisSegments.find(segment => segment.id === id); }
+
+// Cada oferta inclui uma UF. As fontes avulsas mantêm a tabela por consulta.
+const markets = {
+  'diagnostico-cpf-cnpj':       [179, 'pgfn estadual cadin protestos resumo'],
+  'analise-para-locacao':      [179, 'civel federal'],
+  'analise-de-fornecedores':   [199, 'estadual cndt fgts protestos cadin falencia'],
+  'analise-de-parceiros':      [199, 'vinculos protestos resumo federal'],
+  'reavaliacao-de-parceiros':  [199, 'pgfn cadin cndt resumo'],
+  'documentos-para-licitacoes':[199, 'estadual municipal cadin cndt fgts falencia'],
+  'analise-vendedor':          [249, 'estadual municipal cndt protestos vinculos civel federal processos'],
+  'analise-de-socios':         [249, 'vinculos protestos cndt civel federal falencia processos'],
+  'analise-compra-de-empresa': [249, 'vinculos protestos cndt civel federal falencia processos estadual municipal cadin fgts trt'],
+};
+export const analysisPacks = Object.freeze({50:11900,100:9900});
+export function analysisQuote(segment, states, subscriber, pricing, pack=0) {
+  if (!Object.hasOwn(markets,segment) || !Number.isInteger(states) || states<1 || states>27 ||
+      ![0,1,50,100].includes(pack) || (pack && states!==1)) throw Error('invalid_analysis_selection');
+  // 1 é resgate explícito de uma análise já paga. A reserva é feita no banco pelo servidor.
+  const baseCents = pack===1 ? 0 : pack ? pack*analysisPacks[pack] : markets[segment][0]*100+(states-1)*3900;
+  const discountCents = !pack && subscriber ? Math.round(baseCents*(pricing?.subscriberDiscountPercent??30)/100) : 0;
+  return {baseCents,discountCents,amountCents:baseCents-discountCents,subscriber,pack};
+}
+const groups = {
+  'pgfn-lista-devedores':'pgfn', 'cndt-company':'cndt', 'fgts-company':'fgts',
+  'processos-agrupados':'resumo', 'processos-completos':'processos',
+  cndt:'cndt', vinculos:'vinculos', protestos:'protestos',
+};
+export function analysisSource(segment, item, rural=false) {
+  if (item.id==='agrolitics-imoveis-rurais') return rural===true && segment==='analise-vendedor';
+  if(item.manualOnly || !Object.hasOwn(markets,segment)) return false;
+  const id=item.id;
+  if(id==='rfb-pgfn-cpf'||id==='rfb-pgfn-cnpj')return true;
+  const group = item.type==='Cível' ? 'civel' : /^(falência|concordata)/i.test(item.type) ? 'falencia'
+    : /^trf\d+-civel/.test(id) ? 'federal' : /^trt\d+/.test(id) ? 'trt'
+    : id.startsWith('cnd-') ? 'estadual' : id.startsWith('cadin-') ? 'cadin'
+    : id.startsWith('municipal-') ? 'municipal' : groups[id];
+  return markets[segment][1].split(' ').includes(group);
+}
+
+// UFs com o mesmo conjunto nacional ou regional não geram valor adicional.
+export function billableStates(states, plans, queries, courts) {
+  const seen=new Set(), selected=new Set(queries.map(q=>q.id));
+  let count=0;
+  for(const uf of states){
+    const ids=(plans.find(p=>p.uf===uf)?.queryIds||[]).filter(id=>selected.has(id));
+    if(ids.some(id=>!seen.has(id))||courts.some(c=>c.uf===uf))count++;
+    ids.forEach(id=>seen.add(id));
+  }
+  return Math.max(1,count);
+}

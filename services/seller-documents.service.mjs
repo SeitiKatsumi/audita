@@ -9,6 +9,7 @@ import { extractPdfText, saveAndExtractPdfBuffer } from "./pdf.service.mjs";
 import { collect as collectPublicCompany } from "../collectors/receita-federal.collector.mjs";
 import { pdfHasCnpjRoot } from "./pdf-cnpj-root.service.mjs";
 import { SELLER_STATES, sellerQueriesForState } from './seller-state-plan.mjs';
+import { ruralEndpoint } from './agrolitics.service.mjs';
 import { collectInParallel } from './collection-concurrency.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL("../data/seller-document-coverage.json", import.meta.url), "utf8"));
@@ -20,7 +21,8 @@ const rootTemplates = { "municipal-company-sao-paulo": "sp_municipal", "cnd-rj-c
 
 export function getSellerDocumentCoverage(configuration = {}) {
   const directDataConfigured = configuration.configured === true;
-  const queries = catalog.queries.filter((item) => item.provider === "portal" || directDataConfigured);
+  const queries = catalog.queries.filter((item) => item.provider === "agrolitics"
+    ? configuration.agroliticsConfigured === true : item.provider === "portal" || directDataConfigured);
   return { configured: queries.length > 0, directDataConfigured, queries: structuredClone(queries), validatedAt: catalog.validatedAt };
 }
 
@@ -107,7 +109,13 @@ export function summarizeSellerData(endpoint, data) {
   else if (endpoint.startsWith("CertidaoConjuntaDebitos")) outcome = field(data, "possuiDividas");
   else if (["CertidaoNegativaDebitos", "CertidaoNegativaDebitosMunicipal"].includes(endpoint)) outcome = field(data, "possuiDebito");
 
-  if (["VinculosSocietarios", "ReceitaFederalPessoaJuridica", "ReceitaPJParticipacaoSocietaria"].includes(endpoint)) {
+  if (endpoint === ruralEndpoint) {
+    details["Imóveis com vínculo"] = String(data.totalImoveis);
+    details["Imóveis retornados"] = String(data.imoveisRetornados);
+    details["Titularidade atual indicada nos registros retornados"] = String(data.imoveisAtuais);
+    summary = "O vínculo pode decorrer de crédito, atividade rural ou titularidade anterior. Confira a matrícula atualizada do imóvel de interesse.";
+    if (data.totalImoveis > data.imoveisRetornados) summary += " Os dados de titularidade abrangem apenas os 500 imóveis retornados.";
+  } else if (["VinculosSocietarios", "ReceitaFederalPessoaJuridica", "ReceitaPJParticipacaoSocietaria"].includes(endpoint)) {
     summary = "Dados cadastrais e vínculos empresariais obtidos. Não comprovam regularidade fiscal nem existência de dívidas.";
     for (const [label, key] of [["Empresa", "nomeEmpresarial"], ["CNPJ", "numeroInscricao"], ["Abertura", "dataAbertura"]]) {
       if (clean(field(data, key))) details[label] = clean(field(data, key));
@@ -211,7 +219,7 @@ export async function collectSellerDocuments(input, {
     : [{ item, document, documentType: input.tipoDocumento, id: item.id, label: item.label }]);
   work.push(...companies.map((cnpj,index)=>({company:cnpj,id:`company-${index+1}`,label:input.tipoDocumento==='cnpj'&&cnpj===document?'Vendedor — cadastro e QSA':`Empresa ${index+1} — cadastro e QSA`})));
   function makeRow({item,id,label,document:target,documentType,company}) {
-    return {id,tipo:label,kind:item?.kind||'data',scope:item?.scope||'Brasil',status:'pending',resultado:'indisponivel',provider:company?'Bases públicas de CNPJ':item.provider==='portal'?'SEFAZ-PE':'Direct Data',providerReference:'',subjectDocument:documentType==='cnpj'?target:company||'',details:documentType==='cnpj'?{'CNPJ consultado':target}:{},limitation:item?.limitation||''};
+    return {id,tipo:label,kind:item?.kind||'data',scope:item?.scope||'Brasil',status:'pending',resultado:'indisponivel',provider:company?'Bases públicas de CNPJ':item.provider==='portal'?'SEFAZ-PE':item.provider==='agrolitics'?'Agrolitics':'Direct Data',providerReference:'',subjectDocument:documentType==='cnpj'?target:company||'',details:documentType==='cnpj'?{'CNPJ consultado':target}:{},limitation:item?.limitation||''};
   }
   const rows=work.map(makeRow);
   function appendJob(job) { work.push(job); rows.push(makeRow(job)); }
@@ -293,7 +301,7 @@ export async function collectSellerDocuments(input, {
           const companyUf=clean(company.dados.uf||company.dados.endereco?.uf,2).toUpperCase();
           const municipality=clean(company.dados.municipio||company.dados.cidade||company.dados.endereco?.municipio,100);
           const available=getSellerDocumentCoverage(configuration).queries;
-          const selected=(Object.hasOwn(SELLER_STATES,companyUf)?sellerQueriesForState(available,companyUf,'cnpj',municipality):available.filter(item=>item.documentTypes.includes('cnpj')&&item.scope==='Brasil')).filter(item=>!item.manualOnly);
+          const selected=(Object.hasOwn(SELLER_STATES,companyUf)?sellerQueriesForState(available,companyUf,'cnpj',municipality):available.filter(item=>item.documentTypes.includes('cnpj')&&item.scope==='Brasil')).filter(item=>!item.manualOnly && (!extra.sellerSegment || ['rfb-pgfn-cnpj','cndt-company','fgts-company'].includes(item.id)));
           for(const item of selected) appendJob({item,document:cnpj,documentType:'cnpj',id:`${item.id}-${work[index].id}`,label:`${item.label} — ${clean(company.dados.razaoSocial,100)}`});
           rows[index].details['Certidões da empresa']=companyUf?`Consultas nacionais e aplicáveis a ${companyUf}.`:'Somente consultas nacionais: UF cadastral não identificada.';
         }

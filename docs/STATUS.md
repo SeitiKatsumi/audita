@@ -1,14 +1,39 @@
+# 2026-12-17 - Entregas da Audita
+- Codex em codex/audita-entregas17 sobre a produção 4bc5864. Integrar modalidades Itaú, endereçamento no DF, análises por mercado e Agrolytics. Compartilhados server.mjs, charge-analysis.js e catálogo de análises. Extensão em tarefa separada.
+- Modalidades avulsa e rede credenciada, contrato de êxito para novos aceites, identificação de 17 circunscrições conforme TJDFT, matriz de fontes por finalidade e pacotes de 50 ou 100 análises. Integração Agrolitics condicionada a chave, homologação e permissão de uso.
+- Verificados 813 testes com PostgreSQL isolado e checkout simulado, prévias em 390 e 1366 px. Após publicação, conferir preços, saldo, contrato, ativos e prévia de petição sem cobrança ou protocolo.
+
 # 2026-12-16 - Distribuição de novos protocolos
 - Codex em codex/advogado-protocolos sobre a produção 0eee9b7. Fila jurídica, cadastro administrativo, dívidas e extensão. Compartilhados server.mjs e db/schema.sql. Preservar modalidades e os vínculos anteriores.
-- Conta ativa em produção, login e acesso à fila verificados. Atribuição automática na criação do pedido, revisão de dívidas e configuração restrita ao superadministrador. Reenvios preservados. 803 testes passaram com PostgreSQL embarcado, incluindo a extensão com dados fictícios. Após o deploy, ativar e confirmar a configuração sem criar protocolos reais.
+- Conta ativa em produção, login e acesso à fila verificados. Atribuição automática na criação do pedido, revisão de dívidas e configuração restrita ao superadministrador. Reenvios preservados. 803 testes passaram com PostgreSQL embarcado, incluindo a extensão com dados fictícios. Versão 4bc5864 na main local, porta 3000, GitHub e produção. CI e smoke passaram. Regra ativada e relida em produção. Perfil, filtro de dívidas e acesso à fila confirmados. Nenhum protocolo criado no teste. Acompanhar a primeira entrada real na extensão.
 
-# 2026-12-16 - Leitura dos documentos no cadastro Itaú
-- Codex em codex/itau-extracao-documentos sobre a produção 0a173b0. Diagnóstico, correção e publicação do preenchimento de identidade e endereço. Compartilhados charge-analysis.js, index.html, server.mjs e serviços Itaú. Preservar o trabalho paralelo de modalidades.
-- Erro 503 reproduzido em produção nos dois formatos. Modelo antigo indisponível no teste direto. Novo modelo de visão, segunda opção para falha e leitura local de dados rotulados em PDF. 124 testes passaram. Conferir em produção com amostras fictícias sem assinatura ou protocolo.
+# 2026-12-16 - Encerramento do tutorial Itaú v6
+- Codex em codex/itau-modalidades. Tutorial v6 de 2min58,5s e trecho de encerramento de 25s, com MP4 e SRT locais em outputs/tutorial-cobrancas. A nova locução e a animação mostram a geração do Relatório Técnico de Auditoria Financeira sobre indébito e perdas e danos e o encaminhamento à área do advogado após a assinatura. Dados fictícios, sem assinatura ou envio real.
+- FFmpeg decodificou 5.355 e 749 quadros sem erro. Conferidos 8 capítulos, 62 legendas, transição da voz e final. Preservada a versão anterior. Sem alterações no aplicativo, push ou deploy desta revisão. Próximo passo é revisar a mídia antes da publicação.
+- A interface local na porta 3000 serviu o fluxo atualizado, mas a rota de saúde retornou 503 com ECONNREFUSED no banco. Configuração preservada. Conferir a conexão antes de testar com login.
 
-# 2026-12-16 - Publicação dos canais e da petição Itaú
-- Codex em codex/itau-peticao-novembro. Consolidação com os canais de codex/itau-gestao-diaria sobre a main 82fe768, imagem 206. Compartilhados server.mjs, serviços JEC, charge-analysis.js, index.html e styles.css. Alterações de modalidades em andamento preservadas fora desta versão.
-- 100 testes aprovados no checkout isolado. Kit jurídico verificado por SHA-256. Entrega via integração Git do CapRover, com a imagem 206 como base e referência para reversão. Conferir SHA, saúde, ativos e rotas após a publicação.
+# 2026-12-16 - Tutorial Itaú com leitura dos documentos
+- Codex em codex/itau-modalidades. Tutorial v5 e trecho do cadastro disponíveis localmente em outputs/tutorial-cobrancas, com MP4 e SRT. Interface da main local em http://localhost:3000, com o cadastro de 0eee9b7. Nesta revisão, apenas mídia e docs/STATUS.md.
+- Chromium com backend de teste isolado. Identidade e conta de água fictícias antes dos dados. Ler com IA e continuar usou o leitor local de PDFs, com 12 campos extraídos e conferidos. Profissão preenchida à parte, endereço revisado. Sem chamada ao modelo externo de visão, assinatura, cobrança ou protocolo.
+- Tutorial de 2min51s e recorte de 34s em 1080p. Decodificados 5.130 e 1.021 quadros sem erro. Conferidas as duas transições de voz, 59 legendas e 8 capítulos do vídeo completo. Sem push ou deploy. Próximo passo é a revisão do vídeo antes de publicar.
+
+# 2026-12-16 - Cadastro Itaú validado em produção
+- Codex em codex/itau-extracao-documentos. Main, origem e produção em 0eee9b7. CI 49893999538 aprovado. Corrigido erro 503 nos PDFs e fotos com modelo de visão disponível, modelo reserva e leitura local de PDFs rotulados. Dados conflitantes exigem escolha. Não há garantia de leitura de documentos ilegíveis.
+- 124 testes da versão publicada e 125 na main local com a tarefa paralela. Após reinício, banco e autenticação prontos. 40 ativos e 12 rotas conferidos. Conta de teste em produção, Chromium com PDFs em 390 px e JPG/PNG em 1366 px, 13/13 campos conferidos em ambos. CNH fictícia sem RG não herdou o número da habilitação. Amostras sem dados retornaram zero campos. Sem assinatura, pagamento ou protocolo. Preservadas as modalidades locais.
+
+# 2026-12-16 - Resultado antes da contratação Itaú
+- Codex em codex/itau-modalidades. Integrado à main local, conciliado com 0eee9b7 e conferido em http://localhost:3000. Em charge-analysis.js, index.html e styles.css, a análise exibe primeiro a estimativa e seus limites. Ver opções de contratação abre a comparação. Voltar preserva os dados. A escolha da rede abre diretamente os documentos e a compra confirmada abre o download. Atualizados testes e documentação Itaú.
+- 166 testes passaram. Chromium em 320, 390, 768, 1366 e 1600 px, navegação por teclado, ida e volta sem checkout e PDF de pagamento simulado. Banco e autenticação ativos. Sem cobrança, envio de dados de cliente, push ou deploy desta revisão.
+- Tutorial v4 com 2min29,5s e trecho de 23,9s em outputs/tutorial-cobrancas. Conferidos 4.485 quadros na decodificação, 50 legendas, 8 capítulos e transições de voz. Git diff --check limpo. Pendente de publicação junto com as modalidades após revisão jurídica e homologação do pagamento.
+
+# 2026-12-16 - Escolha entre relatório e rede credenciada no Itaú
+- Codex em codex/itau-modalidades, integrado à main local em http://localhost:3000. Base develop avançada à main 82fe768 e conciliada com os canais e a petição de 0a173b0. Tela, FAQ e cadastro em charge-analysis.js, itau-faq.js, index.html e styles.css. Em server.mjs e serviços JEC, compra do relatório com download autenticado sem mandato, rede por êxito com cobertura de despesas expressa em novos aceites v5. Anteriores preservados.
+- Tutorial local v3 em outputs/tutorial-cobrancas, 2min25,5s, MP4 1080p com locução, legendas SRT e oito capítulos. Verificação de 4.365 quadros e escuta das transições. Chromium em 320, 390 e 1600 px, teclado, PDF fictício e cadastro sem envio. 803 testes passaram com PGlite e concorrência 2, incluindo repetição dos quatro arquivos interrompidos em concorrência 4. Revalidação de 164 testes após o ajuste da ajuda. Git diff --check limpo.
+- Saúde local, banco e autenticação ativos. Checkout local desativado. Teste isolado com Stripe e BCB simulados validou os dois preços, êxito, bloqueio antes do pagamento e acesso entre contas negado. Sem cobrança ou protocolo real, push ou deploy desta revisão. Próximo passo antes de publicar é revisar com o jurídico a cobertura contratual das custas e sucumbência, confirmar a adesão da rede e homologar o pagamento.
+
+# 2026-12-16 - Canais e petição Itaú publicados
+- Codex. Main local, GitHub e produção em 0a173b0, CI 49891862387 aprovado. Publicação pelo webhook Git do CapRover após expirar a sessão administrativa, usando a imagem 206 como base com verificação de SHA-256 dos quatro PDFs privados. Conservar essa base até a próxima montagem completa com Git LFS. Nenhuma alteração no banco ou nas credenciais.
+- 100 testes no checkout isolado. Após 502 transitório, HTTP 200, banco pronto e autenticação ativa. Smoke de produção aprovado, 40 arquivos públicos idênticos ao Git, 12 rotas privadas verificadas, dois e-mails e telefones conferidos. Prévia e PDF protegidos por login. Nenhum caso real submetido. Edição paralela de modalidades preservada fora da entrega.
 
 # 2026-12-15 - Revisão da petição Itaú de 16/11/2026
 - Codex em codex/itau-peticao-novembro. Comparação com o PDF enviado, modelos do JEC, montagem, impressão e testes. Base develop avançada à main 82fe768. Integrado à main local na porta 3000. server.mjs e serviços JEC usam o PDF de 16/11 na contratação com advogado, com os três recortes do acordo, pedidos conforme provas e honorários conforme contrato. Protocolo próprio e PDFs arquivados preservados.

@@ -888,7 +888,7 @@ export function createStripeBillingService({
       mode:'payment',customer_email:authContext.user.email,locale:'pt-BR',integration_identifier:config.integrationIdentifier,
       success_url:`${config.appUrl}/?certificate_order=${order.id}#${order.flow==='seller'?order.segment:'emissao-certidoes'}`,
       cancel_url:`${config.appUrl}/?certificate_order=${order.id}&certificate_cancelled=1#${order.flow==='seller'?order.segment:'emissao-certidoes'}`,
-      line_items:[{quantity:1,price_data:{currency:'brl',unit_amount:order.amountCents,product_data:{name:order.flow==='seller'?'Audita — análise documental':'Audita — certidões e consultas selecionadas'}}}],metadata,payment_intent_data:{metadata},
+      line_items:[{quantity:1,price_data:{currency:'brl',unit_amount:order.amountCents,product_data:{name:order.pack>1?`Audita — pacote de ${order.pack} análises documentais (primeira incluída)`:order.flow==='seller'?'Audita — análise documental':'Audita — certidões e consultas selecionadas'}}}],metadata,payment_intent_data:{metadata},
     },{idempotencyKey:`audita-certificates-${order.id}`});
     return {id:session.id,url:session.url,expiresAt:session.expires_at};
   }

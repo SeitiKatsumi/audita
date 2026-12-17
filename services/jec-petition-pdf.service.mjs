@@ -93,7 +93,7 @@ export function validatePowerOfAttorneyAcceptance({
     statement: terms?.mode === "fixed"
       ? POWER_OF_ATTORNEY_ACCEPTANCE_TEXT.replace("Honorários de Êxito", "Honorários Fixos")
       : POWER_OF_ATTORNEY_ACCEPTANCE_TEXT,
-    version: terms ? "2026-12-14-contract-4" : POWER_OF_ATTORNEY_ACCEPTANCE_VERSION,
+    version: terms?.costsCovered ? "2026-12-16-contract-5" : terms ? "2026-12-14-contract-4" : POWER_OF_ATTORNEY_ACCEPTANCE_VERSION,
     ...(terms && { contract: terms }),
   };
 }
@@ -444,6 +444,10 @@ export function buildJecPetitionHtml(prepared) {
           .map(({ html }) => html)
           .join("\n")}</section>`,
       ].join("\n");
+  return renderJecDocument(prepared, content);
+}
+
+function renderJecDocument(prepared, content) {
   const modelLabel = escapeHtml(
     prepared.template?.label || "Relatório Técnico de Auditoria",
   );
@@ -503,9 +507,8 @@ export function buildJecPetitionHtml(prepared) {
         break-inside: avoid;
         page-break-inside: avoid;
       }
+      main + .audit-calculation-report { break-before: page; page-break-before: always; }
       .audit-calculation-report {
-        break-before: page;
-        page-break-before: always;
         color: #13283d;
         font-family: Arial, Helvetica, sans-serif;
         font-size: 8.5pt;
@@ -649,7 +652,7 @@ export function buildJecPetitionHtml(prepared) {
     </style>
   </head>
   <body>
-    <main>${content}</main>
+    ${content ? `<main>${content}</main>` : ""}
     ${calculationReport}
   </body>
 </html>`;
@@ -668,10 +671,19 @@ export async function createJecPetitionPdf(
     throw error;
   }
 
+  return renderJecPdf(buildJecPetitionHtml(prepared), prepared.template?.revision, launch);
+}
+
+export async function createItauReportPdf(calculationReport, { launch = launchJecPdfBrowser } = {}) {
+  if (!calculationReport?.items?.length) throw new Error("itau_report_missing");
+  return renderJecPdf(renderJecDocument({ calculationReport }), false, launch);
+}
+
+async function renderJecPdf(html, revision, launch) {
   const browser = await launch({ headless: true });
   try {
     const page = await browser.newPage();
-    await page.setContent(buildJecPetitionHtml(prepared), {
+    await page.setContent(html, {
       waitUntil: "load",
     });
     await page.emulateMedia({ media: "print" });
@@ -683,7 +695,7 @@ export async function createJecPetitionPdf(
       headerTemplate: "<span></span>",
       footerTemplate: `
         <div style="width:100%;padding:0 22mm 6mm 30mm;font:8px Arial,sans-serif;color:#667085;display:flex;justify-content:space-between;">
-          <span>${prepared.template?.revision ? "Minuta de petição e relatório" : "Relatório Técnico"} - IA AUDITA - revisar antes do protocolo</span>
+          <span>${revision ? "Minuta de petição e relatório" : "Relatório Técnico"} - IA AUDITA - revisar antes do protocolo</span>
           <span><span class="pageNumber"></span>/<span class="totalPages"></span></span>
         </div>
       `,

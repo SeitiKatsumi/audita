@@ -24,8 +24,8 @@ margem quando Direct Data, OpenAI, ONR ou outro provedor alterar precos.
 O Standard inclui acesso à plataforma, chat com a IA Audita, análise de documentos e simulação Itaú.
 A contratação posterior é separada e oferece duas alternativas, sem cumular cobranças.
 
-- Preço fixo de R$ 999,00 em pagamento único no cartão, sem percentual adicional sobre o resultado. Assinantes ativos da IA Audita têm 50% de desconto e pagam R$ 499,50. Inclui o Standard vigente mensal ou anual. O Experimente e o acesso de teste não dão desconto.
-- Por êxito, sem entrada nem tarifa da Audita pelo processo, com honorários de 30% apenas sobre os valores efetivamente recebidos. O contrato distingue despesas judiciais e obrigações perante terceiros.
+- Compra do relatório técnico em PDF por R$ 999,00 em pagamento único no cartão, sem percentual adicional sobre o resultado. Assinantes ativos da IA Audita têm 50% de desconto e pagam R$ 499,50. Inclui o Standard vigente mensal ou anual. O Experimente e o acesso de teste não dão desconto.
+- Por êxito, sem entrada nem tarifa da Audita pelo processo, com honorários de 30% apenas sobre os valores efetivamente recebidos. O advogado credenciado assume os custos do processo mesmo sem êxito. A cobertura contratual não é uma isenção judicial e não abrange multa pessoal por má-fé.
 
 O modo demonstrativo deve permanecer desligado quando a integracao Stripe for
 ativada. Assinaturas antigas com `provider=demo` nao concedem acesso quando
@@ -46,7 +46,7 @@ de cada consulta no painel administrativo.
 
 - Chat, orientacao e historico fazem parte da assinatura Standard.
 - O fluxo Itau permanece aberto ate a analise dos anexos.
-- Após a simulação Itaú, o cliente escolhe preço fixo ou êxito para avançar. A escolha não substitui o aceite e a assinatura.
+- Após a simulação Itaú, o cliente escolhe preço fixo ou êxito para avançar. A compra permite baixar o relatório sem procuração. O atendimento pela rede requer aceite e assinatura.
 - Acesso tester e temporario/administrativo, auditavel e revogavel; nao e uma
   assinatura Stripe.
 - Uma operacao paga deve mostrar o custo em creditos antes da confirmacao.

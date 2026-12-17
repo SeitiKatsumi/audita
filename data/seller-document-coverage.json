@@ -767,6 +767,20 @@
       "evidenceKind": "official_certificate"
     },
     {
+      "id": "agrolitics-imoveis-rurais",
+      "label": "Vínculos com imóveis rurais por CPF",
+      "category": "Imóveis rurais",
+      "scope": "Brasil",
+      "provider": "agrolitics",
+      "endpoint": "AgroliticsImoveisRurais",
+      "params": {},
+      "costBrl": 3.85,
+      "manualOnly": true,
+      "kind": "data",
+      "documentTypes": ["cpf"],
+      "limitation": "Consulta informativa da Agrolitics, limitada a imóveis com CAR. Não comprova domínio, regularidade ambiental nem ausência de bens."
+    },
+    {
       "id": "vinculos",
       "label": "Vínculos empresariais por CPF",
       "category": "Empresas",

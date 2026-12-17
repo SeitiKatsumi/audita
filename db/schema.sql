@@ -715,3 +715,16 @@ WHERE NOT EXISTS (
   FROM audita_reports
   WHERE tenant_id = (SELECT id FROM audita_tenants WHERE slug = 'elevenmind-staging')
 );
+
+-- Uma compra confirmada já financia a primeira análise.
+CREATE TABLE IF NOT EXISTS audita_analysis_packs (
+  order_id UUID PRIMARY KEY,
+  tenant_id BIGINT NOT NULL REFERENCES audita_tenants(id),
+  user_id BIGINT NOT NULL REFERENCES audita_users(id),
+  quantity INTEGER NOT NULL CHECK (quantity IN (50,100)),
+  remaining INTEGER NOT NULL CHECK (remaining >= 0 AND remaining < quantity),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  revoked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS audita_analysis_available
+  ON audita_analysis_packs(tenant_id,user_id,created_at) WHERE remaining>0 AND revoked_at IS NULL;

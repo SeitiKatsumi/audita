@@ -134,7 +134,7 @@ export function resolveItauContract(contract) {
   if (contract === undefined) return undefined;
   const { fullPrice, subscriberPrice, discountPercent, successFeePercent } = ITAU_CHARGE_PRICING;
   if (contract?.mode === "success" && [undefined, 0].includes(contract.priceCents)) {
-    return { mode: "success", successFeePercent };
+    return { mode: "success", successFeePercent, costsCovered: true };
   }
   if (contract?.mode === "fixed" && [fullPrice.cents, subscriberPrice.cents].includes(contract.priceCents)) {
     return {
@@ -181,7 +181,23 @@ export function itauContractParagraphs(contract) {
     "12.3.": "Em caso de encerramento antecipado, eventuais honorários proporcionais ao trabalho realizado dependerão da efetiva recuperação de valores, inclusive posterior, nos termos da Cláusula 5.",
     "12.4.": "Nenhum honorário contratual incidirá sobre estimativas ou quantias não recebidas.",
   };
+  if (!fixed && contract.costsCovered) {
+    // Os aceites anteriores não têm esta cobertura. Preserve o texto assinado nesses casos.
+    Object.assign(revisions, {
+      "2.4.": "O ADVOGADO avaliará a viabilidade da ação. Se não recomendar o ajuizamento, explicará os motivos ao CLIENTE, sem cobrança.",
+      "5.5.": "Não há compra separada do relatório nem adiantamento de despesas pelo CLIENTE. Se o CLIENTE não receber valores, nada pagará pelos serviços ou custos do processo.",
+      "6.3.": "Uma decisão judicial pode atribuir custas ou honorários de sucumbência ao CLIENTE. Este contrato não vincula o juízo ou terceiros. Entre as partes, o ADVOGADO assume esses valores conforme a Cláusula 7.",
+      "7.1.": "O ADVOGADO credenciado assume, com ou sem êxito, todas as custas judiciais e despesas necessárias ao processo contratado, inclusive taxas, perícias, diligências, preparo de recursos e eventual sucumbência devida à parte contrária.",
+      "7.2.": "O ADVOGADO pagará essas despesas sem exigir adiantamento, reembolso ou desconto do crédito do CLIENTE. Se o CLIENTE for cobrado diretamente, deverá avisar o ADVOGADO para que providencie o pagamento no prazo ou restitua integralmente o valor pago.",
+      "7.3.": "Multas pessoais impostas ao CLIENTE por má-fé não são custos do processo cobertos por este contrato.",
+      "9.3.": "O ADVOGADO prestará contas dos valores recebidos, dos honorários contratados e do saldo a repassar ao CLIENTE, sem descontar despesas.",
+      "12.5.": "Não haverá reembolso de despesas pelo CLIENTE, mesmo em caso de encerramento antecipado.",
+    });
+  }
   return paragraphs.map(line => {
+    if (contract.costsCovered && line.startsWith("g) pagar as despesas")) {
+      return "g) informar prontamente ao ADVOGADO qualquer cobrança relativa ao processo.";
+    }
     const number = line.split(" ", 1)[0];
     return revisions[number] ? `${number} ${revisions[number]}` : line;
   });

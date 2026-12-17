@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { queryRuralProperties, ruralEndpoint } from "./agrolitics.service.mjs";
 import { directDataFailureDetail } from './direct-data-errors.mjs';
 import { isValidDocument, normalizeDocument } from "./audit.service.mjs";
 
@@ -64,8 +65,9 @@ function providerFailed(payload) {
 }
 
 function normalizeParameters(endpoint, input) {
-  const definition = ENDPOINTS[endpoint];
-  if (!Object.hasOwn(ENDPOINTS, endpoint)) return { reason: "unsupported_endpoint" };
+  const definition = endpoint === ruralEndpoint ? { parameters: ["CPF"] } :
+    Object.hasOwn(ENDPOINTS, endpoint) ? ENDPOINTS[endpoint] : null;
+  if (!definition) return { reason: "unsupported_endpoint" };
   if (!input || typeof input !== "object" || Array.isArray(input)) return { reason: "invalid_parameters" };
   const parameters = {};
   for (const key of Object.keys(input).sort()) {
@@ -113,6 +115,8 @@ export function createDirectDataSellerService({
 } = {}) {
   const enabled = String(env.DIRECT_DATA_SELLER_ENABLED || "false").toLowerCase() === "true";
   const token = text(env.DIRECT_DATA_TOKEN);
+  const key = text(env.AGROLITICS_API_KEY);
+  const agroliticsConfigured = env.AGROLITICS_ENABLED === "true" && Boolean(key && key !== "change-me");
   let baseUrl;
   try {
     const candidate = new URL(env.DIRECT_DATA_API_BASE_URL || "https://apiv3.directd.com.br/api");
@@ -131,7 +135,7 @@ export function createDirectDataSellerService({
   const cacheLimit = positiveInteger(env.DIRECT_DATA_SELLER_CACHE_MAX_ENTRIES, 1000);
 
   function getStatus() {
-    return { enabled, configured: Boolean(enabled && token && token !== "change-me" && baseUrl), provider: "Direct Data", endpoints: [...DIRECT_DATA_SELLER_ENDPOINTS], creditCost, mode: "paid_read_only", retryPolicy: "manual_after_provider_history_check", idempotencyScope: "process" };
+    return { enabled, agroliticsConfigured, configured: Boolean(enabled && token && token !== "change-me" && baseUrl), provider: "Direct Data", endpoints: [...DIRECT_DATA_SELLER_ENDPOINTS], creditCost, mode: "paid_read_only", retryPolicy: "manual_after_provider_history_check", idempotencyScope: "process" };
   }
 
   async function fetchProvider(endpoint, parameters, requestTimeoutMs = timeoutMs) {
@@ -161,7 +165,16 @@ export function createDirectDataSellerService({
     let providerReference = "";
     let reply;
     const failure = (reason, providerStatus) => ({ failed: true, status: "failed", reason, providerStatus, providerReference, providerRequestSubmitted: true, billingVerificationRequired: true, configuration });
-    try {
+    const rural = request.endpoint === ruralEndpoint;
+    if (rural) {
+      const response = await queryRuralProperties(request.parameters.CPF, { key, fetchImpl, delay });
+      providerReference = response.providerReference;
+      reply = response.reason ? failure(response.reason) : {
+        result: { status: "success", provider: "Agrolitics", endpoint: request.endpoint, providerReference,
+          queriedAt: now().toISOString(), payload: { retorno: response.retorno } },
+        configuration,
+      };
+    } else try {
       // Global GET option documented in OpenAPI info.description, outside endpoint parameters.
       let response = await fetchProvider(request.endpoint, { ...request.parameters, Async: "Habilitar" });
       providerReference = text(field(field(response.payload, "metaDados"), "consultaUid") || field(response.payload, "consultaUid"));
@@ -196,7 +209,7 @@ export function createDirectDataSellerService({
     const providerSucceeded = Boolean(reply.result);
     if (providerSucceeded && creditsService && authContext.paidCertificateOrder !== true) {
       try {
-        const charge = await creditsService.consume(authContext, { amount: creditCost, referenceId: providerReference || `seller:${text(authContext.user?.id || authContext.userId)}:${request.requestId}`, operation: "direct_data_seller_document", metadata: { endpoint: request.endpoint, uf: request.parameters.UF || "", region: request.parameters.REGIAO || "" } });
+        const charge = await creditsService.consume(authContext, { amount: creditCost, referenceId: providerReference || `seller:${text(authContext.user?.id || authContext.userId)}:${request.requestId}`, operation: rural ? "agrolitics_rural_properties" : "direct_data_seller_document", metadata: { endpoint: request.endpoint, uf: request.parameters.UF || "", region: request.parameters.REGIAO || "" } });
         if (!charge.ok) reply = { ...reply, insufficientCredits: true, reason: "insufficient_credits", creditCost, wallet: charge.wallet, providerCompleted: true, providerRequestSubmitted: true };
         else reply.result.wallet = charge.wallet;
       } catch {
@@ -205,7 +218,7 @@ export function createDirectDataSellerService({
     }
     if (typeof recordApiUsage === "function") {
       try {
-        await recordApiUsage(authContext, { provider: "directdata", service: request.endpoint, operation: "seller_document_query", status: providerSucceeded ? "success" : "failed", requestCount: 1, quantity: providerSucceeded ? 1 : 0, unitName: "consulta", referenceId: providerReference || request.requestId, actualCost: null, currency: "BRL", metadata: { endpoint: request.endpoint, estimatedCostBrl: request.estimatedCostBrl, uf: request.parameters.UF || "", region: request.parameters.REGIAO || "" } });
+        await recordApiUsage(authContext, { provider: rural ? "agrolitics" : "directdata", service: request.endpoint, operation: "seller_document_query", status: providerSucceeded ? "success" : "failed", requestCount: 1, quantity: providerSucceeded ? 1 : 0, unitName: "consulta", referenceId: providerReference || request.requestId, actualCost: null, currency: "BRL", metadata: { endpoint: request.endpoint, estimatedCostBrl: request.estimatedCostBrl, uf: request.parameters.UF || "", region: request.parameters.REGIAO || "" } });
       } catch { /* Usage recording must not trigger another paid request. */ }
     }
     return reply;
@@ -241,7 +254,9 @@ export function createDirectDataSellerService({
     if (normalized.reason) return invalid(normalized.reason);
     const estimatedCostBrl = input.estimatedCostBrl == null ? null : Number(input.estimatedCostBrl);
     if (estimatedCostBrl !== null && (!Number.isFinite(estimatedCostBrl) || estimatedCostBrl < 0)) return invalid("invalid_estimated_cost");
-    if (!configuration.configured) return { unavailable: true, reason: enabled ? "direct_data_configuration_missing" : "direct_data_seller_disabled", configuration };
+    if (endpoint === ruralEndpoint) {
+      if (!agroliticsConfigured) return { unavailable: true, reason: "agrolitics_unavailable", configuration };
+    } else if (!configuration.configured) return { unavailable: true, reason: enabled ? "direct_data_configuration_missing" : "direct_data_seller_disabled", configuration };
     const request = { requestId, endpoint, parameters: normalized.parameters, estimatedCostBrl };
     const cacheKey = JSON.stringify([tenantId, userId, requestId]);
     const fingerprint = crypto.createHash("sha256").update(JSON.stringify(request)).digest("hex");

@@ -50,6 +50,7 @@ import {
   normalizeSellerInput,
 } from "./services/seller-analysis.service.mjs";
 import { collect as collectSellerCompany } from './collectors/receita-federal.collector.mjs';
+import { analysisSource, analysisQuote, billableStates } from './analysis-segments.js';
 import { sellerStatePlans, sellerQueriesForState } from './services/seller-state-plan.mjs';
 import { createApiUsageService } from "./services/api-usage.service.mjs";
 import { createOpenAIOfficialUsageService } from "./services/openai-official-usage.service.mjs";
@@ -107,12 +108,14 @@ import {
   getJecManualFilingGuide,
   getJecPortal,
   listJecPortals,
+  buildCalculationReport,
   prepareJecPetition,
 } from "./services/jec-petition.service.mjs";
 import {
   appendJecPetitionAttachments,
   createLegalServicesAgreementPdf,
   createPowerOfAttorneyPdf,
+  createItauReportPdf,
   createJecPetitionPdf,
   validatePowerOfAttorneyAcceptance,
 } from "./services/jec-petition-pdf.service.mjs";
@@ -1423,7 +1426,7 @@ async function readJecPetitionPdfRequest(request) {
   };
 }
 
-async function resolveItauSubmission(body, authContext) {
+async function resolveItauSubmission(body, authContext, { reportOnly = false } = {}) {
   const auth = { tenantId: authContext.tenantId, userId: authContext.user?.id };
   const invalid = () => {
     throw Object.assign(new Error("Confira a modalidade e reabra a análise antes de assinar."), { code: "JEC_CONTRACT_INVALID" });
@@ -1441,6 +1444,7 @@ async function resolveItauSubmission(body, authContext) {
   const cases = ids.map(id => itauRefundService.getCase(id, auth).case);
   if (cases.some(item => !item)) invalid();
   const mode = body.contractMode;
+  if ((mode === "fixed") !== reportOnly) invalid();
   let contract;
   if (mode === "success" || mode === "fixed") {
     const group = JSON.stringify(ids);
@@ -1841,7 +1845,7 @@ const stripeBillingService = createStripeBillingService({
   onProcessSearchPaymentEvent: event => processOnlinePayments.paymentEvent(event),
 });
 const certificatePricingService=createCertificatePricingService({getDb:()=>({pool,dbReady}),catalog:()=>[
-  ...getSellerDocumentCoverage({configured:true}).queries.map(q=>({key:q.id,label:q.label,costBrl:q.costBrl})),
+  ...getSellerDocumentCoverage({...directDataSellerService.getStatus(),configured:true}).queries.map(q=>({key:q.id,label:q.label,costBrl:q.costBrl})),
   ...getAutonomousCertificateCoverage(directDataCertificatesService.getStatus()).certificates.map(c=>({key:c.id||c.uf+':'+c.type,label:c.uf+' · '+c.type,costBrl:c.provider==='direct_data'?directDataCertificatesService.getStatus().pdfTotalCostBrl||.54:0}))
 ]});
 const certificateOrderService=createCertificateOrderService({getDb:()=>({pool,dbReady}),getPricing:async()=>(await certificatePricingService.get()).pricing,
@@ -3761,6 +3765,37 @@ async function handleApi(request, response, pathname) {
     return true;
   }
 
+  if (pathname === "/api/itau-refund/report.pdf" && request.method === "POST") {
+    const auth = await getTenantIdForRequest(request);
+    if (auth.unauthorized || !auth.user?.id) {
+      sendJson(response, 401, { error: "authentication_required" });
+      return true;
+    }
+    try {
+      const { caseIds } = await readJsonBody(request);
+      const { caseData } = await resolveItauSubmission({ caseIds, contractMode: "fixed" }, auth, { reportOnly: true });
+      const calculation = await buildJecPetitionCalculation(caseData);
+      const report = calculation && buildCalculationReport(calculation);
+      if (!report) {
+        sendJson(response, 503, { error: "itau_report_calculation_unavailable" });
+        return true;
+      }
+      const pdf = await createItauReportPdf(report);
+      response.writeHead(200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'attachment; filename="relatorio-audita.pdf"',
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Length": pdf.length,
+      });
+      response.end(pdf);
+    } catch (error) {
+      const denied = error.code === "JEC_CONTRACT_INVALID";
+      sendJson(response, denied ? 403 : 500, { error: denied ? "itau_report_access_denied" : "itau_report_failed" });
+    }
+    return true;
+  }
+
   if (pathname === "/api/itau-refund/checkout" && request.method === "POST") {
     try {
       const authContext = await getTenantIdForRequest(request);
@@ -4139,8 +4174,11 @@ async function handleApi(request, response, pathname) {
   if (await processOnlineRoute(request, response)) return true;
 
   if (pathname === "/api/seller-analysis/coverage" && request.method === "GET") {
-    const benefits=await certificateBenefits(await getTenantIdForRequest(request));
-    const coverage = {
+    const actor=await getTenantIdForRequest(request);
+    const benefits=await certificateBenefits(actor);
+    const analysisBalance=await certificateOrderService.balance?.(actor) || 0;
+    response.setHeader('Cache-Control','private, no-store');
+    const coverage = { analysisBalance,
       aiReady: sellerReviewService.ready(),
       ...getAutonomousCertificateCoverage(directDataCertificatesService.getStatus()),
       sellerSources: getSellerDocumentCoverage(directDataSellerService.getStatus()),
@@ -4169,8 +4207,12 @@ async function handleApi(request, response, pathname) {
         return true;
       }
 
+      const pack=body.pack??0;
+      if(![0,1,50,100].includes(pack) || (pack && (body.flow!=='seller'||body.automatic!==true||pathname!=='/api/seller-analysis'))) {
+        sendJson(response,400,{error:'invalid_analysis_pack'});return true;
+      }
       let autonomousPlan = null;
-      let statePlan = null;
+      let statePlan = null,chargedStates;
       let needsBirthDate = false;
       const documentType = sellerInput.documentType || 'cpf';
       const document = sellerInput.document || sellerInput.cpf;
@@ -4185,8 +4227,17 @@ async function handleApi(request, response, pathname) {
         if(!statePlan || (body.municipality && !statePlan.municipalities.includes(body.municipality))) {
           sendJson(response,400,{error:'invalid_seller_state'}); return true;
         }
-        body.ufs=body.states.filter(uf=>available.find(s=>s.uf===uf).certificateCount);
-        body.sellerQueries=[...new Set(body.states.flatMap(uf=>sellerQueriesForState(coverage.sellerSources.queries,uf,documentType,uf===body.state?body.municipality||'':'').filter(q=>!q.manualOnly).map(item=>item.id)))];
+        if(pack && body.states.length!==1){sendJson(response,400,{error:'single_state_required'});return true;}
+        const applies=item=>analysisSource(sellerInput.segment,item,body.rural===true&&!isCompany);
+        const courts=coverage.certificates.filter(c=>body.states.includes(c.uf)&&c.documentTypes.includes(documentType)&&applies(c));
+        body.courtCertificates=courts.map(c=>c.id);
+        body.ufs=[...new Set(courts.map(c=>c.uf))];
+        body.sellerQueries=[...new Set(body.states.flatMap(uf=>sellerQueriesForState(coverage.sellerSources.queries,uf,documentType,uf===body.state?body.municipality||'':'').filter(applies).map(item=>item.id)))];
+        if(body.rural===true&&!body.sellerQueries.includes('agrolitics-imoveis-rurais')){
+          sendJson(response,400,{error:'rural_source_unavailable'});return true;
+        }
+        if(!body.ufs.length&&!body.sellerQueries.length){sendJson(response,503,{error:'no_market_sources'});return true;}
+        chargedStates=billableStates(body.states,available,coverage.sellerSources.queries.filter(q=>body.sellerQueries.includes(q.id)),courts);
         body.companyCnpjs=isCompany?[document]:[];
       }
       if (body.flow !== 'certificates' && body.aiConsent === true && !sellerReviewService.ready()) {
@@ -4199,10 +4250,11 @@ async function handleApi(request, response, pathname) {
         try {
           if (!Array.isArray(body.ufs)) throw new Error("invalid_ufs");
           if (body.ufs.length) {
-            autonomousPlan = planAutonomousCertificates(body.ufs, directDataCertificatesService.getStatus(), body.flow==='certificates'?body.courtCertificates:undefined, documentType);
+            autonomousPlan = planAutonomousCertificates(body.ufs, directDataCertificatesService.getStatus(), body.flow==='certificates'||statePlan?body.courtCertificates:undefined, documentType);
           }
           if (!Array.isArray(companyCnpjs) || companyCnpjs.length > 5 || companyCnpjs.some((value) => !validateCnpj(value))) throw new Error("invalid_company_cnpjs");
           sellerDocumentPlan = planSellerDocuments(body.sellerQueries || [], directDataSellerService.getStatus(), companyCnpjs);
+          if (sellerDocumentPlan.queries.some(item=>item.provider==='agrolitics') && !(statePlan && body.rural===true && !isCompany && sellerInput.segment==='analise-vendedor')) throw new Error('invalid_rural_selection');
           if (sellerDocumentPlan.queries.some(item => !item.documentTypes.includes(documentType) && !(documentType === 'cpf' && companyCnpjs.length && item.documentTypes.includes('cnpj')))) throw new Error('unsupported_seller_document_type');
           if (body.flow === 'certificates' && (sellerDocumentPlan.queries.some(item => !['certificate','data'].includes(item.kind)) || (!autonomousPlan && !sellerDocumentPlan.queries.length))) throw new Error('invalid_certificate_selection');
           if (!autonomousPlan && !sellerDocumentPlan.queries.length && !companyCnpjs.length) throw new Error("empty_selection");
@@ -4309,13 +4361,13 @@ async function handleApi(request, response, pathname) {
         Object.assign(request.body.extraFields, {
           sellerQueries: sellerDocumentPlan.queries.map((item) => item.id),
           companyCnpjs, authorizationConfirmed: true, paidQueryConfirmed: body.paidQueryConfirmed === true,
-          ...(statePlan ? {sellerState:statePlan.uf,sellerStates:body.states,discoverCompanies:statePlan.discoversCompanies} : {}),
+          ...(statePlan ? {sellerState:statePlan.uf,sellerStates:body.states,discoverCompanies:statePlan.discoversCompanies&&body.sellerQueries.includes('vinculos')} : {}),
         });
         request.body.extraFields.stateCourtFields.birthDate = String(body.birthDate || "").split("-").reverse().join("/");
       }
       if (autonomousPlan) {
         request.body.extraFields.autonomousUfs = body.ufs;
-        if(body.flow==='certificates'&&body.courtCertificates!==undefined)request.body.extraFields.autonomousCertificates=body.courtCertificates;
+        if((body.flow==='certificates'||statePlan)&&body.courtCertificates!==undefined)request.body.extraFields.autonomousCertificates=body.courtCertificates;
         request.body.extraFields.paidQueryConfirmed = body.paidQueryConfirmed === true;
         Object.assign(request.body.extraFields.stateCourtFields, {
           email: String(body.email || "").trim().slice(0, 180),
@@ -4331,18 +4383,19 @@ async function handleApi(request, response, pathname) {
         const benefits=await certificateBenefits(authContext);
         const costs=[...(autonomousPlan?.certificates||[]).map(c=>({key:c.id||c.uf+':'+c.type,costBrl:c.provider==='direct_data'?directDataCertificatesService.getStatus().pdfTotalCostBrl||.54:0})),...(sellerDocumentPlan?.queries||[]).flatMap(q=>Array(q.documentTypes.includes('cpf')?1:companyCnpjs.length).fill({key:q.id,costBrl:Number(q.costBrl)}))];
         if(!costs.length)costs.push(0);
-        const quote=certificateQuote(costs,benefits.subscriber,await certificateOrderService.pricing?.());
+        const pricing=await certificateOrderService.pricing?.();
+        const quote=statePlan?analysisQuote(sellerInput.segment,chargedStates,benefits.subscriber,pricing,pack):certificateQuote(costs,benefits.subscriber,pricing);
         const catalog=billingConfiguration();
         const testBypassAvailable=body.flow==='certificates'&&certificateOrderService.testBypassEnabled?.()===true;
         if(!certificateOrderService.ready()||quote.amountCents>0&&!benefits.complimentary&&!testBypassAvailable&&(!catalog.checkoutReady||!catalog.webhookReady)) {
           sendJson(response,503,{error:'billing_not_configured',message:'O pagamento está temporariamente indisponível. Nenhuma emissão foi iniciada.'});return true;
         }
-        const order=await certificateOrderService.create(authContext,request.body,{providerCostBrl,costs,...benefits,documentCount:(autonomousPlan?.certificates.length||0)+(sellerDocumentPlan?.queries.length||0)||1});
+        const order=await certificateOrderService.create(authContext,request.body,{providerCostBrl,costs,...benefits,chargedStates,pack,redemptionId:body.redemptionId,documentCount:(autonomousPlan?.certificates.length||0)+(sellerDocumentPlan?.queries.length||0)||1});
         sendJson(response,202,{...order,checkoutRequired:order.status!=='started',identityEnriched});return true;
       }
     } catch (error) {
       sendJson(response, error.statusCode || error.status || 500, {
-        error: "seller_analysis_start_failed",
+        error: error.code==='analysis_balance_empty'?'analysis_balance_empty':"seller_analysis_start_failed",
         message: 'Não foi possível preparar a consulta. Tente novamente ou contate a equipe.',
       });
     }

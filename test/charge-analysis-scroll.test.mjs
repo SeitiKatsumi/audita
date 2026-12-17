@@ -15,7 +15,12 @@ test('analysis scroll targets processing even for a queued chat scroll; reduced 
  context.scrollLatestMessage({lastElementChild:message});state.screen='analyzing';frames.shift()();
  assert.deepEqual(calls.pop(),['panel','center','smooth']);
  context.prefersReducedMotion=true;context.scrollLatestMessage(null);frames.shift()();assert.deepEqual(calls.pop(),['panel','center','auto']);
- state.screen='result';context.scrollLatestMessage({lastElementChild:message});frames.shift()();assert.deepEqual(calls.pop(),['message','end','auto']);
+ for (const screen of ['result', 'paywall']) {
+   state.screen=screen;
+   context.scrollLatestMessage({lastElementChild:message});
+   frames.shift()();
+   assert.deepEqual(calls.pop(),['message','start','auto']);
+ }
  body.dataset.activePage='home';context.scrollLatestMessage(null);frames.shift()();assert.equal(calls.length,0);
 });
 

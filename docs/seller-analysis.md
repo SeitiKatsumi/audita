@@ -174,5 +174,35 @@ As regras globais ficam em audita_certificate_pricing, com revisão e último ed
 ## 2026-10-21 — Certidões conjuntas federais
 Emissão e nove análises compartilham os novos itens rfb-pgfn-cpf/rfb-pgfn-cnpj, com PDF obrigatório, nascimento do CPF por enriquecimento/fallback e CNPJ sem campos pessoais. Nacionais não repetem por UF; consultas de empresas vinculadas preservam titular e custo próprio. Integração local testada com dados fictícios, homologação real pendente. Consulte seller-document-coverage.md para condições e estimativas.
 
+## Vínculos rurais por CPF, 17/12/2026
+
+A [consulta de imóveis rurais da Agrolitics](https://agrolitics.com.br/apis/imoveis-rurais-por-cpf) usa chave própria. A Audita não envia a credencial Direct Data a esse fornecedor. A opção rural na análise do vendedor exige CPF e seleção explícita. Cada CPF custa R$ 3,85 ao preço de referência, mesmo quando o pedido inclui várias UFs. Não há PDF da fonte.
+
+A integração fica desativada por padrão. Antes da oferta comercial, confirme a permissão de incluir os resultados nos relatórios da Audita, considerando os [termos do fornecedor](https://agrolitics.com.br/termos-de-uso) nos itens 7.4 e 9.3.4. Homologue em ambiente de testes com credencial autorizada em `AGROLITICS_API_KEY` e `AGROLITICS_ENABLED=true`. Após homologação, configure as duas variáveis no ambiente de destino e valide a presença de `agrolitics-imoveis-rurais` na cobertura. Para desativar, defina `AGROLITICS_ENABLED=false`.
+
+A Audita confere o CPF retornado e contabiliza os imóveis identificados pelo CAR, os registros retornados e as indicações de titularidade atual nestes registros. O fornecedor limita a resposta a 500 imóveis. Crédito rural e outros vínculos não comprovam domínio. A aplicação conserva apenas as contagens como evidência, sem os nomes dos imóveis, os códigos CAR ou as coordenadas. Em HTTP 202, acompanha o recibo inicial sem repetir a consulta paga. Para executar os testes simulados, use `node --test test/agrolitics.test.mjs`.
+
 ## Auditoria de 23/10/2026 (local)
 Os resultados de consultas e certidoes exibem os dados estruturados recebidos tambem quando ha PDF, com campos restritos omitidos. Certidoes TJ preservam datas, numero, validacao e observacoes. A certidao fiscal SP aceita os dois titulos verificados; documentos com titular/escopo incorretos continuam rejeitados. Mensagens de falha seguras diferenciam os motivos conhecidos. Detalhes e limites em certificate-audit-20261023.md; sem deploy desta rodada.
+
+## Segmentação comercial em 17/12/2026
+
+A simulação usa as 27 UFs e ambos os perfis de titular da cobertura em produção (486 combinações). Em reais, por análise de um titular em uma UF, sem município. O custo considera os preços de consulta cadastrados e PDFs pagos, sem cadastro, novas tentativas, IA, tarifas, impostos, atendimento ou despesas de empresas vinculadas. Não representa margem líquida.
+
+| Análise | Fontes diretas | Custo direto estimado | Avulso | Assinante IA |
+|---|---:|---:|---:|---:|
+| Análise de Vendedor | 5–8 | 8,42–11,34 | 249 | 174,30 |
+| Análise de futuros sócios | 5–8 | 8,42–10,80 | 249 | 174,30 |
+| Análise de fornecedores e prestadores | 3–6 | 4,58–6,20 | 199 | 139,30 |
+| Análise de parceiros comerciais | 4–5 | 5,68–7,52 | 199 | 139,30 |
+| Análise para compra de empresa | 6–11 | 8,96–12,96 | 249 | 174,30 |
+| Diagnóstico CPF/CNPJ | 4–6 | 5,68–6,76 | 179 | 125,30 |
+| Análise documental para locação | 2–3 | 1,08–1,62 | 179 | 125,30 |
+| Documentos para licitações | 2–5 | 1,08–2,70 | 199 | 139,30 |
+| Reavaliação de parceiros | 4–5 | 2,72–3,26 | 199 | 139,30 |
+
+O diagnóstico e a locação são a entrada para uso individual. Fornecedores, parceiros, reavaliação e licitações atendem compras e conformidade. Imóveis, sócios e aquisição de empresa incluem processos detalhados e verificação de vínculos quando aplicável. As consultas de empresas vinculadas ficam limitadas ao cadastro e às fontes federais Receita/PGFN, CNDT e FGTS, até cinco empresas por CPF. Os filtros em analysis-segments.js impedem escolher simultaneamente processos agrupados e completos. Crédito e criminal não fazem parte das seleções automáticas.
+
+Avulso com 39 reais por UF que acrescente fontes. Pacote de 50 análises a 119 reais cada ou 100 a 99 reais cada, sem desconto adicional. O pacote pode combinar as nove finalidades na mesma conta. Cada unidade cobre um titular em uma UF. A primeira análise integra o pagamento e apenas a confirmação do checkout concede o saldo. Resgates são explícitos e usam primeiro o pacote mais antigo. Estorno total informado por charge.refunded bloqueia o saldo remanescente do pedido. Não há assinatura nem renovação do pacote. A emissão de certidões avulsas e os produtos de processos ficam separados.
+
+Em caso de falha após a reserva, repetir a mesma seleção na mesma aba permite retomar o pedido. Pedidos com execução ambígua exigem conferência. Não consultar novamente em caso de dúvida sobre a coleta. Aplicar db/schema.sql antes de iniciar a nova versão.
