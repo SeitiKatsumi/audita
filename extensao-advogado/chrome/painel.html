@@ -67,7 +67,7 @@
       <button id="dfExisting"><strong>Juntar em processo existente</strong><span>Abra os autos no PJe e use os PDFs do escritório.</span></button>
       <button id="dfOwn"><strong>Iniciar com PDF próprio</strong><span>Cadastre um novo processo com dados do escritório.</span></button>
       <button id="dfPractice"><strong>Treinar a juntada</strong><span>Faça o passo a passo com arquivos fictícios, sem acessar o tribunal.</span></button>
-      <p class="note">O guia funciona sem Codex. Você confere o processo, escolhe os arquivos, assina e envia diretamente no PJe.</p>
+      <p class="note">O agente visual usa o Codex. O roteiro manual funciona sem ele. Você escolhe os arquivos, revisa, assina e envia.</p>
     </section>
     <section id="dfGuide" hidden>
       <div class="meta"><strong id="dfTitle"></strong><span class="court" id="dfMode"></span></div>
@@ -78,7 +78,14 @@
         <button id="dfData">Conferir dados para o cadastro</button>
         <dl id="dfValues"></dl>
       </details>
-      <label for="dfStep">Etapa do roteiro</label>
+      <div class="visual">
+        <strong>Codex visual <small>· Piloto</small></strong>
+        <p id="visionHelp"></p>
+        <label id="useCase" hidden><input id="useData" type="checkbox"> Permitir o preenchimento com os dados deste caso</label>
+        <button id="visualAttachment" hidden>Definir tipo e descrição de um anexo</button>
+        <button id="visualStart" class="primary"><svg aria-hidden="true"><use href="#i-cursor"/></svg> Iniciar agente visual</button>
+      </div>
+      <label for="dfStep">Etapa do roteiro manual</label>
       <select id="dfStep"></select>
       <progress id="dfProgress" aria-label="Posição no roteiro"></progress>
       <p id="dfInstruction"></p>
@@ -88,6 +95,13 @@
         <button id="dfNext" class="primary">Próxima orientação</button>
       </div>
       <p class="note">Mudar a etapa só altera o roteiro. Se a tela for diferente, continue manualmente.</p>
+    </section>
+    <section class="visual" id="vision" hidden>
+      <strong>Prévia local · Codex visual</strong>
+      <p>Ao iniciar, a Audita enviará esta imagem e as próximas da aba ao Codex da OpenAI para navegar automaticamente. A ocultação pode deixar dados sigilosos visíveis.</p>
+      <p id="visionScope"></p>
+      <button id="zoom" aria-pressed="false">Ampliar imagem</button>
+      <div><img id="visionImage" alt="Primeira imagem que será enviada ao Codex"></div>
     </section>
     <section id="queue" hidden>
       <div class="row">

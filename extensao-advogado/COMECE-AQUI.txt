@@ -1,4 +1,4 @@
-Audita Advocacia   |   PJe de primeiro grau do TJDFT   |   Piloto 0.6.0
+Audita Advocacia   |   PJe de primeiro grau do TJDFT   |   Piloto 0.7.0
 
 A demonstração de juntada já começa com os autos abertos. Para uma ação nova,
 use uma das opções de inicial. O roteiro ainda precisa ser conferido na sessão
@@ -11,11 +11,22 @@ INSTALAR NO CHROME
 4. Selecione a pasta chrome que contém manifest.json. Fixe a Audita pelo
    ícone de extensões e abra o painel lateral.
    Para atualizar, substitua os arquivos na pasta instalada e clique em
-   Recarregar no cartão da Audita. Confira se aparece a versão 0.6.0.
+   Recarregar no cartão da Audita. Confira se aparece a versão 0.7.0.
    Se o navegador da organização restringir extensões, consulte o administrador.
 
+ATIVAR O AGENTE VISUAL NO WINDOWS
+Instale Node.js 20+ e entre na sua conta no Codex atualizado. Na pasta codex
+do ZIP extraído, execute .\instalar.ps1 pelo PowerShell, inclusive ao atualizar.
+Consulte codex/LEIAME.txt. O uso da IA consome a cota da sua conta.
+
 TREINAR SEM TRIBUNAL
-Abra PJe · Brasília e DF e escolha Treinar a juntada. Avance no roteiro,
+Abra PJe · Brasília e DF e escolha Treinar a juntada. Mantenha a aba fictícia
+ativa e pressione Alt+Shift+V. Clique em Iniciar agente visual. Amplie e revise
+a prévia, depois clique em Compartilhar e iniciar. Acompanhe o cursor e as ações
+até o resultado do treino. Se o atalho não funcionar, confira os atalhos em
+chrome://extensions/shortcuts ou clique no ícone da Audita com a aba ativa.
+
+Se preferir usar apenas o roteiro manual, avance pelas orientações,
 selecione Petição e Arquivo PDF e confirme cada ação. Na tela do treino,
 clique em Adicionar para a peça e repita em Anexos. Aplique o tipo e a
 descrição da certidão fictícia e clique em Conferir treino. A assinatura
@@ -33,7 +44,20 @@ USAR NO PJe
 Abra o PJe pelo roteiro, faça login pessoalmente e conclua a autenticação.
 Com a aba do tribunal ativa, clique em Vincular aba ativa do PJe e autorize
 pje.tjdft.jus.br. Se o tribunal abrir outra aba, confira o processo e vincule
-a nova aba. Mudar a etapa no painel só muda a orientação. Quando um controle
+a nova aba. Para usar a IA, repita o atalho e os dois cliques do treino.
+Para a inicial da fila, marque a opção de usar os dados do caso só depois de
+conferir o cadastro. Para um anexo já enviado por você, use Definir tipo e
+descrição de um anexo e confira o nome exato do arquivo. Inicie outra rodada.
+
+Antes de autorizar, verifique se pode compartilhar a tela com a OpenAI.
+O Codex recebe a primeira imagem e as seguintes da aba durante a rodada
+(até 12 imagens em 6 minutos). As máscaras podem deixar dados visíveis.
+Não autorize com dados sigilosos. Se tiver dúvida, use o roteiro manual.
+A Audita pode clicar em menus e preencher campos. O PJe pode gravar esses
+dados imediatamente. O advogado mantém o controle de login, escolhas
+jurídicas, arquivos, assinatura e protocolo.
+
+Mudar a etapa no painel só muda a orientação. Quando um controle
 não for reconhecido, continue diretamente no portal. Pausar interrompe a ação
 pendente. Encerrar não desfaz registros que o PJe já tenha gravado.
 
@@ -52,6 +76,6 @@ etapa de protocolo da inicial. Guarde o recibo e confira o resultado nos autos
 antes de repetir qualquer operação. Se o atendimento veio da Audita, registre
 o número na Área do advogado. Para acompanhamento, confira o Push no PJe.
 
-O guia do DF e o treino dispensam Codex e Node. O chat livre exige a ponte
-opcional para Windows descrita em codex/LEIAME.txt. Não digite informações
-pessoais, credenciais ou dados de processos no chat.
+O roteiro manual e o treino manual dispensam Codex e Node. O chat livre
+e o agente visual exigem a ponte. Não digite informações pessoais,
+credenciais ou dados de processos no chat.

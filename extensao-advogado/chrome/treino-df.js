@@ -1,3 +1,5 @@
+import { observar } from "./observacao.js";
+import { acaoVisual } from "./acao-visual.js";
 import { portalDF } from "./portal-df.js";
 
 const $ = id => document.getElementById(id);
@@ -34,10 +36,15 @@ $("conferir").onclick = () => {
 
 const tab = await chrome.tabs.getCurrent();
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (sender.url !== chrome.runtime.getURL("painel.html") || message.treinoDF !== true ||
+  if (sender.url !== chrome.runtime.getURL("painel.html") ||
       !tab || message.simulatorTab !== tab.id) return;
   const { request } = message;
-  if (request?.mode !== "juntada" || request.practice !== true) return reply({ stop: "origin" });
+  if (message.visualDF === true && request?.mode === "treino") {
+    const run = request.op === "act" ? acaoVisual : observar;
+    run(request).then(reply, () => reply({ reason:"changed" }));
+    return true;
+  }
+  if (message.treinoDF !== true || request?.mode !== "juntada" || request.practice !== true) return reply({ stop: "origin" });
   if (document.hidden && request.action !== "cancel") return reply({ stop: "inactive" });
   portalDF(request).then(reply, () => reply({ stop: "changed" }));
   return true;

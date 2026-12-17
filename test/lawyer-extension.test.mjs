@@ -25,7 +25,7 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
   page.setDefaultTimeout(12000);
   await page.route("**/*", route => {
     const name = new URL(route.request().url()).pathname.slice(1);
-    if (!["painel.html","painel.css","painel.js","portal.js","portal-df.js","circunscricoes.js","exemplos.js","tribunais.js","audita.png"].includes(name)) return route.abort();
+    if (!["painel.html","painel.css","painel.js","visao.js","acao-visual.js","observacao.js","portal.js","portal-df.js","circunscricoes.js","exemplos.js","tribunais.js","audita.png"].includes(name)) return route.abort();
     return route.fulfill({ path: fileURLToPath(new URL("../extensao-advogado/chrome/" + name, import.meta.url)) });
   });
   await page.addInitScript(() => {

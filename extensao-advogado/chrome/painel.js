@@ -1,3 +1,4 @@
+import { navegarComVisao } from "./visao.js";
 import { portalStep } from "./portal.js";
 import { portalDF } from "./portal-df.js";
 import { consultaDF, orientacaoDF } from "./circunscricoes.js";
@@ -23,6 +24,10 @@ const fieldNames = {
   district: "Bairro", city: "Cidade", uf: "UF", caseValue: "Valor da causa (R$)"
 };
 const reasons = {
+  permission: "Com a aba vinculada ativa, pressione Alt+Shift+V ou clique no ícone da Audita. Depois, inicie o agente.",
+  blocked: "A ação não passou pela verificação de segurança. Confira a tela e avance manualmente.",
+  unchanged: "A tela permaneceu igual. Confira se há uma pendência antes de continuar.",
+  pause: "O Codex precisa da sua intervenção. Confira a etapa, escolha arquivos ou dados pendentes e retome o agente.",
   publicEntry: "O TJSP não exibiu o acesso cível esperado. Confira a conexão e tente novamente.",
   loading: "O portal ainda está carregando. Aguarde a página aparecer e retome.",
   login: "Faça o login, autentique-se ou resolva o desafio no portal. Depois, retome a navegação.",
@@ -214,7 +219,7 @@ async function ask(text) {
   const chat = [...history, { role: "user", text }].slice(-8);
   if (session?.df && session.stage !== "done") {
     // Somente os nomes fixos do roteiro. Nenhum campo ou nome de arquivo acompanha a mensagem.
-    const stage = dfSteps[session.df][$("dfStep").selectedIndex][0];
+    const stage = session.agent ? "Agente visual" : dfSteps[session.df][$("dfStep").selectedIndex][0];
     chat[chat.length-1] = { role: "user", text: ("PJe TJDFT · " + session.df + " · " + stage + "\n" + text).slice(0,2000) };
   }
   const reply = await chrome.runtime.sendNativeMessage(host, { chat, context: context() }).catch(() => null);
@@ -246,6 +251,14 @@ async function ask(text) {
 }
 
 function cancelObservation() {
+  if (session?.agent) {
+    session.agent.abort();
+    session.agent = null;
+    hidePreview();
+    $("dfGuide").hidden = false;
+    $("engineLabel").textContent = "Guia do PJe";
+    $("useData").checked = false;
+  }
   if (session?.dfAction) {
     void sendDF(session, { action: "cancel" }).catch(() => {});
     session.dfAction = false;
@@ -368,7 +381,7 @@ $("continueLocal").onclick = () => trigger("practice");
 $("explain").onclick = () => {
   $("actions").hidePopover();
   if (session?.df && !pendingReply) {
-    response($("dfInstruction").textContent);
+    response(session.agent ? $("detail").textContent : $("dfInstruction").textContent);
     return $("messages").lastElementChild.scrollIntoView();
   }
   if (session && !pendingReply) void ask("Explique a etapa atual, o motivo e o que eu preciso fazer agora.");
@@ -417,7 +430,7 @@ function pause(reason) {
   if (!session || session.stage === "done") return;
   revision++;
   cancelObservation();
-  if (session.practice && reason === "review") {
+  if (session.practice && !session.df && reason === "review") {
     log("Envio bloqueado", "A simulação termina na revisão. Nenhum arquivo sai da extensão.");
     phase("Simulação concluída", "Preenchi os dados de teste e parei na revisão. O botão Protocolar está desativado.", "end", "review");
     return;
@@ -428,7 +441,8 @@ function pause(reason) {
     : session.df && ["changed","expired","loading","origin","login","required"].includes(reason) ? "Confira a tela na aba vinculada. Após resolver a pendência, use novamente a ação desta etapa."
     : reasons[reason] || reasons.unknown;
   log("Navegação pausada", message);
-  phase("Sua vez", message, ["closed","access"].includes(reason) ? "end" : "resume", reason);
+  phase("Sua vez", message, ["closed","access"].includes(reason) ? "end" : "resume", session.df ? null : reason);
+  if (session.df && !$("dfGuide").hidden) requestAnimationFrame(() => $("dfGuide").scrollIntoView({block:"start"}));
   $("continueLocal").hidden = !session.public;
 }
 async function start(job, portal, url) {
@@ -657,6 +671,10 @@ $("dfQueue").onclick = () => trigger("petitions");
 $("dfOwn").onclick = () => startDF("inicial");
 $("dfExisting").onclick = () => startDF("juntada");
 $("dfPractice").onclick = () => startDF("juntada", null, true);
+$("visualAttachment").onclick = () => {
+  renderDF(dfSteps[session.df].findIndex(step => step[2] === "anexo"));
+  $("dfTools").querySelector("button").focus();
+};
 $("dfStep").onchange = () => renderDF($("dfStep").selectedIndex);
 $("dfPrev").onclick = () => renderDF($("dfStep").selectedIndex - 1);
 $("dfNext").onclick = () => {
@@ -679,6 +697,10 @@ async function startDF(df, job = null, practice = false) {
   $("dfMode").textContent = practice ? "Treino local" : job ? "#" + job.id.slice(0,8) : "PDF próprio";
   $("engineLabel").textContent = "Guia do PJe";
   $("dfDocs").hidden = !job;
+  $("useCase").hidden = !job;
+  $("useData").checked = false;
+  $("visionHelp").textContent = (practice ? "Na aba de treino" : "Após vincular a aba do PJe") +
+    ", pressione Alt+Shift+V. Confira a prévia antes de compartilhar imagens da aba com o Codex.";
   $("dfData").textContent = "Conferir dados para o cadastro";
   $("dfStep").replaceChildren(...dfSteps[df].map(([name], i) => new Option((i+1) + ". " + name, i)));
   $("dfProgress").max = $("dfStep").length;
@@ -750,6 +772,7 @@ function renderDF(index) {
   const s = session, [, instruction, key] = dfSteps[s.df][index];
   const tools = $("dfTools"), train = s.practice;
   $("dfStep").selectedIndex = index;
+  $("visualAttachment").hidden = train || key === "anexo";
   $("dfProgress").value = index + 1;
   $("dfPrev").disabled = !index;
   $("dfNext").textContent = key === "fim" ? "Encerrar roteiro" : "Próxima orientação";
@@ -760,6 +783,7 @@ function renderDF(index) {
     assinatura: "Confira o resultado do treino. Assinar documentos está desativado.",
     fim: "Fim do treino. Nenhuma petição foi enviada ao tribunal."
   })[key] || (index === 1 ? "A tela de treino já representa os autos abertos em Juntar documentos." : instruction) : instruction;
+  s.attachment = null;
   tools.replaceChildren();
   const add = (label, fn) => tools.append(dfButton(label, fn));
   if (!train && key === "login") {
@@ -826,6 +850,7 @@ function renderDF(index) {
     const file = field("Nome exato do arquivo no PJe", train ? "certidao.pdf" : "");
     const type = field("Tipo conforme a lista do PJe", train ? "Documento de Comprovação" : "");
     const desc = field("Descrição do anexo", train ? "Certidão fictícia" : "");
+    s.attachment = { file, type, desc };
     for (const [k, label, input] of [["type","Aplicar tipo",type],["description","Aplicar descrição",desc]]) {
       add(label, () => {
         if (!row.value || !row.reportValidity() || !file.value.trim() || !input.value.trim())
@@ -841,7 +866,7 @@ function renderDF(index) {
   if (!train && key === "fim" && s.id) tools.append(dfLink("Registrar número na Área do advogado ↗", server() + "/#advogados"));
   phase((index+1) + " de " + $("dfStep").length, train ? "Treino local · envio bloqueado" : "Confira a etapa no PJe. Você controla a assinatura e o envio.", "resume");
   $("dfStep").focus({ preventScroll: true });
-  requestAnimationFrame(() => $("dfGuide").scrollIntoView({ block: "start" }));
+  requestAnimationFrame(() => (key === "anexo" ? $("dfTools") : $("dfGuide")).scrollIntoView({ block: "start" }));
 }
 
 async function activeDF(s) {
@@ -899,10 +924,104 @@ function applyDF(request, label) {
   };
 }
 
+const visualLabels = {
+  click:"Clicar no controle", select:"Selecionar tipo", fill:"Preencher campo",
+  scrollDown:"Rolar para baixo", scrollUp:"Rolar para cima"
+};
+function hidePreview() {
+  $("vision").hidden = true;
+  $("visionImage").removeAttribute("src");
+  $("zoom").setAttribute("aria-pressed","false");
+  $("zoom").textContent = "Ampliar imagem";
+}
+$("zoom").onclick = () => {
+  const zoom = $("zoom").getAttribute("aria-pressed") !== "true";
+  $("zoom").setAttribute("aria-pressed",String(zoom));
+  $("zoom").textContent = zoom ? "Reduzir imagem" : "Ampliar imagem";
+};
+$("visualStart").onclick = async () => {
+  const s = session;
+  if (!s?.df || s.stage !== "paused") return;
+  if (!s.tabId) {
+    if (s.practice) return pause("closed");
+    await connectDF();
+    if (s !== session || !s.tabId || s.stage !== "paused") return;
+  }
+  const current = ++revision;
+  const { signal } = s.agent = new AbortController();
+  $("dfGuide").hidden = true;
+  $("engineLabel").textContent = "Codex visual";
+  s.timeline.open = true;
+  phase("Preparando agente", "Conferindo a ponte local do Codex…", "running");
+  const decide = request => chrome.runtime.sendNativeMessage(host, request).catch(() => null);
+  const authorized = () => allowed(s).catch(() => false);
+  const data = {};
+  function preview(image) {
+    phase("Autorizar esta rodada?", "Confira a prévia. Até 12 imagens em 6 minutos. Pause para interromper.", "confirm");
+    $("visionScope").textContent = s.practice ? "Somente a aba fictícia do treino. Não há conexão com o tribunal."
+      : "Confira o processo. O PJe pode gravar as alterações. " +
+        (Object.keys(data).length ? "A Audita poderá aplicar os dados autorizados no formulário. " : "") +
+        "Você escolhe arquivos, assina e protocola.";
+    $("visionImage").src = image;
+    $("vision").hidden = false;
+    $("confirm").textContent = "Compartilhar e iniciar";
+    requestAnimationFrame(() => $("vision").scrollIntoView({ block:"start" }));
+    return new Promise(resolve => {
+      signal.addEventListener("abort", () => resolve(false), { once:true });
+      $("confirm").onclick = () => {
+        hidePreview();
+        phase("Codex visual", "Conferindo a aba…", "running");
+        log("Rodada autorizada", "Acompanhando a aba vinculada.");
+        resolve(true);
+      };
+    });
+  }
+  function notify(event,n,action,target) {
+    if (event === "done") {
+      const label = fieldNames[target] || ({attachmentType:"Tipo do anexo", attachmentDescription:"Descrição do anexo"})[target] || target;
+      log("Passo " + (n+1) + " · " + visualLabels[action], label);
+    }
+    else phase("Codex visual · " + (n+1), event === "observe" ? "Conferindo a tela da aba vinculada…"
+      : event === "think" ? "Analisando a imagem para escolher a próxima ação…" : visualLabels[event] + "…", "running");
+    bottom(true);
+  }
+  try {
+    if (!(await decide({ ping:true }))?.visual) return revision === current && pause("codex");
+    if (revision !== current) return;
+    if (s.id && $("useData").checked) {
+      const result = await api("/" + s.id + "/filing-fields").catch(() => null);
+      if (revision !== current) return;
+      if (result?.fields?.uf !== "DF") return pause("access");
+      for (const key of Object.keys(fieldNames)) if (result.fields[key]) data[key] = result.fields[key];
+    }
+    if (s.practice) Object.assign(data, { attachmentFilename:"certidao.pdf", attachmentType:"Documento de Comprovação", attachmentDescription:"Certidão fictícia" });
+    else if (s.attachment?.file.value.trim()) {
+      const { file, type, desc } = s.attachment;
+      data.attachmentFilename = file.value.trim();
+      if (type.value.trim()) data.attachmentType = type.value.trim();
+      if (desc.value.trim()) data.attachmentDescription = desc.value.trim();
+    }
+    const stop = await navegarComVisao({ tabId:s.tabId, mode:s.practice ? "treino" : s.df,
+      data, signal, authorized, preview, notify, decide });
+    if (revision !== current) return;
+    if (stop === "trained") {
+      cancelObservation();
+      log("O simulador confirmou a juntada fictícia");
+      return phase("Treino concluído", "O treino confirmou a peça e um anexo fictícios. Nenhum documento foi assinado ou enviado.", "end");
+    }
+    pause(stop === "review" && s.practice ? "unknown" : stop);
+  } catch (error) {
+    if (revision === current) pause(error.reason || "changed");
+  }
+};
+
 $("resume").onclick = navigate;
 $("pause").onclick = () => pause("manual");
 $("show").onclick = () => chrome.tabs.update(session.tabId, { active: true }).catch(() => pause("closed"));
 chrome.runtime.onMessage.addListener((message, sender) => {
+  if (session?.agent && sender.tab?.id === session.tabId && message.visualInterrupted === true) return pause("manual");
+  if (session?.df && session.tabId && message.visaoAutorizada === session.tabId && session.stage === "paused")
+    $("visionHelp").textContent = "Atalho recebido. Inicie o agente e confira a prévia antes de compartilhar imagens com o Codex.";
   if (session?.token && sender.tab?.id === session.tabId && message.interrupted === session.token) pause("manual");
 });
 chrome.tabs.onRemoved.addListener(id => {
@@ -917,6 +1036,8 @@ chrome.tabs.onActivated.addListener(info => {
   if (session?.tabId && info.tabId !== session.tabId && !$("pause").hidden) pause("inactive");
 });
 chrome.tabs.onUpdated?.addListener((id, change) => {
+  if (session?.agent && id === session.tabId && change.url && !session.practice &&
+      !change.url.startsWith(dfOrigin + "/pje/")) return pause("origin");
   if (session?.df && id === session.tabId && (change.status === "loading" || change.url) &&
       (session.stage === "confirm" || session.dfAction)) pause("changed");
 });
