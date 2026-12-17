@@ -1,3 +1,8 @@
+# 2026-12-17 - Piloto 0.6.0 do PJe do TJDFT na extensão
+- Codex em codex/pje-brasilia, develop conciliada com a main e04d10a. Extensão, testes e docs/lawyer-panel.md integrados à main local. Roteiros distintos de distribuição inicial e juntada em autos existentes. Treino local sem envio. Chat opcional, vínculo explícito da aba, conferência de território, documentos e campos, escolha e envio pelo advogado.
+- Versão consolidada na porta 3000 com banco e autenticação ativos. 817 testes passaram com PGlite, sem falha ou salto. No Chromium com o ZIP extraído, treino completo offline e inicial com fila e PJe simulados, acesso revogado antes de preencher valor. Permissão do TJDFT previamente concedida no perfil de teste da inicial. Na internet, conferidos o redirecionamento ao login e o bloqueio da fila sem sessão. Git diff --check limpo.
+- Distribuição de piloto em distribuicao/Audita-Peticoes-0.6.0.zip nesta branch. Sem publicação na Chrome Web Store nem implantação do servidor nesta tarefa. A demonstração mostra juntada. O advogado precisa validar na sessão real as telas, arquivos, assinatura e recibo. Nenhum protocolo feito.
+
 # 2026-12-17 - Entregas da Audita
 - Codex em codex/audita-entregas17 sobre a produção 4bc5864. Integrar modalidades Itaú, endereçamento no DF, análises por mercado e Agrolytics. Compartilhados server.mjs, charge-analysis.js e catálogo de análises. Extensão em tarefa separada.
 - Modalidades avulsa e rede credenciada, contrato de êxito para novos aceites, identificação de 17 circunscrições conforme TJDFT, matriz de fontes por finalidade e pacotes de 50 ou 100 análises. Integração Agrolitics condicionada a chave, homologação e permissão de uso.

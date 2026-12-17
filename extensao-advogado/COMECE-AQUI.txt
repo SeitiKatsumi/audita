@@ -1,0 +1,57 @@
+Audita Advocacia   |   PJe de primeiro grau do TJDFT   |   Piloto 0.6.0
+
+A demonstração de juntada já começa com os autos abertos. Para uma ação nova,
+use uma das opções de inicial. O roteiro ainda precisa ser conferido na sessão
+autenticada do advogado. Faça o treino antes de trabalhar com um processo real.
+
+INSTALAR NO CHROME
+1. Extraia o ZIP em uma pasta permanente. Não mova a pasta após instalar.
+2. No Chrome 120 ou superior, digite chrome://extensions na barra de endereço.
+3. Ative Modo do desenvolvedor. Clique em Carregar sem compactação.
+4. Selecione a pasta chrome que contém manifest.json. Fixe a Audita pelo
+   ícone de extensões e abra o painel lateral.
+   Para atualizar, substitua os arquivos na pasta instalada e clique em
+   Recarregar no cartão da Audita. Confira se aparece a versão 0.6.0.
+   Se o navegador da organização restringir extensões, consulte o administrador.
+
+TREINAR SEM TRIBUNAL
+Abra PJe · Brasília e DF e escolha Treinar a juntada. Avance no roteiro,
+selecione Petição e Arquivo PDF e confirme cada ação. Na tela do treino,
+clique em Adicionar para a peça e repita em Anexos. Aplique o tipo e a
+descrição da certidão fictícia e clique em Conferir treino. A assinatura
+fica desativada e nenhum arquivo real é solicitado.
+
+ESCOLHER O FLUXO
+• Iniciar pela Audita — entre em https://app.auditainteligente.com.br/#advogados
+  no mesmo perfil do Chrome. Atualize Minhas petições e clique em Iniciar no
+  PJe no caso do DF atribuído a você. Confira o identificador e os documentos.
+• Iniciar com PDF próprio — para uma nova ação com arquivos do escritório.
+• Juntar em processo existente — localize os autos, confira número, partes
+  e órgão julgador, depois abra Juntar documentos. Não crie uma ação nova.
+
+USAR NO PJe
+Abra o PJe pelo roteiro, faça login pessoalmente e conclua a autenticação.
+Com a aba do tribunal ativa, clique em Vincular aba ativa do PJe e autorize
+pje.tjdft.jus.br. Se o tribunal abrir outra aba, confira o processo e vincule
+a nova aba. Mudar a etapa no painel só muda a orientação. Quando um controle
+não for reconhecido, continue diretamente no portal. Pausar interrompe a ação
+pendente. Encerrar não desfaz registros que o PJe já tenha gravado.
+
+Na inicial, confira o comprovante de residência, o endereçamento da peça,
+a circunscrição, a classe, os assuntos, os dois polos e o valor da causa.
+Consulte https://www.tjdft.jus.br/pje/consulta-de-circunscricoes-judiciarias
+
+O PDF completo da Audita pode conter contrato e anexos privados. Separe os
+arquivos necessários, preserve os originais e confira as assinaturas. Selecione
+a peça em Arquivo PDF e Adicionar. Confira a prévia antes de usar Adicionar em
+Anexos. Revise o tipo, a descrição e o sigilo de cada arquivo.
+
+SÓ O ADVOGADO ASSINA E PROTOCOLA
+Assinar documentos pode efetivar a juntada. Em ação nova, confira também a
+etapa de protocolo da inicial. Guarde o recibo e confira o resultado nos autos
+antes de repetir qualquer operação. Se o atendimento veio da Audita, registre
+o número na Área do advogado. Para acompanhamento, confira o Push no PJe.
+
+O guia do DF e o treino dispensam Codex e Node. O chat livre exige a ponte
+opcional para Windows descrita em codex/LEIAME.txt. Não digite informações
+pessoais, credenciais ou dados de processos no chat.

@@ -136,3 +136,30 @@ textarea::placeholder { color:#657682 }
 .sim button { margin-top:16px }
 .sim p { margin:8px 0 }
 .progress { margin:18px 0; border-top:3px solid #039d90 }
+
+#dfStart,#dfGuide { padding:16px 0; font-size:14px }
+#dfStart h1 { margin:5px 0 18px }
+#dfStart > button { display:grid; text-align:left; justify-content:stretch; width:100%; gap:4px; margin:10px 0; padding:14px; border:1px solid var(--line); border-radius:14px }
+#dfStart > button span,#dfGuide .note,#dfGuide details { font-size:13px; color:var(--text); font-weight:400 }
+#dfStart > button:hover,#dfPractice { background:#f2fbf9; border-color:#90cdc7 }
+#dfGuide .meta { justify-content:space-between }
+#dfGuide details { background:var(--soft); padding:12px; margin-bottom:15px; border-radius:12px }
+#dfGuide summary::before { content:"+" }
+#dfGuide details[open] summary::before { content:"−" }
+#dfGuide summary,#dfGuide a,#dfData { color:var(--teal); font-weight:600 }
+#dfGuide a { padding:6px 0; text-decoration:underline; text-underline-offset:3px }
+#dfGuide details > p { margin:8px 0 }
+#dfGuide dl:empty { display:none }
+#dfGuide dt { font-weight:600 }
+#dfGuide dd { margin:0 0 6px; user-select:all }
+#dfGuide select,#dfGuide progress,#dfTools button,#dfTools input { width:100%; margin-top:6px }
+#dfGuide progress { accent-color:var(--teal); height:6px; display:block }
+#dfGuide label { display:block; font-size:13px }
+#dfGuide .row { flex-wrap:wrap; justify-content:space-between; margin-top:18px }
+#dfInstruction { margin:16px 0 10px; line-height:1.6; color:var(--ink) }
+#dfTools input,#dfTools button { padding:10px; border:1px solid var(--line); border-radius:10px; font:inherit }
+#dfTools button { color:var(--teal); font-weight:600 }
+#dfTools label,#dfTools p { margin-top:10px }
+#dfTools button:enabled:hover { background:var(--mint) }
+#dfStep { text-overflow:ellipsis }
+#dfGuide[aria-busy=true] { opacity:.75 }

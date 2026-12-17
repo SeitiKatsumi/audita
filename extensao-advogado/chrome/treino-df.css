@@ -1,0 +1,16 @@
+.sim main { max-width: 980px }
+.sim label, .sim button, .sim fieldset { margin: 0 }
+.sim .row { flex-wrap: wrap; gap: 14px }
+.campos { display: grid; grid-template-columns: minmax(245px, 1.2fr) 1fr .8fr auto; gap: 14px; align-items: end }
+.campos > * { min-width: 0 }
+.sim select { display: block; width: 100%; margin-top: 5px; padding: 10px; border: 1px solid #a9c3ce; border-radius: 7px }
+.sim fieldset { margin-top: 24px; min-width: 0 }
+.sim legend { margin-bottom: 10px }
+.sim label.opcao { display: flex; align-items: center; gap: 7px; cursor: pointer; min-height: 42px }
+.sim .opcao input { width: 17px; height: 17px; accent-color: var(--teal); margin: 0 }
+.sim fieldset button { margin-top: 12px }
+.sim table { width: 100%; table-layout: fixed; border-spacing: 0 }
+.nome { grid-column: 1 / -1 }
+#arquivo, .nome, #resultado { font-weight: 600; color: var(--teal) }
+@media(max-width: 860px) { .campos { grid-template-columns: 1fr 1fr } }
+@media(max-width: 550px) { .campos { grid-template-columns: 1fr } }

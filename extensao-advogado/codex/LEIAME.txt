@@ -1,4 +1,8 @@
-Audita | Ponte local do Codex para Windows
+Audita | Ponte opcional do Codex para Windows
+
+Para o guia do PJe do TJDFT e o treino de juntada, basta a pasta chrome.
+Consulte o arquivo COMECE-AQUI.txt na raiz do pacote. Só instale esta ponte
+se for usar o chat do Codex ou os atalhos de navegação dos demais tribunais.
 
 Use Node.js 20 ou superior e o aplicativo Codex atualizado, com sessão iniciada no ChatGPT.
 Abra o PowerShell nesta pasta, sem privilégios de administrador, e execute
@@ -28,7 +32,7 @@ Clique em Simular para preencher
 somente o formulário interno. O portal do tribunal abre separado, sem dados.
 Assuma uma petição e abra Minhas petições na extensão. Confira o tribunal e o sistema
 da comarca antes de iniciar. Permita acesso apenas ao domínio do tribunal escolhido.
-Faça o login pessoalmente e clique em Retomar navegação. Revise os dados propostos
+Fora do guia do DF, faça o login pessoalmente e clique em Retomar navegação. Revise os dados propostos
 e confira os arquivos antes de anexá-los. O PDF pode incluir o contrato de honorários.
 Para interromper a navegação, clique em Pausar. Registre o número
 do protocolo na Área do advogado depois de concluir o envio no tribunal.

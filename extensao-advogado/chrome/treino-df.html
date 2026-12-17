@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Treino de juntada · Audita</title>
+  <link rel="stylesheet" href="painel.css">
+  <link rel="stylesheet" href="treino-df.css">
+  <script type="module" src="treino-df.js"></script>
+</head>
+<body class="sim">
+  <header>
+    <img src="audita.png" alt="" width="40" height="40"><strong>Audita</strong>
+    <span class="brand">PJe · TJDFT</span><span class="court">TREINO LOCAL</span>
+  </header>
+  <main>
+    <h1>Juntar documentos</h1>
+    <p>Use apenas dados fictícios. Cada clique em <strong>Adicionar</strong> simula um PDF. Nada é enviado ao tribunal.</p>
+    <form id="juntada" autocomplete="off">
+      <section class="progress">
+        <div class="campos">
+          <div>
+            <label for="juntada:tipoDocumento">Tipo de documento *</label>
+            <select id="juntada:tipoDocumento" required>
+              <option value="">Selecione</option>
+              <option value="1">Petição</option>
+              <option value="2">Outro</option>
+            </select>
+          </div>
+          <div>
+            <label for="juntada:descricao">Descrição</label>
+            <input id="juntada:descricao">
+          </div>
+          <div>
+            <label for="juntada:numero">Número (opcional)</label>
+            <input id="juntada:numero">
+          </div>
+          <label class="opcao"><input type="checkbox" id="juntada:sigiloso"> Sigiloso</label>
+        </div>
+        <fieldset>
+          <legend>Sua petição</legend>
+          <div class="row">
+            <label class="opcao"><input type="radio" name="formato" id="juntada:pdf"> Arquivo PDF</label>
+            <label class="opcao"><input type="radio" name="formato" id="juntada:editor" checked> Editor de texto</label>
+          </div>
+          <p id="dica">Selecione Arquivo PDF para praticar a juntada.</p>
+          <button type="button" class="primary" id="peticao" hidden>Adicionar</button>
+          <p id="arquivo" hidden>peticao-teste.pdf</p>
+        </fieldset>
+      </section>
+      <section class="progress" id="anexos" hidden>
+        <h2>Anexos</h2>
+        <button type="button" class="primary" id="anexar">Adicionar</button>
+        <table id="documento" hidden>
+          <tbody>
+            <tr class="campos">
+              <td class="nome">certidao.pdf</td>
+              <td>
+                <label for="juntada:anexos:0:tipoDocumento">Tipo de documento</label>
+                <select id="juntada:anexos:0:tipoDocumento" required>
+                  <option value="">Selecione</option>
+                  <option value="3">Documento de Comprovação</option>
+                  <option value="2">Outro</option>
+                </select>
+              </td>
+              <td>
+                <label for="juntada:anexos:0:descricao">Descrição</label>
+                <input id="juntada:anexos:0:descricao">
+              </td>
+              <td>
+                <label for="juntada:anexos:0:numero">Número (opcional)</label>
+                <input id="juntada:anexos:0:numero">
+              </td>
+              <td><label class="opcao"><input type="checkbox" id="juntada:anexos:0:sigiloso"> Sigiloso (opcional)</label></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <div class="row">
+        <button type="button" class="primary" id="conferir">Conferir treino</button>
+        <button type="button" disabled>Assinar documentos</button>
+      </div>
+      <p role="status" id="resultado"></p>
+    </form>
+  </main>
+</body>
+</html>

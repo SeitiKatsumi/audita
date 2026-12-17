@@ -166,8 +166,15 @@ export async function portalStep(origin, request = {}) {
   const headings = all(headingSelector).map(title);
   if (all('input[type=password],input[autocomplete="one-time-code"],iframe[src*="captcha" i],[class*="captcha" i],img[src*="captcha" i]').length ||
       [...headings,...controls.map(label),...buttons.map(title)].some(s => /^(entrar|login|gov\.br|acessar com|autenticacao|certificado digital|captcha|codigo de (acesso|verificacao|seguranca)|token|senha)\b/.test(s))) return stop("login");
+  const df = request.inicialDF && origin === "https://pje.tjdft.jus.br";
+  if (request.inicialDF && (!df || !location.pathname.startsWith("/pje/") ||
+      /\/(?:login|logout|autentica|ConsultaProcesso|Detalhe|autos|expediente)/i.test(location.pathname))) return stop("origin");
   const sensitive = /\b(protocolar|ajuizar|distribuir|confirmar|assinar|assinatura|finalizar|peticionar|enviar|pagamento|pagar|transmitir|concluir|excluir|remover|cancelar protocolo)\b/;
-  if ([...headings,...buttons.map(title)].some(s => sensitive.test(s))) return stop("review");
+  // O cadastro exibe Protocolar como aba futura. Nunca permita o botão ou a aba ativa.
+  const futureTab = el => df && el.matches('[role=tab][aria-selected=false],.rich-tab-inactive,.rich-tab-inactive a') &&
+    /^protocolar( inicial)?$/.test(title(el)) && !el.closest('[aria-selected=true],.active,.rich-tab-active');
+  if ([...headings,...buttons.filter(el => !futureTab(el)).map(title)].some(s => sensitive.test(s))) return stop("review");
+  if (df && all('[role=tab][aria-selected=true],.rich-tab-active').some(el => sensitive.test(title(el)))) return stop("review");
   if (controls.some(el => el.type === "file")) return stop("files");
 
   const actions = new Map();
@@ -188,6 +195,7 @@ export async function portalStep(origin, request = {}) {
         el.hasAttribute("formaction") || (el.target && el.target !== "_self")) continue;
     const text = title(el);
     const key = Object.keys(names).find(key => names[key].includes(text));
+    if (df && (!["menuProcesso", "novoProcesso"].includes(key) || el.closest("form")?.querySelector("input:not([type=hidden])"))) continue;
     if (!key) continue;
     if (el.hasAttribute("href")) {
       let url;
@@ -221,8 +229,12 @@ export async function portalStep(origin, request = {}) {
     if (el.type === "select-one" && key !== "uf") return;
     return key;
   }
+  const dfTabs = df ? all('[role=tab],.rich-tab-header,.rich-tab-active,.rich-tab-inactive,a,button').map(title) : [];
+  const cadastroDF = !df || ["assuntos","partes","caracteristicas"].every(name => dfTabs.includes(name)) &&
+    dfTabs.some(name => /^protocolar( inicial)?$/.test(name));
   const inputs = new Map();
   for (const el of controls) {
+    if (!cadastroDF) continue;
     const key = inputKey(el);
     if (key) inputs.set(key, inputs.has(key) ? null : el);
   }

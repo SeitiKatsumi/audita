@@ -25,7 +25,7 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
   page.setDefaultTimeout(12000);
   await page.route("**/*", route => {
     const name = new URL(route.request().url()).pathname.slice(1);
-    if (!["painel.html","painel.css","painel.js","portal.js","exemplos.js","tribunais.js","audita.png"].includes(name)) return route.abort();
+    if (!["painel.html","painel.css","painel.js","portal.js","portal-df.js","circunscricoes.js","exemplos.js","tribunais.js","audita.png"].includes(name)) return route.abort();
     return route.fulfill({ path: fileURLToPath(new URL("../extensao-advogado/chrome/" + name, import.meta.url)) });
   });
   await page.addInitScript(() => {
@@ -97,7 +97,33 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
   assert.equal(await page.locator("#cards article").count(), 1);
   assert.equal(await page.innerText("#count"), "1");
   assert.equal(await page.locator("#examples article").count(), 27);
-  await page.click("#closeQueue");
+  Object.assign(jobs[0], { uf: "DF", city: "Brasília", sources: ["Arquivo fictício.pdf"] });
+  await page.route(production + "/api/advogados/jobs/" + jobs[0].id + "/filing-fields", route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "https://audita.example.test", "Access-Control-Allow-Credentials": "true" },
+    json: { fields: { uf: "DF", district: "Fercal", fullName: "Autora fictícia" } }
+  }));
+  await page.click("#refresh");
+  await page.getByText("Iniciar no PJe").click();
+  await page.waitForSelector("#dfGuide");
+  await page.selectOption("#dfStep", "1");
+  await page.getByText(/Circunscrição sugerida.*Sobradinho/).waitFor();
+  await page.click("#dfDocs summary");
+  await page.click("#dfData");
+  await page.locator("#dfValues").getByText("Autora fictícia", { exact: true }).waitFor();
+  assert.equal(await page.locator("#dfLinks a").count(), 3);
+  assert.equal(await page.locator("#dfLinks a[href*=agreement]").count(), 0);
+  assert.equal(await page.evaluate(() => window.requests.length), 0);
+  await page.click("#new");
+  assert.equal(await page.locator("#dfValues dd,#dfLinks a").count(), 0);
+  await ask("/pje");
+  await page.click("#dfExisting");
+  assert.equal(await page.locator("#dfStep option").count(), 9);
+  assert.ok(await page.locator("#dfDocs").isHidden());
+  await page.selectOption("#dfStep", "2");
+  await page.getByText("Selecionar “Petição”").click();
+  assert.equal(await page.innerText("#phase"), "Vincule a aba");
+  assert.equal(await page.evaluate(() => window.requests.length), 0);
+  await page.click("#new");
   await ask("Como abrir o simulador?");
   assert.equal(await page.locator(".answer p").innerText(), "/simular <b>teste</b>");
   assert.equal(await page.locator(".answer b").count(), 0);
@@ -196,6 +222,24 @@ test("a extensão só age em alvos reversíveis observados no tribunal escolhido
     assert.ok((await show(unsafe)).stop);
     assert.equal(await clicked(), null);
   }
+
+  const pje = "https://pje.tjdft.jus.br";
+  await page.goto(pje + "/pje/Processo/cadastro.seam");
+  await page.addScriptTag({ content: `window.portalStep = ${portalStep};` });
+  const request = () => page.evaluate(() => window.portalStep(location.origin, { inicialDF: true }));
+  const tabs = '<nav><a>Assuntos</a><a>Partes</a><a>Características</a><a role="tab" aria-selected="false">Protocolar inicial</a></nav>';
+  const partes = '<fieldset><legend>Polo ativo</legend><label>Nome<input></label></fieldset>' +
+    '<fieldset><legend>Polo passivo</legend><label>Nome<input></label></fieldset><label>Valor da causa<input></label>';
+  await page.setContent(tabs + partes);
+  assert.deepEqual((await request()).fields, ["fullName", "caseValue"]);
+  await page.setContent(tabs.replace("false", "true") + partes);
+  assert.equal((await request()).stop, "review");
+  await page.setContent(partes);
+  assert.ok((await request()).stop);
+  await page.goto(pje + "/pje/Processo/ConsultaProcesso/Detalhe/listProcessoCompletoAdvogado.seam");
+  await page.addScriptTag({ content: `window.portalStep = ${portalStep};` });
+  await page.setContent(tabs + partes);
+  assert.equal((await request()).stop, "origin");
 
   await page.goto("https://www.tjsp.jus.br/eproc");
   await page.addScriptTag({ content: `window.portalStep = ${portalStep};window.publicTjsp = ${publicTjsp};` });

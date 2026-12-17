@@ -40,7 +40,7 @@
         <option value="http://localhost:3000">Local</option>
       </select>
     </label>
-    <p>O Codex recebe suas mensagens, o estado da navegação e os nomes das etapas. A conversa fica só neste painel. Não digite senhas, documentos ou dados pessoais.</p>
+    <p>O chat exige a ponte local. O Codex recebe suas mensagens, o estado da navegação e os nomes das etapas. A conversa fica só neste painel. Não digite senhas, documentos ou dados pessoais.</p>
   </div>
   <main id="feed" aria-label="Conversa com a Audita">
     <section id="welcome">
@@ -49,12 +49,46 @@
       <p>Converse comigo ou escolha uma ação.</p>
       <div class="suggestions">
         <button id="petitions"><svg aria-hidden="true"><use href="#i-queue"/></svg> Minhas petições <span id="count" hidden></span><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        <button id="df"><svg aria-hidden="true"><use href="#i-court"/></svg> PJe · Brasília e DF <small>TJDFT</small><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
         <button id="public"><svg aria-hidden="true"><use href="#i-court"/></svg> Navegar no TJSP <small>Teste</small><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
         <button id="practice"><svg aria-hidden="true"><use href="#i-cursor"/></svg> Simular preenchimento <svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
       </div>
       <a href="peticao-teste.pdf" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-file"/></svg> Ver petição fictícia <svg aria-hidden="true"><use href="#i-external"/></svg></a>
     </section>
     <section id="messages" aria-label="Mensagens" aria-live="polite"></section>
+    <section id="dfStart" hidden>
+      <div class="row">
+        <button id="dfClose" class="icon" aria-label="Voltar à conversa"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+        <h2>PJe · TJDFT</h2>
+      </div>
+      <p class="note">Primeiro grau · Distrito Federal</p>
+      <h1>O que você vai fazer?</h1>
+      <button id="dfQueue"><strong>Iniciar pela Audita</strong><span>Escolha um caso atribuído a você e confira os documentos.</span></button>
+      <button id="dfExisting"><strong>Juntar em processo existente</strong><span>Abra os autos no PJe e use os PDFs do escritório.</span></button>
+      <button id="dfOwn"><strong>Iniciar com PDF próprio</strong><span>Cadastre um novo processo com dados do escritório.</span></button>
+      <button id="dfPractice"><strong>Treinar a juntada</strong><span>Faça o passo a passo com arquivos fictícios, sem acessar o tribunal.</span></button>
+      <p class="note">O guia funciona sem Codex. Você confere o processo, escolhe os arquivos, assina e envia diretamente no PJe.</p>
+    </section>
+    <section id="dfGuide" hidden>
+      <div class="meta"><strong id="dfTitle"></strong><span class="court" id="dfMode"></span></div>
+      <details id="dfDocs" hidden>
+        <summary>Documentos e dados do caso</summary>
+        <p>Revise o PDF completo. Ele pode conter contrato e anexos privados. Separe a peça e confira as assinaturas antes de juntar.</p>
+        <div id="dfLinks"></div>
+        <button id="dfData">Conferir dados para o cadastro</button>
+        <dl id="dfValues"></dl>
+      </details>
+      <label for="dfStep">Etapa do roteiro</label>
+      <select id="dfStep"></select>
+      <progress id="dfProgress" aria-label="Posição no roteiro"></progress>
+      <p id="dfInstruction"></p>
+      <div id="dfTools"></div>
+      <div class="row">
+        <button id="dfPrev">Voltar</button>
+        <button id="dfNext" class="primary">Próxima orientação</button>
+      </div>
+      <p class="note">Mudar a etapa só altera o roteiro. Se a tela for diferente, continue manualmente.</p>
+    </section>
     <section id="queue" hidden>
       <div class="row">
         <button type="button" id="closeQueue" class="icon" title="Voltar à conversa" aria-label="Voltar à conversa"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
@@ -92,6 +126,7 @@
       <strong>Atalhos</strong>
       <button type="button" id="explain" hidden><svg aria-hidden="true"><use href="#i-cursor"/></svg> Explicar esta etapa</button>
       <button data-trigger="petitions"><svg aria-hidden="true"><use href="#i-queue"/></svg> Minhas petições <kbd>/petições</kbd></button>
+      <button data-trigger="df"><svg aria-hidden="true"><use href="#i-court"/></svg> PJe · Brasília e DF <kbd>/pje</kbd></button>
       <button data-trigger="public"><svg aria-hidden="true"><use href="#i-court"/></svg> Testar acesso ao TJSP <kbd>/tjsp</kbd></button>
       <button data-trigger="practice"><svg aria-hidden="true"><use href="#i-cursor"/></svg> Simular preenchimento <kbd>/simular</kbd></button>
       <a href="peticao-teste.pdf" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-file"/></svg> Ver petição fictícia <svg aria-hidden="true"><use href="#i-external"/></svg></a>
@@ -100,7 +135,7 @@
       <textarea id="prompt" aria-label="Mensagem para a Audita" placeholder="Pergunte à Audita" rows="1" maxlength="2000" required></textarea>
       <div class="row">
         <button type="button" id="plus" class="icon" title="Atalhos de navegação" aria-label="Atalhos de navegação"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
-        <span class="engine"><span class="dot"></span>Codex</span>
+        <span class="engine"><span class="dot"></span><span id="engineLabel">Codex</span></span>
         <button type="submit" id="send" aria-label="Enviar mensagem" title="Enviar mensagem" disabled><svg aria-hidden="true"><use href="#i-send"/></svg></button>
       </div>
     </form>

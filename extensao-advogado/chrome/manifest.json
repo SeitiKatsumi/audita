@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "minimum_chrome_version": "120",
   "name": "Audita · Assistente jurídico",
-  "version": "0.5.0",
-  "description": "Converse com o Codex e acompanhe o cursor da Audita durante a preparação assistida de petições.",
+  "version": "0.6.0",
+  "description": "Acesse suas petições e prepare iniciais e juntadas no PJe do TJDFT. Assinatura e protocolo pelo advogado.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz7NX3r1L/NvqvsY5abmiGTJQUr98oHFEhym/d7pDIn9TvWjTZJ3dImObpcamgOnQWjb0IDpEem1zeDAJBSnVFeSPRB/talTMLjvBvvCD6re+TiVG555XXqDRskPF+f47M8xk+BVKGhO09+h0edpgQibczTI9ID7/uTwkaLe58ZwAsplgFAY2lush4GS9bqCdaeeV2XBWnIE00wG5g9fHNgrIZQsAMse/49hmpmvCABrg1nrHEdqScp6Gj/oBvHUXUUBbuKklTAgnhTGzP635MHX/viAF1eaXRWmDrX1iLe8TBeZdG4z92+mX7UGzTXRSkUtjJO/A24cOKXj7kZNAmwIDAQAB",
   "icons": {
     "192": "audita.png"
