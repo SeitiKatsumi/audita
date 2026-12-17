@@ -10,6 +10,10 @@ A atribuição ocorre na criação do pedido. Reenvios e casos existentes mantê
 
 A aba **Extensão** na Área do advogado oferece o ZIP 0.8.0 para advogados e superadministradores em `/api/advogados/extensao`. A fila e os campos de cada caso continuam restritos ao advogado responsável. A distribuição inclui a pasta Chrome, o instalador da ponte para Windows e as instruções de uso. Os ensaios automatizados ficam separados da extensão.
 
+O endereço `/?aba=extensao#advogados` abre a guia depois da autenticação. A contagem considera somente as petições em aberto do próprio advogado. O botão leva aos casos atribuídos ou aos disponíveis quando a fila está vazia. Se a consulta falhar, a guia exibe o erro. O superadministrador pode baixar o ZIP, mas a fila da extensão exige o perfil de advogado.
+
+No atendimento, **Preparar com o agente** mostra o código de oito caracteres usado em **Minhas petições** na extensão. O guia abre em outra aba para preservar a revisão. A navegação começa no painel lateral do Chrome. O filtro **Petições com documentos** reúne Itaú e Dívidas Bancárias. O nome do serviço vem de `module_label` e os casos antigos continuam identificados como Itaú / JEC.
+
 Use o Chrome 120+, o Node.js 20+ e o aplicativo Codex atualizado com sessão iniciada. Extraia o ZIP em uma pasta vazia e execute `.\instalar.ps1` dentro de `codex`. Em `chrome://extensions`, ative o modo do desenvolvedor e carregue a pasta `chrome` sem compactação. Para atualizar, substitua a pasta inteira, recarregue a extensão e execute o instalador novamente. A ponte usa [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) somente com o ID da Audita. Para removê-la, execute `.\instalar.ps1 -Remover`.
 
 ### Operação pelo agente

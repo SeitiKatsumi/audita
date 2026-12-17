@@ -7,12 +7,15 @@ const date=v=>v?new Date(v).toLocaleDateString('pt-BR'):'—';
 let user=null,cases=[],filter='available',pisConfig={},irConfig={},energyConfig={},pisCase=null,saving=false;
 async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Object.assign(new Error(data.message||data.error||'Não foi possível concluir a operação.'),{status:r.status});return data;}
 const labels={itau:'Itaú / JEC',pis:'PIS/PASEP',ir:'Isenção de IR',energy:'Contas de luz'};
+const isPetition = c => c.module === 'itau' && c.mine === true && c.status === 'claimed';
 const pending=new Set(['documents_pending','documents','assistance','requirement','exigency','exigencia']);
 const closed=new Set(['closed','filed']);
 function normalized(c,module){
  const status=c.status,assigned=c.assigned_user_id??c.assignedUserId;
  const available=module==='energy'?!assigned:module==='itau'?status==='queued':module==='pis'?status==='queued'&&!assigned:!assigned&&!['triage','closed'].includes(status);
- return {...c,module,key:module+':'+c.id,title:c.client_name||c.title||'Atendimento '+String(c.id).slice(0,8),updated:c.updatedAt||c.updated_at||c.filed_at||c.claimed_at||c.created_at,
+ const serviceLabel = module === 'itau' ? c.module_label || labels.itau : labels[module];
+ const service = module === 'itau' && serviceLabel === 'Dívidas Bancárias Abusivas' ? 'bank_debt' : module;
+ return {...c,module,service,serviceLabel,key:module+':'+c.id,title:c.client_name||c.title||'Atendimento '+String(c.id).slice(0,8),updated:c.updatedAt||c.updated_at||c.filed_at||c.claimed_at||c.created_at,
   group:closed.has(status)?'closed':available?'available':'active',pending:pending.has(status),
   statusLabel:module==='itau'?({queued:'Aguardando advogado',claimed:'Em atendimento',filed:'Protocolo registrado'})[status]:(module==='energy'?energyConfig.statuses:module==='pis'?pisConfig.statuses:irConfig.statuses)?.[status]||status};
 }
@@ -25,7 +28,7 @@ const statePortals = [
   ["AM", "Amazonas", "Projudi", "https://projudi.tjam.jus.br/projudi/"],
   ["BA", "Bahia", "PJe ou Projudi por comarca", "https://www.tjba.jus.br/juizadosespeciais/",true],
   ["CE", "Ceará", "PJe 1º grau", "https://pje.tjce.jus.br/pje1grau/"],
-  ["DF", "Distrito Federal", "PJe 1ª instância", "https://pje.tjdft.jus.br/pje/"],
+  ["DF", "Distrito Federal", "PJe 1ª instância", "https://pje.tjdft.jus.br/pje/login.seam"],
   ["ES", "Espírito Santo", "PJe 1º grau", "https://pje.tjes.jus.br/pje/"],
   ["GO", "Goiás", "Projudi / PJD", "https://projudi.tjgo.jus.br/"],
   ["MA", "Maranhão", "PJe 1º grau", "https://pje.tjma.jus.br/pje/"],
@@ -202,14 +205,18 @@ const emptyStates = {
 function render() {
   const query = $('#lawyer-search').value.trim().toLocaleLowerCase('pt-BR');
   const service = $('#lawyer-service').value;
-  const scoped = cases.filter(c => service === 'all' || c.module === service);
+  const scoped = cases.filter(c => {
+    if (service !== 'petitions') return service === 'all' || c.service === service;
+    if (user.role === 'lawyer' && c.group === 'active') return isPetition(c);
+    return c.module === 'itau';
+  });
   for (const button of root.querySelectorAll('[data-filter]')) {
     const group = button.dataset.filter;
     button.setAttribute('aria-pressed', String(group === filter));
     button.lastElementChild.textContent = scoped.filter(c => group === 'pending' ? c.pending : c.group === group).length;
   }
   const visible = scoped.filter(c => matchesFilter(c) &&
-    [c.title, c.id, c.city, c.uf, labels[c.module]].join(' ').toLocaleLowerCase('pt-BR').includes(query));
+    [c.title, c.id, c.city, c.uf, c.serviceLabel].join(' ').toLocaleLowerCase('pt-BR').includes(query));
   $('#lawyer-caseRows').innerHTML = visible.map(c => {
     const canReview = c.can_review ?? c.mine;
     let action = 'Revisar caso';
@@ -218,7 +225,7 @@ function render() {
     else if (c.module === 'itau' && !canReview) action = 'Ver detalhes';
     return `<tr role="row">
       <td role="cell"><strong>${escape(c.title)}</strong><small>${escape([String(c.id).slice(0, 8), [c.city, c.uf].filter(Boolean).join(' / '), date(c.updated)].filter(Boolean).join(' · '))}</small></td>
-      <td role="cell" data-label="Serviço">${labels[c.module]}</td>
+      <td role="cell" data-label="Serviço">${escape(c.serviceLabel)}</td>
       <td role="cell" data-label="Situação"><span class="badge ${c.pending ? 'pending' : c.group === 'closed' ? 'closed' : ''}">${escape(c.statusLabel)}</span></td>
       <td role="cell">${c.module === 'energy' && c.assigned_user_id ? `<a class="lawyer-button" href="/?energyCase=${encodeURIComponent(c.id)}#contas-de-luz">${action}</a>` :
         c.module === 'ir' ? `<a class="lawyer-button" href="/?case=${encodeURIComponent(c.id)}#isencao-ir">${action}</a>` :
@@ -240,7 +247,12 @@ async function load(){
  const version = ++loadVersion;
  const me=await api('/api/auth/me');
  if (version !== loadVersion) return;
- if(user?.id !== me.user?.id || user?.role !== me.user?.role) showLawyerView('queue');
+ if(user?.id !== me.user?.id || user?.role !== me.user?.role) {
+   const guide = new URLSearchParams(location.search).get('aba') === 'extensao';
+   showLawyerView(guide ? 'extension' : 'queue');
+   $('#lawyer-petitions').hidden = true;
+   $('#lawyer-petition-status').textContent = '';
+ }
  user=me.user;
  if(user?.role==='lawyer'&&location.hash==='#advogados')void updateInbox();
  else clearInbox();
@@ -251,7 +263,7 @@ async function load(){
  $('#lawyer-results').textContent='Carregando atendimentos…';
  $('#lawyer-activeLabel').textContent=user.role==='super_admin'?'Em atendimento':'Meus atendimentos';
  $('#lawyer-queueDescription').textContent = user.role === 'super_admin'
-   ? 'Os totais mostram a fila da equipe. Em Itaú / JEC, você pode revisar os documentos dos casos que solicitou ou que estão atribuídos à sua conta.'
+   ? 'Os totais mostram a fila da equipe. Nas petições com documentos, você pode revisar os documentos dos casos que solicitou ou que estão atribuídos à sua conta.'
    : 'Escolha um atendimento para consultar os detalhes e seguir com a revisão.';
  const errors=[];
  const results=await Promise.allSettled([
@@ -262,7 +274,16 @@ async function load(){
  ]);
  if (version !== loadVersion) return;
  cases=[];
- results.forEach((r,i)=>{if(r.status==='fulfilled')cases.push(...r.value);else errors.push(`${['Itaú','PIS/PASEP','Contas de luz','IR'][i]}: ${r.reason.message}`);});
+ results.forEach((r,i)=>{if(r.status==='fulfilled')cases.push(...r.value);else errors.push(`${['Petições','PIS/PASEP','Contas de luz','IR'][i]}: ${r.reason.message}`);});
+ const count = cases.filter(isPetition).length;
+ const failed = results[0].status === 'rejected';
+ $('#lawyer-petition-status').textContent = user.role !== 'lawyer'
+   ? 'A fila da extensão exige o perfil de advogado responsável pelo caso.'
+   : failed ? 'Não foi possível consultar as petições. Atualize a fila em Atendimentos.'
+   : !count ? 'Nenhuma petição em aberto. Assuma um caso disponível em Atendimentos.'
+   : count === 1 ? '1 petição em aberto atribuída a você.' : count + ' petições em aberto atribuídas a você.';
+ $('#lawyer-petitions').hidden = user.role !== 'lawyer' || failed;
+ $('#lawyer-petitions').textContent = count ? 'Ver minhas petições' : 'Ver disponíveis';
  $('#lawyer-message').textContent=errors.join('\n');render();$('#lawyer-dashboard').setAttribute('aria-busy','false');
 }
 
@@ -307,9 +328,9 @@ function itauDetail(c) {
   const location = [c.city, c.uf].filter(Boolean).join(' / ');
   const portal = statePortals.find(([uf]) => uf === String(c.uf || '').trim().toUpperCase());
   const canReview = c.can_review ?? c.mine;
-  const canRegister = c.status === 'claimed' && c.mine && user.role === 'lawyer';
+  const canRegister = isPetition(c) && user.role === 'lawyer';
   const header = `<header class="lawyer-case-heading">
-    <p class="lawyer-kicker">Itaú / Juizado Especial Cível · ${escape(String(c.id).slice(0, 8))}</p>
+    <p class="lawyer-kicker">${escape(c.serviceLabel)} · ${escape(String(c.id).slice(0, 8))}</p>
     <h2>${escape(c.title)}</h2>
     <div><span class="badge ${c.status === 'filed' ? 'closed' : ''}">${escape(c.statusLabel)}</span>${location ? `<span>${escape(location)}</span>` : ''}</div>
   </header>`;
@@ -350,13 +371,25 @@ function itauDetail(c) {
       <p id="lawyer-previewStatus" role="status"></p>
       <iframe id="lawyer-previewFrame" title="Visualização do PDF" hidden></iframe>
     </section>
-  </section>` + (canRegister || c.status === 'filed' ? `
+  </section>` + (canRegister ? `
   <section class="lawyer-surface lawyer-step">
     <div class="lawyer-step-heading"><span aria-hidden="true">02</span><div>
+      <h3>Preparar com o agente</h3>
+      <p>Abra a Audita na barra do Chrome e selecione <strong>Minhas petições</strong>. Localize <strong>#${escape(c.id.slice(0, 8))}</strong>${location ? ' em ' + escape(location) : ''} e confira o tribunal.</p>
+      <p>${portal?.[0] === 'DF'
+        ? 'Clique em <strong>Iniciar no PJe</strong>. Revise os dados e, após o login no TJDFT, use <kbd>Alt + Shift + V</kbd> para conferir a prévia antes de compartilhar.'
+        : 'Confirme o sistema da comarca e clique em <strong>Iniciar</strong>. Confira as ações sugeridas antes de preencher ou avançar.'}</p>
+    </div></div>
+    <div class="lawyer-filing-link">
+      <a class="lawyer-button" href="/?aba=extensao#advogados" target="_blank" rel="noopener noreferrer">Guia da extensão <span aria-hidden="true">↗</span></a>
+      ${portal ? portalLink(portal, portal[4] ? 'Ver orientações do tribunal' : 'Abrir portal do tribunal') : ''}
+    </div>
+  </section>` : '') + (canRegister || c.status === 'filed' ? `
+  <section class="lawyer-surface lawyer-step">
+    <div class="lawyer-step-heading"><span aria-hidden="true">${canRegister ? '03' : '02'}</span><div>
       <h3>${c.status === 'claimed' ? 'Registrar protocolo' : 'Protocolo registrado'}</h3>
       <p>${c.status === 'claimed' ? 'Após protocolar no tribunal, informe o número para finalizar este atendimento.' : 'Número informado pelo advogado responsável.'}</p>
     </div></div>
-    ${c.status === 'claimed' && portal ? `<div class="lawyer-filing-link">${portalLink(portal, portal[4] ? 'Ver orientações do tribunal' : 'Abrir portal para protocolar')}</div>` : ''}
     ${c.status === 'claimed' ? `<form class="protocol" data-complete="${escape(c.id)}">
       <label>Número do protocolo ou processo<input name="protocol" required minlength="5" maxlength="100" /></label>
       <button class="lawyer-button lawyer-primary">Registrar protocolo</button>
@@ -424,6 +457,15 @@ for (const button of root.querySelectorAll('[data-lawyer-view]')) {
   button.addEventListener('click', () => showLawyerView(button.dataset.lawyerView));
 }
 $('#lawyer-stateSearch').addEventListener('input', renderStates);
+
+$('#lawyer-petitions').addEventListener('click', () => {
+  filter = cases.some(isPetition) ? 'active' : 'available';
+  $('#lawyer-service').value = 'petitions';
+  $('#lawyer-search').value = '';
+  showLawyerView('queue');
+  render();
+  $('#lawyer-service').focus();
+});
 
 $('#lawyer-refresh').addEventListener('click', event => void run(load, event.currentTarget));
 $('#lawyer-search').addEventListener('input', render);
@@ -634,6 +676,8 @@ window.addEventListener('audita:auth-changed', event => {
  clearInbox();
  showLawyerView('queue');
  cases = [];
+ $('#lawyer-petition-status').textContent = '';
+ $('#lawyer-caseRows').replaceChildren();
  user = null;
  $('#lawyer-dashboard').hidden = true;
  activate();

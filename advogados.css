@@ -238,7 +238,7 @@
   font-size: .8rem;
 }
 .lawyer-state-row small { display: block; margin-top: 3px; color: var(--muted); }
-.lawyer-step .lawyer-filing-link { margin-top: 12px; }
+.lawyer-step .lawyer-filing-link { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 @media (max-width: 520px) {
   .lawyer-state-row { grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding-inline: 14px; }
   .lawyer-state-row a { grid-column: 2; }
@@ -267,9 +267,18 @@
 
 #lawyer-extension { max-width: 920px; overflow-wrap: anywhere; line-height: 1.6; }
 #lawyer-extension .lawyer-queue-heading { flex-wrap: wrap; }
-#lawyer-extension .lawyer-surface { padding: clamp(16px, 3vw, 32px); }
-#lawyer-extension ol { padding-left: 1.4em; margin: 12px 0 24px; }
-#lawyer-extension li, #lawyer-extension details p { margin-top: 10px; }
+#lawyer-extension .lawyer-surface { padding: clamp(16px, 2.5vw, 26px); }
+.lawyer-agent-queue { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+#lawyer-extension h3 + details { margin-top: 16px; }
+#lawyer-extension details:last-child { padding-bottom: 0; }
+.lawyer-step kbd { font: inherit; font-weight: 650; color: var(--lawyer-accent); }
+#lawyer-extension code { font-size: .9rem; }
+#lawyer-extension ol { padding-left: 1.4em; margin: 12px 0 4px; color: var(--muted); font-size: .9rem; }
+#lawyer-extension li, #lawyer-extension p + p, #lawyer-extension details p { margin-top: 10px; }
+.lawyer-step strong { color: var(--text); }
 #lawyer-extension details { border-top: 1px solid var(--lawyer-border); padding: 12px 0; }
 #lawyer-extension summary { cursor: pointer; font-weight: 650; }
+@media (max-width: 520px) {
+  #lawyer-extension .lawyer-button { width: 100%; }
+}
 #lawyer-extension summary, #lawyer-extension li::marker, #lawyer-extension code { color: var(--lawyer-accent); }

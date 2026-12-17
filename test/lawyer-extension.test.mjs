@@ -32,6 +32,60 @@ async function openBrowser(t) {
   return browser;
 }
 
+test("o painel do advogado separa os serviços e liga apenas petições próprias em aberto ao agente", async t => {
+  const browser = await openBrowser(t);
+  if (!browser) return;
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(7000);
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const panel = html.slice(html.indexOf('<section id="advogados"'), html.indexOf('<nav class="service-return'));
+  let role = "lawyer";
+  const jobs = [
+    { id: "12345678-1234-4123-8123-123456789abc", mine: true, status: "claimed", uf: "DF", module_label: "Dívidas Bancárias Abusivas" },
+    { id: "22222222-1234-4123-8123-123456789abc", mine: true, status: "claimed", uf: "SP" },
+    { id: "33333333-1234-4123-8123-123456789abc", mine: true, status: "filed" },
+    { id: "44444444-1234-4123-8123-123456789abc", mine: false, status: "queued" },
+  ];
+  await page.route("**/*", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/") return route.fulfill({ contentType:"text/html", body:
+      '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/advogados.css">' + panel +
+      '<script type="module" src="/advogados.js"></script>' });
+    if (["/advogados.css","/advogados.js","/pis-pasep-panel.js"].includes(path))
+      return route.fulfill({ path: fileURLToPath(new URL(".." + path, import.meta.url)) });
+    if (path === "/api/auth/me") return route.fulfill({ json: { user: { id: 1, role } } });
+    if (path === "/api/advogados/jobs") return route.fulfill({ json: { jobs } });
+    return route.fulfill({ json: { enabled: false, chats: [] } });
+  });
+  const guide = "https://painel.test/?aba=extensao#advogados";
+  await page.goto(guide);
+  await page.locator("#lawyer-petitions").waitFor();
+  assert.match(await page.textContent("#lawyer-petition-status"), /2 petições/);
+  assert.equal(await page.getAttribute("#lawyer-extension a[download]", "href"), "/api/advogados/extensao");
+  await page.click("#lawyer-petitions");
+  const rows = page.locator("#lawyer-caseRows tr");
+  assert.equal(await rows.count(), 2);
+  await page.selectOption("#lawyer-service", "itau");
+  assert.match(await rows.innerText(), /Itaú/);
+  await page.selectOption("#lawyer-service", "bank_debt");
+  await page.fill("#lawyer-search", "bancárias");
+  assert.match(await rows.innerText(), /Dívidas Bancárias Abusivas/);
+  await rows.locator("button").click();
+  assert.match(await page.innerText("#lawyer-details"), /#12345678[\s\S]+Iniciar no PJe/);
+  assert.equal(await page.locator(".lawyer-filing-link a").first().evaluate(a => a.href), guide);
+  assert.equal(await page.locator(".lawyer-filing-link a").last().getAttribute("href"), portals.DF.pje);
+  await page.click("#lawyer-closeDetails");
+  await page.fill("#lawyer-search", "");
+  await page.selectOption("#lawyer-service", "petitions");
+  await page.click('[data-filter="closed"]');
+  await rows.locator("button").click();
+  assert.equal(await page.locator(".lawyer-filing-link, form.protocol").count(), 0);
+  role = "super_admin";
+  await page.reload();
+  await page.locator("#lawyer-petition-status").filter({hasText:"perfil de advogado"}).waitFor();
+  assert.equal(await page.isVisible("#lawyer-petitions"), false);
+});
+
 test("o chat separa respostas de ações, informa a pausa e esquece conversas encerradas", async t => {
   const browser = await openBrowser(t);
   if (!browser) return;

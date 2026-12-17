@@ -59,14 +59,22 @@ test("a ação visual usa uma observação e só opera sobre o controle permitid
   }
   assert.equal(await page.evaluate(() => window.released), 1);
 
-  for (const interrupt of [() => window.auditaVisao.controller.abort(), () => window.auditaVisao.valid = () => false,
-    () => document.querySelector("button").replaceWith(document.querySelector("button").cloneNode(true)),
-    () => document.querySelector("button").title = "Salvar"]) {
+  for (const change of ["abort", "invalidate", "replace", "rename"]) {
     await page.setContent(start);
-    const pending = run("button");
-    await page.locator("[data-audita-cursor]").waitFor({ state: "attached" });
-    await page.evaluate(interrupt);
-    assert.deepEqual(await pending, { ok: false, reason: "changed" });
+    // A alteração deve ocorrer durante a animação, mesmo se o processo do teste estiver ocupado.
+    await page.evaluate(change => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector("[data-audita-cursor]")) return;
+        observer.disconnect();
+        const button = document.querySelector("button");
+        if (change === "abort") window.auditaVisao.controller.abort();
+        if (change === "invalidate") window.auditaVisao.valid = () => false;
+        if (change === "replace") button.replaceWith(button.cloneNode(true));
+        if (change === "rename") button.title = "Salvar";
+      });
+      observer.observe(document.documentElement, { childList: true });
+    }, change);
+    assert.deepEqual(await run("button"), { ok: false, reason: "changed" });
     assert.equal(await page.locator("[data-audita-cursor]").count(), 0);
   }
   const author = '<h1>Novo processo</h1><form><fieldset><legend>Polo ativo</legend><label>Nome<input id="nome"></label></fieldset>' +

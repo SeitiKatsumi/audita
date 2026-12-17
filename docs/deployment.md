@@ -1,3 +1,7 @@
+# Painel do agente de 17/12/2026
+
+O atalho `/?aba=extensao#advogados` requer a mesma sessão do painel. A alteração é de interface, com atualização das referências de advogados.js e advogados.css. O ZIP permanece na versão 0.8.0. Conferir os três arquivos públicos, o acesso do advogado, o download autenticado e a recusa sem sessão. Não há migrações, alterações de ambiente ou volumes. Em caso de regressão do painel, retornar a 7c604af.
+
 # Agente do advogado 0.8.0
 
 A rota autenticada /api/advogados/extensao e o guia no painel usam distribuicao/Audita-Peticoes-0.8.0.zip. O Dockerfile e o captain-definition copiam apenas esse pacote da extensão. Mantida a imagem base do CapRover e a verificação do kit privado. A atualização dispensa mudanças de banco, volumes e variáveis. Verificar download com perfil de advogado, bloqueio sem sessão e integridade do ZIP. Em caso de regressão, retornar à versão c9e0265 da aplicação.

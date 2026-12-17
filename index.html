@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/plans.css?v=20260922-editar-conta" />
     <link rel="stylesheet" href="/ir-exemption.css?v=20261030-module-widths" />
     <link rel="stylesheet" href="/bank-debt.css?v=20261021-remove-files" />
-    <link rel="stylesheet" href="/advogados.css?v=20261217-extensao" />
+    <link rel="stylesheet" href="/advogados.css?v=20261217-agente" />
   <link rel="stylesheet" href="/energy-audit.css">
   <link rel="stylesheet" href="/import-audit.css?v=20261021-file-drop">
   <link rel="stylesheet" href="/chat-subscription.css">
@@ -165,29 +165,58 @@
               <div class="lawyer-queue-heading">
                 <div>
                   <h2 id="extension-title">Audita Advocacia para Chrome</h2>
-                  <p>Versão 0.8.0 · Agente com Codex · Chrome para Windows</p>
+                  <p>Versão 0.8.0 · Agente com Codex · Windows</p>
                 </div>
                 <a class="lawyer-button lawyer-primary" href="/api/advogados/extensao" download>Baixar extensão (.zip)</a>
               </div>
-              <div class="lawyer-surface">
-                <h3>Instalar o agente</h3>
-                <ol>
-                  <li>Use o Chrome 120 ou superior no Windows. Instale o Node.js 20 ou superior e entre no aplicativo Codex atualizado.</li>
-                  <li>Extraia o ZIP em uma pasta vazia e permanente. Abra o PowerShell na pasta <code>codex</code> extraída e execute <code>.\instalar.ps1</code> como usuário comum.</li>
-                  <li>Abra <code>chrome://extensions</code> no Chrome, ative o <strong>Modo do desenvolvedor</strong> e clique em <strong>Carregar sem compactação</strong>. Selecione a pasta <code>chrome</code> extraída e fixe a Audita.</li>
-                </ol>
-                <h3>Usar o agente no PJe do TJDFT</h3>
-                <ol>
-                  <li>Na extensão, abra <strong>Minhas petições</strong> para iniciar um caso da fila. Para uma peça própria, escolha <strong>Nova ação no PJe</strong> ou <strong>Juntar documentos</strong>.</li>
-                  <li>Permita o acesso ao tribunal. Faça o login pessoalmente. Para uma juntada, abra os autos e confira o número, as partes e o órgão julgador.</li>
-                  <li>Com a aba do PJe em primeiro plano, pressione <kbd>Alt + Shift + V</kbd>. Confira a prévia. <strong>Compartilhar e iniciar</strong> autoriza o envio de até 12 imagens da aba ao Codex da OpenAI em seis minutos. A ocultação de dados pode falhar. Só autorize imagens que possam ser compartilhadas.</li>
-                  <li>Acompanhe a atividade do agente. Use <strong>Pausar</strong> se precisar assumir o controle. O PJe pode gravar as alterações imediatamente. Confira os dados e escolha os arquivos no portal.</li>
-                  <li><strong>Só o advogado assina e protocola.</strong> Confira o resultado nos autos e guarde o recibo antes de repetir a operação. Registre o número na Área do advogado.</li>
-                </ol>
-                <details>
-                  <summary>Atualizar uma instalação anterior</summary>
-                  <p>Extraia o ZIP em uma pasta nova. Em <code>chrome://extensions</code>, remova a versão anterior da Audita e carregue a nova pasta <code>chrome</code>. Se preferir manter o caminho, substitua a pasta <code>chrome</code> inteira e clique em <strong>Recarregar</strong>. Execute novamente o instalador da pasta <code>codex</code>. Confira a versão 0.8.0.</p>
+              <div class="lawyer-surface lawyer-step">
+                <div class="lawyer-agent-queue">
+                  <div>
+                    <h3>Minhas petições</h3>
+                    <p id="lawyer-petition-status" role="status"></p>
+                  </div>
+                  <button id="lawyer-petitions" type="button" class="lawyer-button" hidden>Ver minhas petições</button>
+                </div>
+                <p>Abra a Audita na barra do Chrome, escolha <strong>Minhas petições</strong> e confira o código do caso. No DF, clique em <strong>Iniciar no PJe</strong>. Nos demais estados, confira o sistema da comarca antes de clicar em <strong>Iniciar</strong>.</p>
+              </div>
+              <div class="lawyer-surface lawyer-step">
+                <h3>Instalação e uso do agente</h3>
+                <details open>
+                  <summary>Instalar no Chrome</summary>
+                  <ol>
+                    <li>Use o Chrome 120 ou superior e o Node.js 20 ou superior no Windows. Entre no aplicativo Codex atualizado com sua conta.</li>
+                    <li>Extraia o ZIP em uma pasta vazia e permanente. Abra o PowerShell na pasta <code>codex</code> extraída e execute <code>.\instalar.ps1</code> como usuário comum.</li>
+                    <li>Digite <code>chrome://extensions</code> na barra do Chrome. Ative o <strong>Modo do desenvolvedor</strong>, clique em <strong>Carregar sem compactação</strong> e selecione a pasta <code>chrome</code> extraída.</li>
+                    <li>Fixe a Audita na barra do Chrome e abra a extensão no mesmo perfil em que você acessou este painel. Clique no indicador do Codex para verificar a conexão.</li>
+                  </ol>
                 </details>
+                <details>
+                  <summary>Atualizar a extensão e a conexão com o Codex</summary>
+                  <p>Extraia o novo ZIP em uma pasta vazia e execute novamente <code>.\instalar.ps1</code> na pasta <code>codex</code>. Em <code>chrome://extensions</code>, remova a versão antiga da Audita e carregue a nova pasta <code>chrome</code> sem compactação.</p>
+                  <p>Para manter o caminho atual, feche o Chrome e substitua a pasta <code>chrome</code> inteira. Ao reabrir, clique em <strong>Recarregar</strong> no cartão da Audita e confira a versão 0.8.0.</p>
+                </details>
+                <details>
+                  <summary>Preparar uma nova ação no PJe do TJDFT</summary>
+                  <p>Para um caso da fila, em <strong>Documentos e dados do caso</strong>, clique em <strong>Conferir dados para o cadastro</strong>. Revise o PDF completo, separe os anexos privados e autorize apenas os dados conferidos. Para uma peça do escritório, escolha <strong>Nova ação no PJe</strong>.</p>
+                  <p>Confirme a circunscrição, a classe, as partes e o valor antes de prosseguir. O agente visual atua no PJe de primeiro grau do TJDFT.</p>
+                </details>
+                <details>
+                  <summary>Juntar documentos a um processo existente</summary>
+                  <p>Escolha <strong>Juntar documentos</strong> na extensão. Entre no PJe do TJDFT, abra os autos e confira o número, as partes e a vara. Se o tribunal abrir outra aba, confira o processo novamente antes de retomar.</p>
+                  <p>Escolha a peça em <strong>Adicionar</strong> e os arquivos complementares em <strong>Anexos</strong>. Para preencher o tipo e a descrição, use <strong>Classificar um anexo do PJe</strong> na extensão e confira o arquivo selecionado.</p>
+                </details>
+                <details>
+                  <summary>Resolver problemas de conexão, fila ou atalho</summary>
+                  <p><strong>Caso ausente.</strong> Confira se a petição está atribuída a você e continua em aberto. No mesmo perfil do Chrome, abra <strong>Minhas petições</strong> e clique em <strong>Atualizar petições</strong>.</p>
+                  <p><strong>Codex desconectado.</strong> Confira o login no Codex, execute o instalador novamente e recarregue a extensão. No rodapé da extensão, clique em <strong>Verificar conexão com o Codex</strong>.</p>
+                  <p><strong>Atalho indisponível.</strong> Confira a permissão do tribunal. Em <code>chrome://extensions/shortcuts</code>, defina o atalho da Audita e use-o na aba ativa do PJe após entrar.</p>
+                </details>
+              </div>
+              <div class="lawyer-surface lawyer-step">
+                <h3>Antes de compartilhar a tela do PJe</h3>
+                <p>Faça o login pessoalmente. Na aba ativa do PJe, use <kbd>Alt + Shift + V</kbd> e confira a prévia. <strong>Compartilhar e iniciar</strong> permite enviar ao Codex da OpenAI até 12 imagens da aba em seis minutos. A ocultação de dados pode falhar. Só compartilhe imagens autorizadas.</p>
+                <p>Acompanhe o cursor e as ações. <strong>Pausar</strong> interrompe novas ações. Alterações anteriores podem ficar gravadas no portal. Você escolhe os arquivos e revisa o conteúdo e o sigilo.</p>
+                <p><strong>Só o advogado assina e protocola.</strong> Confira o resultado nos autos, guarde o recibo e registre o número no atendimento.</p>
               </div>
             </section>
             <section id="lawyer-daily" aria-labelledby="daily-title" hidden>
@@ -239,7 +268,7 @@
                 </nav>
                 <div class="lawyer-filters">
                   <label for="lawyer-search">Buscar atendimento<input id="lawyer-search" type="search" placeholder="Nome, código ou cidade" /></label>
-                  <label for="lawyer-service">Serviço<select id="lawyer-service"><option value="all">Todos os serviços</option><option value="itau">Itaú / JEC</option><option value="pis">PIS/PASEP</option><option value="ir">Isenção de IR</option><option value="energy">Contas de luz</option></select></label>
+                  <label for="lawyer-service">Serviço<select id="lawyer-service"><option value="all">Todos os serviços</option><option value="petitions">Petições com documentos</option><option value="itau">Itaú / JEC</option><option value="bank_debt">Dívidas Bancárias Abusivas</option><option value="pis">PIS/PASEP</option><option value="ir">Isenção de IR</option><option value="energy">Contas de luz</option></select></label>
                 </div>
                 <p id="lawyer-results" class="lawyer-results" role="status"></p>
                 <table id="lawyer-table" role="table" aria-label="Atendimentos" hidden>
@@ -2442,7 +2471,7 @@
 
     <script type="module" src="/idle-refresh.js?v=20261104"></script>
     <script type="module" src="/pwa-install.js?v=20261026"></script>
-    <script type="module" src="/advogados.js?v=20261217-extensao"></script>
+    <script type="module" src="/advogados.js?v=20261217-agente"></script>
     <script type="module" src="billing-admin.js?v=20260730-commercial-admin-1"></script>
     <script type="module" src="/ir-exemption.js?v=20261026-admin-access"></script>
     <script type="module" src="/bank-debt.js?v=20261023-report"></script>
