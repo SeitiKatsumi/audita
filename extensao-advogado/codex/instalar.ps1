@@ -33,8 +33,16 @@ if (-not $codex -or -not (Test-Path -LiteralPath $codex -PathType Leaf)) {
 $null = New-Item -ItemType Directory -Path $dir -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'host.mjs') -Destination $scriptPath -Force
 $utf8 = [Text.UTF8Encoding]::new($false)
-$command = '@"{0}" "%~dp0host.mjs" "%~1" "{1}"' -f $node.Replace('%','%%'), $codex.Replace('%','%%')
-[IO.File]::WriteAllText($launcher, "@echo off`r`n@chcp 65001 >nul 2>&1`r`n$command`r`n", $utf8)
+# A pasta MSIX muda a cada atualizacao. Consulte o pacote se o caminho instalado expirou.
+$command = @'
+@echo off
+setlocal DisableDelayedExpansion
+chcp 65001 >nul 2>&1
+set "AUDITA_CODEX={1}"
+if not exist "%AUDITA_CODEX%" for /f "delims=" %%D in ('%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command "(Get-AppxPackage -Name OpenAI.Codex).InstallLocation" ^<nul 2^>nul') do set "AUDITA_CODEX=%%D\app\resources\codex.exe"
+"{0}" "%~dp0host.mjs" "%~1" "%AUDITA_CODEX%"
+'@ -f $node.Replace('%','%%'), $codex.Replace('%','%%')
+[IO.File]::WriteAllLines($launcher, ($command -split '\r?\n'), $utf8)
 $config = @{
     name = $name
     description = 'Navegador da Audita para advogados'

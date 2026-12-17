@@ -3425,7 +3425,7 @@ async function handleApi(request, response, pathname) {
       const user = await getSessionUser(request);
       requireLawyerPanelAccess(user);
       if (pathname === "/api/advogados/extensao" && request.method === "GET") {
-        const filename = "Audita-Peticoes-0.7.0.zip";
+        const filename = "Audita-Peticoes-0.8.0.zip";
         const zip = await readFile(join(root, "distribuicao", filename));
         response.writeHead(200, {
           "Content-Type": "application/zip",

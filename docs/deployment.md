@@ -1,3 +1,7 @@
+# Agente do advogado 0.8.0
+
+A rota autenticada /api/advogados/extensao e o guia no painel usam distribuicao/Audita-Peticoes-0.8.0.zip. O Dockerfile e o captain-definition copiam apenas esse pacote da extensão. Mantida a imagem base do CapRover e a verificação do kit privado. A atualização dispensa mudanças de banco, volumes e variáveis. Verificar download com perfil de advogado, bloqueio sem sessão e integridade do ZIP. Em caso de regressão, retornar à versão c9e0265 da aplicação.
+
 # Publicação de 16/12/2026 pelo Git do CapRover
 
 A entrega de canais e petição Itaú usa a imagem local `img-captain-audita:206` como base do `captain-definition`. Os arquivos da aplicação vêm do Git. Os quatro PDFs privados vêm da imagem e são verificados por SHA-256 durante a montagem, pois o clone automático pode trazer apenas ponteiros LFS. Para atualizar o kit ou trocar de servidor, faça o build completo pelo Dockerfile com LFS hidratado e atualize a base e os hashes. O Dockerfile continua sendo usado pelo CI. Sem alteração de banco, ambiente ou volumes.

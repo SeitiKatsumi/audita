@@ -43,20 +43,7 @@ small,#count,.court { color:#00645c; background:var(--mint); font-size:11px; fon
 #queue .row { margin-bottom:10px }
 #refresh,.meta time,.actions button,.status #show { margin-left:auto }
 #signin { margin-top:12px }
-#cards,#examples { display:grid; gap:12px }
-.source { justify-content:space-between; font-size:12px; color:var(--text) }
-.source button,#examples summary { color:var(--teal); font-size:12px }
-#samples { margin-top:22px; padding-top:18px; border-top:1px solid var(--line) }
-#samples > summary { font-size:16px; justify-content:space-between }
-#samples > summary::before { content:"▸"; color:var(--teal) }
-#samples[open] > summary::before { content:"▾" }
-#samples .court { margin-left:auto }
-.filterUF { margin:12px 0 0; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px }
-.filterUF select { border:1px solid var(--line); color:var(--ink); background:white; min-width:0; max-width:76% }
-#examples details { margin-top:10px }
-#examples details p { margin-top:8px; font-size:13px; white-space:pre-line }
-#examples .actions a { color:var(--teal); font-weight:600 }
-#examples article { background:linear-gradient(145deg,#f4fbfa,white 70%) }
+#cards { display:grid; gap:12px }
 article,.progress { border-radius:14px; border:1px solid var(--line); padding:15px; min-width:0; background:white }
 article:first-child { margin-top:16px }
 .meta,.actions { flex-wrap:wrap; font-size:12px }
@@ -123,16 +110,31 @@ textarea::placeholder { color:#657682 }
 @media(prefers-reduced-motion:reduce) { * { animation:none !important } }
 @media(max-width:315px) { .brand,.menu kbd { display:none } #feed { padding-inline:11px } .suggestions button { font-size:13px; padding-inline:10px } }
 @media(max-height:580px) { .mark { display:none } #welcome { padding-top:10px } #welcome p { margin-bottom:10px } .suggestions button { padding:9px } }
-.sim { background:var(--soft) }
-.sim header { background:#081b2a; color:white }
-.sim .brand { color:#c3dfdf }
-.sim main { max-width:540px; margin:auto; padding:26px 18px }
-.sim h1 { margin-top:11px }
-.sim h2,.sim fieldset { margin-bottom:16px }
-.sim fieldset { border:0; padding:0; margin-inline:0 }
-.sim legend { font-weight:bold; padding:0 }
-.sim label { display:block; margin-top:15px }
-.sim input { display:block; width:100%; margin-top:5px; padding:10px; border:1px solid #a9c3ce; border-radius:7px; font:inherit; color:inherit }
-.sim button { margin-top:16px }
-.sim p { margin:8px 0 }
 .progress { margin:18px 0; border-top:3px solid #039d90 }
+
+#dfStart,#dfCase { padding:16px 0; font-size:14px }
+#dfStart h1 { margin:5px 0 18px }
+#dfStart > button { display:grid; text-align:left; justify-content:stretch; width:100%; gap:4px; margin:10px 0; padding:14px; border:1px solid var(--line); border-radius:14px }
+#dfStart > button span,#dfCase .note,#dfCase details { font-size:13px; color:var(--text); font-weight:400 }
+#dfStart > button:hover { background:#f2fbf9; border-color:#90cdc7 }
+.visual { padding:14px; margin:12px 0 18px; background:var(--soft); border:1px solid var(--line); border-radius:14px; font-size:14px }
+.visual p { margin:7px 0; font-size:13px; color:var(--text); line-height:1.45 }
+#zoom { color:var(--teal) }
+#useData { accent-color:var(--teal); vertical-align:middle }
+#vision > div { overflow:auto; max-height:44vh; border-radius:6px }
+#visionImage { display:block; width:100% }
+#zoom[aria-pressed=true] + div img { width:auto; max-width:none }
+
+#dfCase { font-size:13px; color:var(--text) }
+#dfCase details { border-top:1px solid var(--line); padding:12px 0 }
+#dfCase summary { color:var(--ink); font-weight:600; justify-content:space-between }
+#dfCase summary::after { content:"+"; color:var(--teal); font-size:17px }
+#dfCase details[open] summary::after { content:"−" }
+#dfCase a,#dfCase button { color:var(--teal); padding:6px 0; font-weight:600 }
+#dfCase p:not(:empty),#dfCase label { display:block; margin:8px 0 }
+#dfCase dt { font-weight:600 }
+#dfCase dd { margin:0 0 6px; user-select:all }
+#dfCase dl:empty { display:none }
+#fileFields input,#file { display:block; width:100%; margin-top:4px; border:1px solid var(--line); border-radius:9px; font:inherit; padding:9px; background:white; color:var(--ink) }
+#useData { accent-color:var(--teal); vertical-align:middle }
+.engine[data-ready="false"] .dot { background:#b86c22 }

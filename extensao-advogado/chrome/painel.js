@@ -1,14 +1,13 @@
+import { navegarComVisao } from "./visao.js";
 import { portalStep } from "./portal.js";
-import { examples } from "./exemplos.js";
+import { listarAnexos } from "./portal-df.js";
+import { consultaDF, orientacaoDF } from "./circunscricoes.js";
 import { portals } from "./tribunais.js";
 
 const $ = id => document.getElementById(id);
 const host = "br.com.audita.navegador";
-const [demo] = examples;
-const simulator = chrome.runtime.getURL("simulador.html");
 const systems = { eproc: "eproc", pje: "PJe", projudi: "Projudi", esaj: "e-SAJ", tjse: "Portal da Advocacia" };
 const steps = {
-  acessoPrimeiroGrau: "Abrir acesso cível do 1º grau",
   menuProcesso: "Abrir menu de processos", menuPeticionamento: "Abrir peticionamento",
   novaInicial: "Abrir petição inicial", novoProcesso: "Abrir novo processo",
   dadosProcesso: "Acessar dados do processo", autores: "Acessar parte autora",
@@ -21,7 +20,12 @@ const fieldNames = {
   district: "Bairro", city: "Cidade", uf: "UF", caseValue: "Valor da causa (R$)"
 };
 const reasons = {
-  publicEntry: "O TJSP não exibiu o acesso cível esperado. Confira a conexão e tente novamente.",
+  permission: "Na aba do PJe, pressione Alt+Shift+V para autorizar a visão. Se o atalho estiver indisponível, clique no ícone da Audita nessa aba e retome.",
+  codexLogin: "Entre na sua conta no aplicativo Codex e retome o agente.",
+  domain: "Permita o acesso ao domínio do tribunal para o agente continuar.",
+  blocked: "A ação não passou pela verificação de segurança. Confira a tela e avance manualmente.",
+  unchanged: "A tela permaneceu igual. Confira se há uma pendência antes de continuar.",
+  pause: "O Codex precisa da sua intervenção. Confira a etapa, escolha arquivos ou dados pendentes e retome o agente.",
   loading: "O portal ainda está carregando. Aguarde a página aparecer e retome.",
   login: "Faça o login, autentique-se ou resolva o desafio no portal. Depois, retome a navegação.",
   inactive: "Volte à aba do tribunal para retomar.",
@@ -33,7 +37,7 @@ const reasons = {
   missing: "A petição não tem os dados exigidos nesta tela. Confira os campos no portal.",
   review: "Confira os dados e conclua a etapa no tribunal. Só você pode assinar e protocolar. Registre o número na Área do advogado.",
   unknown: "Não identifiquei um próximo passo seguro. Avance manualmente no portal e retome a navegação.",
-  codex: "Confira a instalação da ponte da Audita e a sessão no aplicativo Codex. Depois, tente novamente.",
+  codex: "A ponte do Codex não respondeu. Execute instalar.ps1 na pasta codex da extensão atualizada e retome.",
   manual: "Você está no controle. Retome quando quiser continuar nesta aba.",
   closed: "A aba do tribunal foi fechada. Volte à fila para iniciar outra sessão.",
   access: "Acesso à petição indisponível. Atualize a fila e confira a sessão do advogado.",
@@ -41,14 +45,14 @@ const reasons = {
   limit: "Limite de etapas desta rodada atingido. Confira o portal antes de retomar."
 };
 let session, confirmationTimer, revision = 0;
-const server = () => $("server").value;
+const server = "https://app.auditainteligente.com.br";
 const title = job => job.module_label || "Cobranças indevidas · Itaú";
 const court = job => job.uf === "DF" ? "TJDFT" : "TJ" + job.uf;
 const path = id => "/api/advogados/jobs/" + encodeURIComponent(id);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function api(suffix = "") {
-  const response = await fetch(server() + "/api/advogados/jobs" + suffix, {
+  const response = await fetch(server + "/api/advogados/jobs" + suffix, {
     credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12000)
   });
   if (!response.ok) throw Object.assign(Error(), { status: response.status });
@@ -67,48 +71,25 @@ function card(job) {
   el.querySelector("time").textContent = new Date(job.created_at).toLocaleDateString("pt-BR");
   el.querySelector("h2").textContent = title(job);
   el.querySelector(".place").textContent = [job.city, job.uf, "#" + job.id.slice(0,8)].filter(Boolean).join(" · ");
-  el.querySelector(".pdf").href = server() + path(job.id) + "/documents/report";
+  el.querySelector(".pdf").href = server + path(job.id) + "/documents/report";
   const select = el.querySelector("select"), button = el.querySelector("button");
   select.hidden = keys.length < 2;
   if (!select.hidden) select.add(new Option("Escolha o sistema da comarca", ""));
   for (const key of keys) select.add(new Option(systems[key], key));
   button.disabled = !select.value;
   select.onchange = () => { button.disabled = !select.value; };
-  button.onclick = () => start(job, select.value, choices[select.value]);
+  if (job.uf === "DF" && choices.pje) {
+    el.querySelector(".pdf").textContent = "PDF completo ↓";
+    button.textContent = "Iniciar no PJe";
+    button.onclick = () => startDF("inicial", job);
+  } else button.onclick = () => start(job, select.value, choices[select.value]);
   return el;
 }
-function exampleCard(job) {
-  const article = el("article");
-  const choices = portals[job.uf];
-  const system = choices.pje ? "pje" : Object.keys(choices)[0];
-  const amount = job.caseValue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const place = job.city + ", " + job.uf;
-  const meta = el("div", null, "meta");
-  meta.append(el("span", court(job) + " · " + systems[system], "court"), el("span", amount));
-  const details = el("details");
-  details.append(el("summary", "Ler petição fictícia"), el("p", [
-    "TESTE · NÃO PROTOCOLAR", job.id + " · Petição inicial",
-    "Ao Juizado Especial Cível de " + place,
-    "Parte autora · " + job.fullName, job.facts,
-    "Pedido · " + job.request, "Valor da causa · " + amount
-  ].join("\n\n")));
-  const actions = el("div", null, "actions");
-  const simulate = el("button", "Simular", "primary");
-  simulate.onclick = () => start(job, system, simulator);
-  // Só o cenário público do TJSP tem automação. Os demais são links externos.
-  const open = el(job === demo ? "button" : "a", "Abrir " + court(job) + " ↗");
-  if (job === demo) open.onclick = () => trigger("public");
-  else Object.assign(open, { href: choices[system], target: "_blank", rel: "noopener noreferrer" });
-  actions.append(open, simulate);
-  article.append(meta, el("h2", job.title), el("p", place, "place"), details, actions);
-  return article;
-}
 async function load() {
-  $("source").textContent = $("server").selectedOptions[0].textContent;
   $("notice").hidden = true;
   const current = ++revision;
   $("signin").hidden = true;
-  $("signin").href = server() + "/#advogados";
+  $("signin").href = server + "/#advogados";
   $("refresh").disabled = true;
   $("refresh").hidden = false;
   $("count").hidden = true;
@@ -131,7 +112,6 @@ async function load() {
     $("signin").hidden = e.status !== 401;
     $("summary").textContent = e.status === 401 ? "Entre com sua conta de advogado neste perfil do Chrome e atualize a fila."
       : e.status === 403 ? "A fila é exclusiva para contas com perfil de advogado."
-      : server().startsWith("http:") ? "Servidor local indisponível. Use Trocar servidor para conectar à Audita online."
       : "A Audita online não respondeu. Confira a conexão e atualize a fila.";
   } finally {
     if (revision === current) $("refresh").disabled = false;
@@ -139,7 +119,6 @@ async function load() {
 }
 
 const why = {
-  acessoPrimeiroGrau: "O link cível menciona o JEC e aponta para o eproc de primeiro grau.",
   menuProcesso: "O menu de processos dá acesso ao cadastro de uma nova ação.",
   menuPeticionamento: "O portal oferece uma área própria para peticionamento.",
   novaInicial: "A tela oferece uma petição inicial, o tipo de pedido selecionado.",
@@ -165,7 +144,7 @@ function bottom(force = false) {
     requestAnimationFrame(() => { feed.scrollTop = feed.scrollHeight; });
 }
 function showChat() {
-  $("queue").hidden = true;
+  $("queue").hidden = $("dfStart").hidden = true;
   $("welcome").hidden = Boolean($("messages").childElementCount);
   $("messages").hidden = false;
 }
@@ -198,7 +177,7 @@ function stopReply() {
   updateComposer();
 }
 function context() {
-  const mode = !session ? "fila" : session.practice ? "simulador" : session.public ? "publico" : "peticao";
+  const mode = session ? "peticao" : "fila";
   return { mode, stage: session?.stage || "idle", activity: session?.activity || null, steps: session?.done.slice(-12) || [] };
 }
 async function ask(text) {
@@ -206,6 +185,10 @@ async function ask(text) {
   const box = pendingReply = response("Preparando resposta…", true);
   updateComposer();
   const chat = [...history, { role: "user", text }].slice(-8);
+  if (session?.df && session.stage !== "done") {
+    const stage = session.agent ? "Agente visual" : "PJe do TJDFT";
+    chat[chat.length-1] = { role: "user", text: ("PJe TJDFT · " + session.df + " · " + stage + "\n" + text).slice(0,2000) };
+  }
   const reply = await chrome.runtime.sendNativeMessage(host, { chat, context: context() }).catch(() => null);
   if (pendingReply !== box) return;
   bottom();
@@ -235,6 +218,12 @@ async function ask(text) {
 }
 
 function cancelObservation() {
+  if (session?.agent) {
+    session.agent.abort();
+    session.agent = null;
+    hidePreview();
+    $("useData").checked = false;
+  }
   if (session?.token) {
     void inspect(session, { cancel: true, token: session.token }, session.documentId).catch(() => {});
     session.token = null;
@@ -246,9 +235,10 @@ function finish() {
   cancelObservation();
   if (session && session.stage !== "done") log("Navegação encerrada");
   session = null;
+  clearCase();
+  if ($("engine").dataset.ready === "true") $("engineLabel").textContent = "Codex";
   $("explain").hidden = true;
   $("session").hidden = true;
-  $("server").disabled = false;
   $("fields").replaceChildren();
   $("confirm").onclick = null;
   showChat();
@@ -261,7 +251,8 @@ function reset() {
   $("cards").replaceChildren();
   $("count").hidden = true;
   $("options").hidePopover();
-  $("panel").href = server() + "/#advogados";
+  $("panel").href = server + "/#advogados";
+  $("openPanel").href = $("panel").href;
   input.value = "";
   updateComposer();
   showChat();
@@ -274,24 +265,31 @@ function trigger(key) {
     else response(key === "pause" ? "Não há navegação em andamento." : "Não há uma etapa pausada para retomar.");
     return;
   }
-  if (session && session.stage !== "done" && !(session.public && session.stage === "paused" && key === "practice")) {
+  if (session && session.stage !== "done") {
     response("Encerre a navegação atual antes de iniciar outra. Use Pausar para assumir o controle.");
     return;
   }
   finish();
-  if (key === "petitions") {
+  if (key === "df") {
+    $("welcome").hidden = $("messages").hidden = true;
+    $("dfStart").hidden = false;
+    feed.scrollTop = 0;
+    $("dfClose").focus();
+  } else if (key === "petitions") {
     $("welcome").hidden = $("messages").hidden = true;
     $("queue").hidden = false;
     feed.scrollTop = 0;
     $("closeQueue").focus();
     void load();
-  } else if (key === "public") void start(demo, "eproc", "https://www.tjsp.jus.br/eproc");
-  else if (key === "practice") void start(demo, "eproc", simulator);
+  } else if (key === "dfOwn" || key === "dfExisting") {
+    void startDF(key === "dfOwn" ? "inicial" : "juntada");
+  }
 }
 const commands = new Map([
   ["/petições","petitions"],["/peticoes","petitions"],["minhas petições","petitions"],
-  ["/tjsp","public"],["/simular","practice"],["simular preenchimento","practice"],
-  ["/pausar","pause"],["pausar","pause"],["parar","pause"],["/retomar","resume"],["retomar","resume"]
+  ["/pje","df"], ["nova ação no pje","dfOwn"], ["juntar documentos","dfExisting"],
+  ["continuar com o agente","resume"], ["retomar","resume"], ["continuar","resume"],
+  ["/pausar","pause"],["pausar","pause"],["parar","pause"],["/retomar","resume"]
 ]);
 $("composer").onsubmit = event => {
   event.preventDefault();
@@ -315,22 +313,6 @@ input.onkeydown = event => {
 $("settings").popoverTargetElement = $("options");
 $("plus").popoverTargetElement = $("actions");
 $("new").onclick = reset;
-const sampleUF = $("sampleUF");
-for (const job of [...examples].sort((a, b) => a.uf.localeCompare(b.uf))) {
-  sampleUF.add(new Option(job.uf + " · " + job.city, job.uf));
-}
-function filterSamples() {
-  const selected = examples.filter(job => !sampleUF.value || job.uf === sampleUF.value);
-  $("examples").replaceChildren(...selected.map(exampleCard));
-}
-sampleUF.onchange = filterSamples;
-filterSamples();
-$("changeServer").onclick = () => { $("options").showPopover(); $("server").focus(); };
-$("server").onchange = () => {
-  const queue = !$("queue").hidden;
-  reset();
-  if (queue) trigger("petitions");
-};
 window.addEventListener("focus", () => {
   if (!$("queue").hidden && !$("signin").hidden && !$("refresh").disabled) void load();
 });
@@ -339,7 +321,6 @@ $("closeQueue").onclick = () => { showChat(); input.focus(); bottom(true); };
 $("back").onclick = () => { finish(); input.focus(); };
 for (const button of document.querySelectorAll("[data-trigger],.suggestions button"))
   button.onclick = () => trigger(button.dataset.trigger || button.id);
-$("continueLocal").onclick = () => trigger("practice");
 $("explain").onclick = () => {
   $("actions").hidePopover();
   if (session && !pendingReply) void ask("Explique a etapa atual, o motivo e o que eu preciso fazer agora.");
@@ -357,7 +338,6 @@ function phase(name, message, mode, activity = null) {
   $("explain").hidden = false;
   session.stage = ({running:"running",confirm:"confirm",resume:"paused",end:"done"})[mode];
   $("session").dataset.stage = session.stage;
-  $("continueLocal").hidden = true;
   if (mode === "confirm") confirmationTimer = setTimeout(() => pause("expired"), 60000);
   $("phase").textContent = name;
   $("detail").textContent = message;
@@ -367,6 +347,9 @@ function phase(name, message, mode, activity = null) {
   $("pause").hidden = !["running","confirm"].includes(mode);
   $("back").hidden = !$("pause").hidden;
   $("resume").hidden = mode !== "resume";
+  $("resume").textContent = session.df ? "Continuar com o agente" : "Retomar navegação";
+  $("dfCase").hidden = !session.df || mode !== "resume";
+  if (mode === "end") clearCase();
   if (mode === "end") {
     session.timeline.open = false;
     response(message);
@@ -378,78 +361,138 @@ function pause(reason) {
   if (!session || session.stage === "done") return;
   revision++;
   cancelObservation();
-  if (session.practice && reason === "review") {
-    log("Envio bloqueado", "A simulação termina na revisão. Nenhum arquivo sai da extensão.");
-    phase("Simulação concluída", "Preenchi os dados de teste e parei na revisão. O botão Protocolar está desativado.", "end", "review");
-    return;
-  }
   const message = reasons[reason] || reasons.unknown;
-  log("Navegação pausada", message);
-  phase("Sua vez", message, ["closed","access"].includes(reason) ? "end" : "resume", reason);
-  $("continueLocal").hidden = !session.public;
+  const end = ["closed","access","review"].includes(reason);
+  log(reason === "review" ? "Revisão do advogado" : "Navegação pausada", message);
+  phase(reason === "review" ? "Revisão do advogado" : "Sua vez", message, end ? "end" : "resume",
+    session.df || ["codexLogin","domain"].includes(reason) ? null : reason);
+  if (!end && session.df && ["permission","login","origin","inactive"].includes(reason))
+    $("resume").textContent = "Usar aba ativa do PJe";
 }
-async function start(job, portal, url) {
-  const origin = new URL(url).origin;
-  const practice = examples.includes(job) && url === simulator;
-  const publicTest = job === demo && url === "https://www.tjsp.jus.br/eproc";
-  if (examples.includes(job) && !practice && !publicTest) return;
-  const current = ++revision;
-  const granted = practice || await chrome.permissions.request({ origins: [origin + "/*"] }).catch(() => false);
-  if (revision !== current) return;
-  if (!granted) {
-    response("Para abrir o portal com o cursor da Audita, inicie novamente e permita acesso ao domínio do tribunal no Chrome.");
-    return;
-  }
+
+
+const dfOrigin = new URL(portals.DF.pje).origin;
+const isPje = tab => tab?.url?.startsWith(dfOrigin + "/pje/");
+const decide = request => chrome.runtime.sendNativeMessage(host, request).catch(() => null);
+function connection(reply) {
+  if (reply?.error === "codex_login_required") return "codexLogin";
+  if (!reply?.ok || !reply.visual || reply.version !== "0.8.0") return "codex";
+  return null;
+}
+function showConnection(reason) {
+  $("engineLabel").textContent = reason === "codexLogin" ? "Entrar no Codex" : reason ? "Conectar Codex" : "Codex";
+  $("engineLabel").parentElement.dataset.ready = String(!reason);
+}
+async function allowed(s) {
+  return !s.id ? !!s.df : (await jobs()).some(job => job.id === s.id && job.uf === s.uf);
+}
+function startDF(mode, job) {
+  start(job, "pje", portals.DF.pje, mode);
+}
+function start(job, portal, url, df) {
+  if (session || !url || url !== portals[job?.uf || "DF"]?.[portal]) return;
   const timeline = $("timeline").content.firstElementChild.cloneNode(true);
-  session = { sample: practice ? job : null, id: job.id, origin, portal, url, done: [], practice, public: publicTest, timeline, log: timeline.querySelector("ol") };
+  const s = session = { df, id:job?.id, uf:job?.uf, origin:new URL(url).origin, portal, url, done:[],
+    timeline, log:timeline.querySelector("ol") };
   $("cards").replaceChildren();
-  $("server").disabled = true;
   $("session").hidden = false;
   $("show").hidden = true;
-  $("show").title = practice ? "Mostrar simulador" : "Mostrar aba do tribunal";
+  $("show").title = "Mostrar aba do tribunal";
   $("show").setAttribute("aria-label", $("show").title);
-  const intent = practice ? "Simular preenchimento" : publicTest ? "Testar acesso ao TJSP" : "Iniciar petição · " + court(job);
-  append(el("div", intent, "user"));
-  response(practice ? "Vou preencher a petição fictícia de " + job.city + " no simulador local. Acompanhe o cursor na outra aba."
-    : publicTest ? "Vou localizar o acesso cível de 1º grau no TJSP e parar antes do login. Não vou enviar a petição."
-    : "Vou abrir o " + systems[portal] + " e pedir sua confirmação antes de preencher campos ou avançar.");
-  timeline.querySelector("span").textContent = practice ? "Simulação local" : "Navegação no " + court(job);
-  timeline.querySelector(".destination").textContent = examples.includes(job) ? job.id + " · " + job.city : systems[portal] + " · #" + job.id.slice(0,8);
+  const intent = df === "juntada" ? "Juntar documentos" : "Nova ação";
+  append(el("div", intent + " · " + (df ? "TJDFT" : court(job)), "user"));
+  timeline.querySelector("span").textContent = "Atividade do agente";
+  timeline.querySelector(".destination").textContent = systems[portal] + " · " + new URL(url).hostname +
+    (job ? " · #" + job.id.slice(0,8) : "");
   append(timeline);
-  await navigate();
+  void resumeAgent();
 }
+
+async function resumeAgent(shortcutTab) {
+  const s = session;
+  if (!s || s.stage && s.stage !== "paused") return;
+  const current = ++revision;
+  phase("Preparando agente", "Conferindo o acesso ao tribunal…", "running");
+  const permission = { origins:[s.origin + "/*"] };
+  const granted = await (shortcutTab ? chrome.permissions.contains(permission) :
+    chrome.permissions.request(permission)).catch(() => false);
+  if (revision !== current) return;
+  if (!granted) return pause("domain");
+  const error = connection(await decide({ ping:true }));
+  if (revision !== current) return;
+  showConnection(error);
+  if (error) return pause(error);
+  if (!s.df) return navigate();
+  try {
+    if (s.id) {
+      const job = (await jobs()).find(j => j.id === s.id && j.uf === "DF");
+      if (revision !== current) return;
+      if (!job) return pause("access");
+      showDocuments(s, job);
+    }
+  } catch {
+    if (revision === current) pause("access");
+    return;
+  }
+  try {
+    const [active] = await chrome.tabs.query({ active:true, currentWindow:true });
+    if (revision !== current) return;
+    if (shortcutTab && active?.id !== shortcutTab) return pause("inactive");
+    if (isPje(active)) {
+      const first = !s.tabId;
+      if (s.tabId && s.tabId !== active.id) clearAttachment();
+      s.tabId = active.id;
+      $("show").hidden = false;
+      if (active.status !== "complete" || active.pendingUrl) return pause("loading");
+      if (!/\/pje\/(login|logout|autentica|sso|assinador)/i.test(active.url)) {
+        if (first && s.id && !shortcutTab) {
+          phase("PJe aberto", "Confira os documentos e os dados do caso. Pressione Alt+Shift+V na aba do PJe para preparar a prévia.", "resume");
+          $("resume").textContent = "Iniciar agente";
+          return;
+        }
+        return runVisual(s, current);
+      }
+    } else if (!s.tabId) {
+      const tab = await chrome.tabs.create({ url:s.url, active:true });
+      if (revision !== current) return;
+      s.tabId = tab.id;
+      $("show").hidden = false;
+      log("Abri o PJe do TJDFT", "Primeiro grau · Distrito Federal");
+    } else if (active?.id !== s.tabId) {
+      return pause("inactive");
+    }
+    const next = s.df === "juntada" ? "Abra os autos e confira o processo." : "Confira seu perfil de advogado.";
+    phase("Aguardando o PJe", "Faça o login no tribunal. " + next +
+      " Na aba do PJe, pressione Alt+Shift+V para ver a prévia do agente.", "resume", "login");
+    $("resume").textContent = "Já entrei no PJe";
+  } catch {
+    if (revision === current) pause("origin");
+  }
+}
+
 async function inspect(s, request, documentId) {
-  if (s.practice) return chrome.runtime.sendMessage({ simulatorTab: s.tabId, demoId: s.id, request: request || {} });
   const target = { tabId: s.tabId };
   if (documentId) target.documentIds = [documentId];
   const [execution] = await chrome.scripting.executeScript({
-    target, func: portalStep, args: [s.origin, { ...request, publicTjsp: s.public }]
+    target, func:portalStep, args:[s.origin, request || {}]
   });
   return { ...execution.result, documentId: execution.documentId };
-}
-async function allowed(s) {
-  if (s.practice) return s.url === simulator && examples.includes(s.sample) && s.sample.id === s.id;
-  if (s.public) return s.id === demo.id;
-  return (await jobs()).some(job => job.id === s.id);
 }
 async function navigate() {
   const s = session;
   const current = ++revision;
-  phase("Preparando", "Conferindo a petição e o Codex…", "running");
+  phase("Preparando", "Conferindo a petição…", "running");
   let failure = "access";
   try {
     if (!await allowed(s)) throw Error();
-    if (revision !== current) return;
-    failure = "codex";
-    if (!(await chrome.runtime.sendNativeMessage(host, { ping: true }))?.ok) throw Error();
     if (revision !== current) return;
     failure = "origin";
     if (!s.tabId) {
       const tab = await chrome.tabs.create({ url: s.url });
       s.tabId = tab.id;
-      if (s !== session) return;
+      if (revision !== current) return;
       $("show").hidden = false;
-      log(s.practice ? "Simulador aberto" : "Aba do tribunal aberta", s.practice ? "Os dados fictícios ficam no simulador." : new URL(s.url).hostname);
+      log("Aba do tribunal aberta", new URL(s.url).hostname);
     } else {
       await chrome.tabs.update(s.tabId, { active: true });
     }
@@ -465,7 +508,7 @@ async function navigate() {
       if (revision !== current) return;
       if (!tab.active) return pause("inactive");
       if (tab.status !== "complete") return pause("loading");
-      if (!s.practice && (!tab.url || new URL(tab.url).origin !== s.origin)) return pause("origin");
+      if (!tab.url || new URL(tab.url).origin !== s.origin) return pause("origin");
       const view = await inspect(s);
       if (revision !== current) return;
       if (view.stop) return pause(view.stop);
@@ -479,19 +522,19 @@ async function navigate() {
         return !s.done.includes(key);
       });
       if (!options.length) return pause("unknown");
-      phase("Codex em ação", "Avaliando " + (s.practice ? "o simulador" : "o " + systems[s.portal]) + "…", "running");
+      phase("Codex em ação", "Avaliando o " + systems[s.portal] + "…", "running");
       failure = "codex";
-      const reply = await chrome.runtime.sendNativeMessage(host, { portal: s.portal, options, done: s.done.slice(-30) });
+      const reply = await decide({ portal:s.portal, options, done:s.done.slice(-30) });
       if (revision !== current) return;
       if (!reply?.action) throw Error();
       const action = reply.action;
-      if (!options.includes(action) || (s.public && action !== "acessoPrimeiroGrau")) return pause("unknown");
+      if (!options.includes(action)) return pause("unknown");
       failure = "access";
       const pending = { token: view.token, action };
-      if (filling.length) {
-        const fields = s.practice ? s.sample
-          : (await api("/" + s.id + "/filing-fields")).fields;
+      if (filling.includes(action)) {
+        const { fields } = await api("/" + s.id + "/filing-fields");
         if (revision !== current) return;
+        if (fields.uf !== s.uf) return pause("access");
         pending.values = {};
         for (const key of view.fields) {
           if ((key === "caseValue") !== (action === "preencherValor")) continue;
@@ -502,7 +545,7 @@ async function navigate() {
         if (!Object.keys(pending.values).length) return pause("missing");
       }
       if (revision !== current) return;
-      if (!s.practice && (filling.length || action === "proxima")) {
+      if (filling.includes(action) || action === "proxima") {
         phase("Confira antes de continuar", filling.length
           ? "Estes dados serão inseridos em " + new URL(s.url).hostname + ". Confira a parte e o formulário."
           : "Revise os campos. Avançar pode gravar os dados no tribunal.", "confirm", action);
@@ -526,12 +569,6 @@ async function navigate() {
         return;
       }
       if (!await execute()) return;
-      if (s.public) {
-        s.token = null;
-        phase("Limite do teste público", "Abri o acesso cível de 1º grau e parei antes da autenticação. Para ver o preenchimento, continue no simulador.", "end");
-        $("continueLocal").hidden = false;
-        return;
-      }
       failure = "origin";
 
       async function execute() {
@@ -556,15 +593,199 @@ async function navigate() {
     if (revision === current) pause(failure);
   }
 }
-$("resume").onclick = navigate;
+$("dfClose").onclick = () => { showChat(); input.focus(); };
+$("dfQueue").onclick = () => trigger("petitions");
+$("districtLink").href = consultaDF;
+function clearAttachment() {
+  $("attachment").open = false;
+  $("fileStatus").textContent = "";
+  $("fileFields").hidden = true;
+  $("file").replaceChildren();
+  $("type").value = $("desc").value = "";
+}
+function clearCase() {
+  clearAttachment();
+  $("dfCase").hidden = true;
+  $("dfDocs").open = false;
+  $("dfDocs").hidden = true;
+  $("dfLinks").replaceChildren();
+  $("useData").checked = false;
+  hideDFData();
+}
+function showDocuments(s, job) {
+  const base = server + path(s.id) + "/documents/";
+  const link = (name, file) => Object.assign(el("a", name), { href:base+file, target:"_blank", rel:"noopener noreferrer" });
+  $("dfDocs").hidden = false;
+  $("dfLinks").replaceChildren(el("strong", job.client_name || title(job)), link("PDF completo ↓", "report"),
+    link("Procuração ↓", "powerOfAttorney"), ...(job.sources || []).map((name,i) => link(name || "Original " + (i+1), "source-" + i)));
+}
+function hideDFData() {
+  $("dfValues").replaceChildren();
+  $("district").textContent = "";
+  $("dfData").textContent = "Conferir dados para o cadastro";
+}
+$("dfDocs").ontoggle = () => { if (!$("dfDocs").open) hideDFData(); };
+$("dfData").onclick = async () => {
+  if ($("dfValues").childElementCount) return hideDFData();
+  const s = session, current = revision;
+  if (!s?.id || !s.df) return;
+  $("dfData").disabled = true;
+  try {
+    const { fields } = await api("/" + s.id + "/filing-fields");
+    if (revision !== current || !$("dfDocs").open) return;
+    if (fields.uf !== "DF") return pause("access");
+    $("district").textContent = orientacaoDF(fields);
+    for (const [key, name] of Object.entries(fieldNames)) {
+      if (!fields[key]) continue;
+      const value = key === "caseValue" ? Number(fields[key]).toLocaleString("pt-BR", { minimumFractionDigits:2 }) : fields[key];
+      $("dfValues").append(el("dt", name), el("dd", String(value)));
+    }
+    $("dfData").textContent = "Ocultar dados";
+  } catch {
+    if (revision === current) pause("access");
+  } finally {
+    $("dfData").disabled = false;
+  }
+};
+$("readFiles").onclick = async () => {
+  const s = session, current = revision;
+  if (!s?.df || s.stage !== "paused") return;
+  $("readFiles").disabled = true;
+  $("fileStatus").textContent = "Conferindo os arquivos…";
+  $("fileFields").hidden = true;
+  $("file").replaceChildren();
+  try {
+    const [tab] = await chrome.tabs.query({ active:true, currentWindow:true });
+    if (current !== revision) return;
+    if (!isPje(tab) || tab.status !== "complete") return pause("inactive");
+    if (!await allowed(s)) return revision === current && pause("access");
+    if (revision !== current) return;
+    const [execution] = await chrome.scripting.executeScript({ target:{tabId:tab.id}, func:listarAnexos, args:[s.df] });
+    if (current !== revision) return;
+    const files = execution?.result?.files;
+    if (!files?.length) throw Error();
+    s.tabId = tab.id;
+    $("show").hidden = false;
+    $("file").replaceChildren(new Option("Escolha um arquivo",""), ...files.map(f=>new Option(f,f)));
+    $("fileFields").hidden = false;
+    $("fileStatus").textContent = "";
+    $("file").focus();
+  } catch {
+    if (current === revision) $("fileStatus").textContent = "Abra a seção Anexos no PJe e confira se os arquivos foram carregados.";
+  } finally {
+    $("readFiles").disabled = false;
+  }
+};
+$("file").onchange = () => { $("type").value = $("desc").value = ""; };
+
+const visualLabels = {
+  click:"Clicar no controle", select:"Selecionar tipo", fill:"Preencher campo",
+  scrollDown:"Rolar para baixo", scrollUp:"Rolar para cima"
+};
+function hidePreview() {
+  $("vision").hidden = true;
+  $("visionImage").removeAttribute("src");
+  $("zoom").setAttribute("aria-pressed","false");
+  $("zoom").textContent = "Ampliar imagem";
+}
+$("zoom").onclick = () => {
+  const zoom = $("zoom").getAttribute("aria-pressed") !== "true";
+  $("zoom").setAttribute("aria-pressed",String(zoom));
+  $("zoom").textContent = zoom ? "Reduzir imagem" : "Ampliar imagem";
+};
+async function runVisual(s, current) {
+  const { signal } = s.agent = new AbortController();
+  $("engineLabel").textContent = "Codex visual";
+  s.timeline.open = true;
+  const authorized = () => allowed(s).catch(() => false);
+  const data = {};
+  function preview(image) {
+    phase("Autorizar esta rodada?", "Confira a prévia. Até 12 imagens em 6 minutos. Pause para interromper.", "confirm");
+    $("visionScope").textContent = "Confira o processo. O PJe pode gravar as alterações. " +
+        (Object.keys(data).length ? "A Audita poderá aplicar os dados autorizados no formulário. " : "") +
+        "Você escolhe arquivos, assina e protocola.";
+    $("visionImage").src = image;
+    $("vision").hidden = false;
+    $("confirm").textContent = "Compartilhar e iniciar";
+    requestAnimationFrame(() => $("vision").scrollIntoView({ block:"start" }));
+    return new Promise(resolve => {
+      signal.addEventListener("abort", () => resolve(false), { once:true });
+      $("confirm").onclick = () => {
+        hidePreview();
+        phase("Codex visual", "Conferindo a aba…", "running");
+        log("Rodada autorizada", "Acompanhando a aba vinculada.");
+        resolve(true);
+      };
+    });
+  }
+  function notify(event,n,action,target) {
+    if (event === "done") {
+      const label = fieldNames[target] || ({attachmentType:"Tipo do anexo", attachmentDescription:"Descrição do anexo"})[target] || target;
+      log("Passo " + (n+1) + " · " + visualLabels[action], label);
+    }
+    else phase("Codex visual · " + (n+1), event === "observe" ? "Conferindo a tela da aba vinculada…"
+      : event === "think" ? "Analisando a imagem para escolher a próxima ação…" : visualLabels[event] + "…", "running");
+    bottom(true);
+  }
+  try {
+    if (s.id && $("useData").checked) {
+      const result = await api("/" + s.id + "/filing-fields").catch(() => null);
+      if (revision !== current) return;
+      if (result?.fields?.uf !== "DF") return pause("access");
+      for (const key of Object.keys(fieldNames)) if (result.fields[key]) data[key] = result.fields[key];
+    }
+    const file = $("file").value;
+    if (file && $("attachment").open) {
+      data.attachmentFilename = file;
+      if ($("type").value.trim()) data.attachmentType = $("type").value.trim();
+      if ($("desc").value.trim()) data.attachmentDescription = $("desc").value.trim();
+    }
+    const stop = await navegarComVisao({ tabId:s.tabId, mode:s.df,
+      data, signal, authorized, preview, notify, decide });
+    if (revision !== current) return;
+    pause(stop);
+  } catch (error) {
+    if (revision === current) pause(error.reason || "changed");
+  }
+}
+
+$("resume").onclick = () => resumeAgent();
 $("pause").onclick = () => pause("manual");
 $("show").onclick = () => chrome.tabs.update(session.tabId, { active: true }).catch(() => pause("closed"));
 chrome.runtime.onMessage.addListener((message, sender) => {
+  if (session?.agent && sender.tab?.id === session.tabId && message.visualInterrupted === true) return pause("manual");
+  if (session?.df && session.stage === "paused" && Number.isInteger(message.visaoAutorizada))
+    void resumeAgent(message.visaoAutorizada);
   if (session?.token && sender.tab?.id === session.tabId && message.interrupted === session.token) pause("manual");
 });
-chrome.tabs.onRemoved.addListener(id => { if (session?.tabId === id) pause("closed"); });
+chrome.tabs.onRemoved.addListener(id => {
+  if (session?.tabId !== id) return;
+  if (session.df) {
+    session.tabId = null;
+    $("show").hidden = true;
+    clearAttachment();
+    pause("inactive");
+    if (session.stage === "paused") $("resume").textContent = "Abrir PJe";
+  } else pause("closed");
+});
 chrome.tabs.onActivated.addListener(info => {
-  if (session?.tabId && info.tabId !== session.tabId && !$("pause").hidden) pause("inactive");
+  if (!session?.tabId || info.tabId === session.tabId) return;
+  if (!$("pause").hidden) pause("inactive");
+});
+chrome.tabs.onUpdated?.addListener((id, change) => {
+  if (!session?.agent || id !== session.tabId) return;
+  if (change.url && !change.url.startsWith(dfOrigin + "/pje/")) return pause("origin");
+  if (session.stage === "confirm" && (change.status === "loading" || change.url)) pause("changed");
 });
 window.addEventListener("pagehide", finish);
 reset();
+async function checkConnection(explain) {
+  $("engine").disabled = true;
+  const error = connection(await decide({ ping:true }));
+  $("engine").disabled = false;
+  if (session?.agent) return;
+  showConnection(error);
+  if (explain) response(error ? reasons[error] : "Codex conectado. Escolha um caso em Minhas petições ou abra uma ação do PJe.");
+}
+$("engine").onclick = () => checkConnection(true);
+void checkConnection(false);

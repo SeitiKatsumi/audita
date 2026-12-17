@@ -165,33 +165,28 @@
               <div class="lawyer-queue-heading">
                 <div>
                   <h2 id="extension-title">Audita Advocacia para Chrome</h2>
-                  <p>Piloto 0.7.0 · PJe de 1º grau do TJDFT · Chrome 120 ou superior no computador</p>
+                  <p>Versão 0.8.0 · Agente com Codex · Chrome para Windows</p>
                 </div>
                 <a class="lawyer-button lawyer-primary" href="/api/advogados/extensao" download>Baixar extensão (.zip)</a>
               </div>
               <div class="lawyer-surface">
-                <h3>Instalação</h3>
+                <h3>Instalar o agente</h3>
                 <ol>
-                  <li>Extraia o ZIP em uma pasta permanente. Mantenha a pasta no mesmo local após instalar.</li>
-                  <li>Digite <code>chrome://extensions</code> na barra de endereço e ative o <strong>Modo do desenvolvedor</strong>.</li>
-                  <li>Clique em <strong>Carregar sem compactação</strong> e selecione a pasta <code>chrome</code> que contém <code>manifest.json</code>.</li>
-                  <li>No menu de extensões do Chrome, fixe a Audita. Clique no ícone para abrir o painel lateral.</li>
+                  <li>Use o Chrome 120 ou superior no Windows. Instale o Node.js 20 ou superior e entre no aplicativo Codex atualizado.</li>
+                  <li>Extraia o ZIP em uma pasta vazia e permanente. Abra o PowerShell na pasta <code>codex</code> extraída e execute <code>.\instalar.ps1</code> como usuário comum.</li>
+                  <li>Abra <code>chrome://extensions</code> no Chrome, ative o <strong>Modo do desenvolvedor</strong> e clique em <strong>Carregar sem compactação</strong>. Selecione a pasta <code>chrome</code> extraída e fixe a Audita.</li>
                 </ol>
-                <h3>Primeiro uso</h3>
+                <h3>Usar o agente no PJe do TJDFT</h3>
                 <ol>
-                  <li>Em <strong>PJe · Brasília e DF</strong>, escolha <strong>Treinar a juntada</strong>. Siga o roteiro manual com os arquivos fictícios e clique em <strong>Conferir treino</strong>. O treino dispensa IA e acesso ao tribunal.</li>
-                  <li>Entre na Área do Advogado da Audita no mesmo perfil do Chrome. Na extensão, abra <strong>Minhas petições</strong> e clique em <strong>Atualizar petições</strong>.</li>
-                  <li>Confira o caso atribuído a você e clique em <strong>Iniciar no PJe</strong>. Entre no portal e revise a circunscrição, as partes, os valores, os arquivos e o sigilo.</li>
-                  <li><strong>Só o advogado assina e protocola.</strong> Confira o resultado nos autos antes de repetir a operação. Guarde o recibo e registre o número na Área do Advogado.</li>
+                  <li>Na extensão, abra <strong>Minhas petições</strong> para iniciar um caso da fila. Para uma peça própria, escolha <strong>Nova ação no PJe</strong> ou <strong>Juntar documentos</strong>.</li>
+                  <li>Permita o acesso ao tribunal. Faça o login pessoalmente. Para uma juntada, abra os autos e confira o número, as partes e o órgão julgador.</li>
+                  <li>Com a aba do PJe em primeiro plano, pressione <kbd>Alt + Shift + V</kbd>. Confira a prévia. <strong>Compartilhar e iniciar</strong> autoriza o envio de até 12 imagens da aba ao Codex da OpenAI em seis minutos. A ocultação de dados pode falhar. Só autorize imagens que possam ser compartilhadas.</li>
+                  <li>Acompanhe a atividade do agente. Use <strong>Pausar</strong> se precisar assumir o controle. O PJe pode gravar as alterações imediatamente. Confira os dados e escolha os arquivos no portal.</li>
+                  <li><strong>Só o advogado assina e protocola.</strong> Confira o resultado nos autos e guarde o recibo antes de repetir a operação. Registre o número na Área do advogado.</li>
                 </ol>
                 <details>
-                  <summary>Agente visual opcional no Windows</summary>
-                  <p>Instale o Node.js 20 ou superior e entre no Codex atualizado. Leia <code>codex/LEIAME.txt</code> e execute <code>.\instalar.ps1</code> no PowerShell dentro da pasta <code>codex</code>.</p>
-                  <p>Na aba de treino, pressione <kbd>Alt + Shift + V</kbd>, clique em <strong>Iniciar agente visual</strong> e revise a prévia. A rodada envia até 12 imagens da aba à OpenAI em 6 minutos e consome sua cota. Só clique em <strong>Compartilhar e iniciar</strong> com autorização e sem dados sigilosos. O PJe pode salvar ações imediatamente.</p>
-                </details>
-                <details>
-                  <summary>Como atualizar a extensão</summary>
-                  <p>Substitua os arquivos na pasta instalada. Em <code>chrome://extensions</code>, clique em <strong>Recarregar</strong> no cartão da Audita e confira a versão 0.7.0. Se usa o agente visual, execute novamente o instalador da pasta <code>codex</code>.</p>
+                  <summary>Atualizar uma instalação anterior</summary>
+                  <p>Extraia o ZIP em uma pasta nova. Em <code>chrome://extensions</code>, remova a versão anterior da Audita e carregue a nova pasta <code>chrome</code>. Se preferir manter o caminho, substitua a pasta <code>chrome</code> inteira e clique em <strong>Recarregar</strong>. Execute novamente o instalador da pasta <code>codex</code>. Confira a versão 0.8.0.</p>
                 </details>
               </div>
             </section>

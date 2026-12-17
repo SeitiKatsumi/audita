@@ -1,3 +1,8 @@
+# 2026-12-17 - Agente do advogado 0.8.0
+- Codex em codex/agente-advogado sobre c9e0265 com a extensão 622a1d5. Retirados simuladores, minutas fictícias, opção de servidor local e roteiro manual do pacote. A fila usa a Audita online. O agente reutiliza a aba ativa do PJe do TJDFT ou abre o endereço oficial. Após o login, o atalho prepara a prévia. A assinatura, os arquivos e o protocolo ficam com o advogado. Atualizados guia, endpoint autenticado e os dois builds. Sem mudanças de banco ou credenciais.
+- ZIP 0.8.0 conferido após extração, 17 arquivos. Na main local, 824 testes com PGlite aprovados, sem falha ou salto. Chromium isolado com a ponte atualizada e o Codex real em réplica local do PJe, permissão de domínio previamente concedida e captura pelo Playwright. Selecionou Petição e Arquivo PDF, pausou antes da escolha do arquivo e não clicou em assinar ou enviar. Conta fictícia com acesso à fila online, sem casos atribuídos.
+- Próxima validação com advogado autenticado no tribunal, incluindo o atalho do navegador, formulários dinâmicos, anexos e revisão. A versão empacotada depende da instalação da ponte atualizada do Codex no Windows. Não há protocolo automatizado.
+
 # 2026-12-17 - Entregas da Audita
 - Codex em codex/audita-entregas17 sobre a produção 4bc5864. Integrar modalidades Itaú, endereçamento no DF, análises por mercado e Agrolytics. Compartilhados server.mjs, charge-analysis.js e catálogo de análises. Extensão em tarefa separada.
 - Modalidades avulsa e rede credenciada, contrato de êxito para novos aceites, identificação de 17 circunscrições conforme TJDFT, matriz de fontes por finalidade e pacotes de 50 ou 100 análises. Integração Agrolitics condicionada a chave, homologação e permissão de uso.

@@ -1,0 +1,52 @@
+Audita Advocacia 0.8.0 | Agente para Google Chrome no Windows
+
+INSTALAÇÃO E ATUALIZAÇÃO
+1. Use Chrome 120 ou superior e Node.js 20 ou superior. Abra o aplicativo
+   Codex atualizado e entre na sua conta.
+2. Extraia o ZIP em uma pasta permanente e vazia. Para atualizar, substitua
+   a pasta chrome inteira com o navegador fechado ou carregue a nova pasta
+   após remover a versão anterior. Evite misturar arquivos de versões antigas.
+3. Na pasta codex extraída, abra o PowerShell como usuário comum e execute
+   .\instalar.ps1
+   Faça isso também ao atualizar. Consulte codex/LEIAME.txt.
+4. Abra chrome://extensions, ative Modo do desenvolvedor e clique em
+   Carregar sem compactação. Selecione a pasta chrome que contém manifest.json.
+   Se substituiu a pasta existente, clique em Recarregar no cartão da Audita.
+   Confira a versão 0.8.0, fixe o ícone da Audita e abra o painel.
+
+INICIAR COM O AGENTE
+• Entre em https://app.auditainteligente.com.br/#advogados no mesmo perfil do
+  Chrome. Em Minhas petições, selecione um caso atribuído a você. Confira o
+  tribunal, o sistema e o documento completo antes de iniciar.
+• Para uma inicial própria no TJDFT de primeiro grau, clique em Nova ação no PJe.
+• Para juntar uma petição em autos existentes, clique em Juntar documentos.
+  O agente usa a aba ativa do PJe ou abre o portal oficial do TJDFT.
+• Permita acesso ao domínio do tribunal. Faça o login pessoalmente.
+  Em uma juntada, abra os autos corretos e confira número, partes e vara.
+  Em uma inicial, confira comarca, classe e competência. Se o caso for da
+  fila, abra Documentos e dados do caso e autorize os dados que conferiu.
+
+VISÃO DO PJe DO TJDFT
+Na aba do PJe após o login, pressione Alt+Shift+V. Se o atalho estiver
+indisponível, configure-o em chrome://extensions/shortcuts ou clique no
+ícone da Audita nessa aba e retome. Amplie e confira a prévia.
+Compartilhar e iniciar autoriza até 12 imagens da aba em 6 minutos para
+o Codex da OpenAI. A ocultação automática pode deixar dados visíveis.
+Não autorize se houver informações que você não possa compartilhar.
+
+Acompanhe o cursor e a atividade do agente. Pausar interrompe novas ações,
+mas o PJe pode ter gravado alterações e uma imagem enviada pode continuar
+em análise. Se o PJe abrir outra aba, confira o processo antes de retomar.
+Nos demais tribunais, o agente usa os controles reconhecidos da página
+e solicita confirmação antes de preencher ou avançar.
+
+REVISÃO DO ADVOGADO
+Escolha e confira os arquivos no tribunal. O PDF completo pode conter contratos
+e anexos privados. No PJe, use o primeiro Adicionar para a peça. Use Adicionar
+em Anexos para cada documento complementar. Para classificar um arquivo já
+incluído, abra Classificar um anexo do PJe, busque os anexos, informe tipo
+e descrição e retome o agente. Confira os campos, o conteúdo e o sigilo.
+
+Só você assina e protocola. Assinar documentos pode efetivar a juntada.
+Confira nos autos o resultado e guarde o recibo antes de repetir qualquer
+operação. Registre o número na Área do advogado.

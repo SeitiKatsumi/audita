@@ -1,10 +1,8 @@
 // A função injetada pelo Chrome precisa conter toda a lógica de cada tela.
 export async function portalStep(origin, request = {}) {
   const stop = stop => ({ stop });
-  const local = location.protocol === "chrome-extension:" && location.href === chrome.runtime.getURL("simulador.html");
-  const publicPage = origin === "https://www.tjsp.jus.br";
-  if (location.origin !== origin || (!local && !origin.startsWith("https://")) || window.top !== window ||
-      !!request.publicTjsp !== publicPage || (publicPage && !/^\/eproc\/?$/i.test(location.pathname))) return stop("origin");
+  if (window.top !== window || location.protocol !== "https:" || location.origin !== origin ||
+      !location.hostname.endsWith(".jus.br")) return stop("origin");
   const before = globalThis.auditaObservation;
   const { token, action, preview, values } = request;
   if (request.cancel) {
@@ -124,35 +122,6 @@ export async function portalStep(origin, request = {}) {
     return true;
   }
 
-  if (publicPage) {
-    const url = "https://eproc1g.tjsp.jus.br/eproc/";
-    const menuFor = link => link.closest?.(".js-1-grau-titulo")?.querySelector(":scope > a:not([href])");
-    const validMenu = menu => menu && /^1º\s*Grau$/i.test(menu.textContent.trim()) && !menu.hasAttribute("onclick");
-    const entry = [...document.links].find(a => a.href === url && /\bjec\b/i.test(a.textContent) &&
-      (validMenu(menuFor(a)) || (a.getClientRects().length && a.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))));
-    if (!entry) return stop("publicEntry");
-    const menu = menuFor(entry);
-    if (!action) {
-      const options = ["acessoPrimeiroGrau"];
-      if ([...document.links].some(a => a.hostname === "eproc2g.tjsp.jus.br")) options.push("acessoSegundoGrau");
-      return observe(options, [], { entry, menu });
-    }
-    if (action !== "acessoPrimeiroGrau" || before.entry !== entry || before.menu !== menu) return stop("changed");
-    if (preview && validMenu(menu) && !point(entry)) {
-      const ready = await highlight(menu);
-      if (!ready.ok || !active() || !validMenu(menu) || menuFor(entry) !== menu) return stop("changed");
-      if (!point(entry)) {
-        menu.click();
-        await wait(460);
-        if (!active() || entry.href !== url || menuFor(entry) !== menu) return stop("changed");
-      }
-    }
-    if (!entry.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return stop("changed");
-    if (preview) return highlight(entry);
-    if (!clickPulse(entry)) return stop("changed");
-    location.assign(url);
-    return { ok: true };
-  }
   const clean = text => (text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/\s+/g, " ").trim().replace(/[:*\s]+$/, "");
   const visible = el => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
@@ -166,8 +135,15 @@ export async function portalStep(origin, request = {}) {
   const headings = all(headingSelector).map(title);
   if (all('input[type=password],input[autocomplete="one-time-code"],iframe[src*="captcha" i],[class*="captcha" i],img[src*="captcha" i]').length ||
       [...headings,...controls.map(label),...buttons.map(title)].some(s => /^(entrar|login|gov\.br|acessar com|autenticacao|certificado digital|captcha|codigo de (acesso|verificacao|seguranca)|token|senha)\b/.test(s))) return stop("login");
+  const df = request.inicialDF && origin === "https://pje.tjdft.jus.br";
+  if (request.inicialDF && (!df || !location.pathname.startsWith("/pje/") ||
+      /\/(?:login|logout|autentica|ConsultaProcesso|Detalhe|autos|expediente)/i.test(location.pathname))) return stop("origin");
   const sensitive = /\b(protocolar|ajuizar|distribuir|confirmar|assinar|assinatura|finalizar|peticionar|enviar|pagamento|pagar|transmitir|concluir|excluir|remover|cancelar protocolo)\b/;
-  if ([...headings,...buttons.map(title)].some(s => sensitive.test(s))) return stop("review");
+  // O cadastro exibe Protocolar como aba futura. Nunca permita o botão ou a aba ativa.
+  const futureTab = el => df && el.matches('[role=tab][aria-selected=false],.rich-tab-inactive,.rich-tab-inactive a') &&
+    /^protocolar( inicial)?$/.test(title(el)) && !el.closest('[aria-selected=true],.active,.rich-tab-active');
+  if ([...headings,...buttons.filter(el => !futureTab(el)).map(title)].some(s => sensitive.test(s))) return stop("review");
+  if (df && all('[role=tab][aria-selected=true],.rich-tab-active').some(el => sensitive.test(title(el)))) return stop("review");
   if (controls.some(el => el.type === "file")) return stop("files");
 
   const actions = new Map();
@@ -188,6 +164,7 @@ export async function portalStep(origin, request = {}) {
         el.hasAttribute("formaction") || (el.target && el.target !== "_self")) continue;
     const text = title(el);
     const key = Object.keys(names).find(key => names[key].includes(text));
+    if (df && (!["menuProcesso", "novoProcesso"].includes(key) || el.closest("form")?.querySelector("input:not([type=hidden])"))) continue;
     if (!key) continue;
     if (el.hasAttribute("href")) {
       let url;
@@ -221,8 +198,12 @@ export async function portalStep(origin, request = {}) {
     if (el.type === "select-one" && key !== "uf") return;
     return key;
   }
+  const dfTabs = df ? all('[role=tab],.rich-tab-header,.rich-tab-active,.rich-tab-inactive,a,button').map(title) : [];
+  const cadastroDF = !df || ["assuntos","partes","caracteristicas"].every(name => dfTabs.includes(name)) &&
+    dfTabs.some(name => /^protocolar( inicial)?$/.test(name));
   const inputs = new Map();
   for (const el of controls) {
+    if (!cadastroDF) continue;
     const key = inputKey(el);
     if (key) inputs.set(key, inputs.has(key) ? null : el);
   }
@@ -268,9 +249,4 @@ export async function portalStep(origin, request = {}) {
   if (!clickPulse(target.el)) return stop("changed");
   target.el.click();
   return { ok: true };
-}
-
-export function publicTjsp(origin, request = {}) {
-  if (origin !== "https://www.tjsp.jus.br") return { stop: "origin" };
-  return portalStep(origin, { ...request, publicTjsp: true });
 }

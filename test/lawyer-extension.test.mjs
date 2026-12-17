@@ -3,8 +3,22 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { chromium } from "playwright";
 import { portals } from "../extensao-advogado/chrome/tribunais.js";
-import { examples } from "../extensao-advogado/chrome/exemplos.js";
-import { portalStep, publicTjsp } from "../extensao-advogado/chrome/portal.js";
+import { portalStep } from "../extensao-advogado/chrome/portal.js";
+import { readFile, readdir } from "node:fs/promises";
+
+test("o pacote do advogado tem somente os fluxos reais e a origem online da Audita", async () => {
+  const folder = new URL("../extensao-advogado/chrome/", import.meta.url);
+  const manifest = JSON.parse(await readFile(new URL("manifest.json", folder)));
+  assert.deepEqual(manifest.host_permissions, ["https://app.auditainteligente.com.br/*"]);
+  const courts = [...new Set(Object.values(portals).flatMap(uf=>Object.values(uf)).map(url=>new URL(url).origin+"/*"))];
+  assert.deepEqual([...manifest.optional_host_permissions].sort(), courts.sort());
+  const files = await readdir(folder);
+  assert.ok(!files.some(name => /simulador|treino|exemplos|peticao-teste/i.test(name)));
+  for (const name of [...files.filter(n=>/\.(?:html|js|css)$/.test(n)), "../codex/host.mjs"]) {
+    const content = await readFile(new URL(name, folder), "utf8");
+    assert.doesNotMatch(content,/simulador|petição fictícia|\/simular|treino-df|(?<!plano )\bpiloto\b|roteiro manual|publicTjsp|localhost/i);
+  }
+});
 
 async function openBrowser(t) {
   let browser;
@@ -25,25 +39,39 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
   page.setDefaultTimeout(12000);
   await page.route("**/*", route => {
     const name = new URL(route.request().url()).pathname.slice(1);
-    if (!["painel.html","painel.css","painel.js","portal.js","exemplos.js","tribunais.js","audita.png"].includes(name)) return route.abort();
+    if (!["painel.html","painel.css","painel.js","visao.js","acao-visual.js","observacao.js","portal.js","portal-df.js","circunscricoes.js","tribunais.js","audita.png"].includes(name)) return route.abort();
     return route.fulfill({ path: fileURLToPath(new URL("../extensao-advogado/chrome/" + name, import.meta.url)) });
   });
   await page.addInitScript(() => {
     window.chrome ??= {};
     window.requests = [];
+    window.opened = [];
+    window.active = { id:12, status:"complete", url:"chrome-extension://antiga/simulador.html" };
+    window.chrome.permissions = { request:async()=>true, contains:async()=>true };
     const event = { addListener() {} };
     window.chrome.runtime = {
-      onMessage: event, getURL: name => location.origin + "/" + name,
+      onMessage: { addListener(fn) { window.signalAgent=fn; } },
       async sendNativeMessage(_, data) {
         window.requests.push(data);
-        return data.ping ? { ok: true } : { answer: "/simular <b>teste</b>" };
+        if (data.ping) return window.bridge || { ok:true, visual:true, version:"0.8.0" };
+        return { answer:"/pje <b>teste</b>" };
       }
     };
     window.chrome.tabs = {
-      onActivated: event, onRemoved: event,
-      async create() { return { id: 42 }; },
-      async get() { return { active: true, status: "loading" }; }
+      onActivated: event, onRemoved: event, onUpdated:event,
+      async create(opts) {
+        window.opened.push(opts.url);
+        window.active = { id:42, active:true, status:"complete", url:opts.url };
+        return window.active;
+      },
+      async query() { return [window.active]; },
+      async get() { return { active:true, status:"loading" }; }
     };
+    window.chrome.windows = { get:async()=>({focused:true}) };
+    window.chrome.scripting = { executeScript:async opts=>{
+      window.observed = opts.target.tabId;
+      return [{documentId:"abc",result:{reason:"files"}}];
+    } };
   });
   await page.goto("https://audita.example.test/painel.html");
   const ask = async text => {
@@ -64,53 +92,61 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
   }));
   await page.click("#petitions");
   await page.waitForSelector("#signin");
-  assert.equal(await page.inputValue("#server"), production);
   assert.equal(await page.getAttribute("#signin", "href"), production + "/#advogados");
-  assert.equal(await page.locator("#examples article").count(), 27);
-  const destinations = await page.locator("#examples a").evaluateAll(links => links.map(a => a.href));
-  assert.equal(destinations.length, 26);
-  assert.deepEqual(destinations.slice(0, 2),
-    ["https://pje.tjmg.jus.br/pje/login.seam", "https://pje.tjdft.jus.br/pje/login.seam"]);
-  assert.equal(new Set(examples.map(j => j.id)).size, 27);
-  assert.deepEqual(examples.map(j => j.uf).sort(), Object.keys(portals).sort());
-  for (const job of examples) {
-    await page.selectOption("#sampleUF", job.uf);
-    const sample = page.locator("#examples article");
-    assert.equal(await sample.count(), 1);
-    await sample.locator("summary").click();
-    const content = await sample.innerText();
-    for (const expected of [job.id, job.city, job.fullName, job.title, "TESTE · NÃO PROTOCOLAR", job.caseValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })])
-      assert.ok(content.includes(expected), job.uf + " · " + expected);
-    assert.equal(await sample.locator("button.primary").innerText(), "Simular");
-    assert.equal(await page.locator("#cards article").count(), 0);
-    if (job.uf !== "SP") {
-      const href = await sample.locator("a").getAttribute("href");
-      assert.ok(Object.values(portals[job.uf]).includes(href));
-      assert.ok(new URL(href).hostname.endsWith(".jus.br"));
-      assert.equal(new URL(href).protocol, "https:");
-    }
-  }
-  await page.selectOption("#sampleUF", "");
   signedIn = true;
   await page.click("#refresh");
   await page.waitForSelector("#cards article");
   assert.equal(await page.locator("#cards article").count(), 1);
   assert.equal(await page.innerText("#count"), "1");
-  assert.equal(await page.locator("#examples article").count(), 27);
-  await page.click("#closeQueue");
-  await ask("Como abrir o simulador?");
-  assert.equal(await page.locator(".answer p").innerText(), "/simular <b>teste</b>");
+  Object.assign(jobs[0], { uf: "DF", city: "Brasília", sources: ["Arquivo fictício.pdf"] });
+  await page.route(production + "/api/advogados/jobs/" + jobs[0].id + "/filing-fields", route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "https://audita.example.test", "Access-Control-Allow-Credentials": "true" },
+    json: { fields: { uf: "DF", district: "Fercal", fullName: "Autora fictícia" } }
+  }));
+  await page.click("#refresh");
+  await page.getByText("Iniciar no PJe").click();
+  await page.waitForSelector("#dfCase");
+  assert.deepEqual(await page.evaluate(()=>window.opened),[portals.DF.pje]);
+  assert.equal(await page.locator("#samples,#dfStep,#dfPractice,#practice,#public,#server").count(),0);
+  assert.ok(await page.locator("#resume").isVisible());
+  await page.click("#dfDocs summary");
+  await page.click("#dfData");
+  await page.locator("#dfValues").getByText("Autora fictícia", { exact: true }).waitFor();
+  assert.match(await page.innerText("#district"),/Sobradinho/);
+  assert.equal(await page.locator("#dfLinks a").count(), 3);
+  assert.equal(await page.locator("#dfLinks a[href*=agreement]").count(), 0);
+  assert.equal(await page.evaluate(() => window.requests.filter(r => !r.ping).length), 0);
+  await page.click("#new");
+  assert.equal(await page.locator("#dfValues dd,#dfLinks a").count(), 0);
+  await ask("/pje");
+  await page.locator("#dfStart [data-trigger=dfExisting]").click();
+  await page.waitForSelector("#resume");
+  assert.equal(await page.evaluate(()=>window.opened.length),1);
+  assert.ok(await page.locator("#dfDocs").isHidden());
+  await page.evaluate(() => {
+    window.active = {id:55, status:"complete",windowId:1,url:"https://pje.tjdft.jus.br/pje/Processo/autos.seam"};
+    window.signalAgent({visaoAutorizada:55},{});
+  });
+  await page.getByText(/Revise e anexe/).first().waitFor();
+  assert.equal(await page.evaluate(()=>window.observed),55);
+  await page.click("#new");
+  await ask("Como acesso minhas petições?");
+  assert.equal(await page.locator(".answer p").innerText(), "/pje <b>teste</b>");
   assert.equal(await page.locator(".answer b").count(), 0);
   assert.equal(await page.locator("#session").isVisible(), false);
-  await ask("/simular");
-  await page.click("#pause");
+  await page.evaluate(()=>{ window.bridge={error:"codex_login_required"}; });
+  await page.click("#plus");
+  await page.click('[data-trigger="df"]');
+  await page.locator("#dfStart [data-trigger=dfOwn]").click();
+  await page.waitForSelector("#resume");
+  assert.match(await page.innerText("#detail"), /Entre na sua conta/);
+  assert.equal(await page.evaluate(()=>window.opened.length),1);
   await page.click("#plus");
   await page.click("#explain");
-  const requests = await page.evaluate(() => window.requests);
-  assert.equal(requests.length, 3);
-  assert.equal(requests[1].ping, true);
-  assert.deepEqual(requests[2].context, { mode: "simulador", stage: "paused", activity: "manual", steps: [] });
-  assert.deepEqual(requests[2].chat.map(m => m.role), ["user","assistant","user"]);
+  await page.waitForFunction(()=>window.requests.filter(r=>r.chat).length===2);
+  const last = await page.evaluate(() => window.requests.at(-1));
+  assert.equal(last.context.stage,"paused");
+  assert.deepEqual(last.chat.map(m=>m.role), ["user","assistant","user"]);
   await page.click("#new");
   assert.equal(await page.locator(".answer").count(), 0);
   await ask("Nova pergunta");
@@ -197,33 +233,22 @@ test("a extensão só age em alvos reversíveis observados no tribunal escolhido
     assert.equal(await clicked(), null);
   }
 
-  await page.goto("https://www.tjsp.jus.br/eproc");
-  await page.addScriptTag({ content: `window.portalStep = ${portalStep};window.publicTjsp = ${publicTjsp};` });
-  const visit = request => page.evaluate(req => window.publicTjsp(location.origin, req), request);
-  await page.setContent(`<a href="${origin}/eproc/">Cível</a><a href="${origin}/eproc/?teste=1">JEC</a>`);
-  assert.equal((await visit()).stop, "publicEntry");
-  await page.setContent(`<a href="${origin}/eproc/" hidden>Jec</a><a href="${origin}/eproc/">Cível – Jec</a><a href="https://eproc2g.tjsp.jus.br/">2º grau</a>`);
-  const options = await visit();
-  assert.deepEqual(options.options, ["acessoPrimeiroGrau", "acessoSegundoGrau"]);
-  for (const action of ["acessoSegundoGrau","preencherAutor","protocolar"]) {
-    assert.ok((await visit({ action, token: (await visit()).token })).stop);
-  }
-  const token = (await visit()).token;
-  await page.keyboard.press("Tab");
-  assert.equal((await visit({ action: "acessoPrimeiroGrau", token })).stop, "changed");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setContent(`<div class="js-1-grau-titulo"><a>1º Grau</a>
-    <ul hidden><li><a href="${origin}/eproc/">Cível – Jec</a></li></ul></div>`);
-  await page.locator("a").first().evaluate(toggle => toggle.addEventListener("click", () => {
-    toggle.nextElementSibling.hidden = false;
-  }));
-  const access = { action: "acessoPrimeiroGrau", token: (await visit()).token };
-  assert.ok((await visit({ ...access, preview: true })).ok);
-  assert.ok(await page.locator("ul").isVisible());
-  assert.equal(page.url(), "https://www.tjsp.jus.br/eproc");
-  assert.ok(await cursor.isVisible());
-  assert.equal(await cursor.evaluate(el => el.getAnimations().length), 0);
-  await visit(access);
-  await page.waitForURL(origin + "/eproc/", { timeout: 3000 });
-  assert.equal((await page.evaluate(publicTjsp, origin)).stop, "origin");
+  const pje = "https://pje.tjdft.jus.br";
+  await page.goto(pje + "/pje/Processo/cadastro.seam");
+  await page.addScriptTag({ content: `window.portalStep = ${portalStep};` });
+  const request = () => page.evaluate(() => window.portalStep(location.origin, { inicialDF: true }));
+  const tabs = '<nav><a>Assuntos</a><a>Partes</a><a>Características</a><a role="tab" aria-selected="false">Protocolar inicial</a></nav>';
+  const partes = '<fieldset><legend>Polo ativo</legend><label>Nome<input></label></fieldset>' +
+    '<fieldset><legend>Polo passivo</legend><label>Nome<input></label></fieldset><label>Valor da causa<input></label>';
+  await page.setContent(tabs + partes);
+  assert.deepEqual((await request()).fields, ["fullName", "caseValue"]);
+  await page.setContent(tabs.replace("false", "true") + partes);
+  assert.equal((await request()).stop, "review");
+  await page.setContent(partes);
+  assert.ok((await request()).stop);
+  await page.goto(pje + "/pje/Processo/ConsultaProcesso/Detalhe/listProcessoCompletoAdvogado.seam");
+  await page.addScriptTag({ content: `window.portalStep = ${portalStep};` });
+  await page.setContent(tabs + partes);
+  assert.equal((await request()).stop, "origin");
+
 });
