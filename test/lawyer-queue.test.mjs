@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
-import { createLawyerQueueService, requireLawyer } from "../services/lawyer-queue.service.mjs";
+import { createLawyerQueueService, requireLawyer, requireLawyerPanelAccess } from "../services/lawyer-queue.service.mjs";
 import { resolveUiRoute } from "../services/ui-routing.service.mjs";
 
 test("lawyer access is explicit and queue refuses nonpersistent storage", async () => {
@@ -189,4 +189,17 @@ test('complete Itau download appends saved power and all statement pages, preser
   await assert.rejects(queue.customerReport(user,id),{status:422});
   row={...row,claimant:{module:'bank_debt'}};
   assert.deepEqual(await queue.customerReport(user,id),report);
+});
+
+test("lawyer panel download uses a packaged ZIP and restricted roles", async () => {
+  assert.throws(() => requireLawyerPanelAccess(null), { status: 401 });
+  for (const role of ["member", "owner", "admin"]) assert.throws(() => requireLawyerPanelAccess({ role }), { status: 403 });
+  for (const role of ["lawyer", "super_admin"]) requireLawyerPanelAccess({ role });
+  const source = await readFile(new URL("../server.mjs", import.meta.url), "utf8");
+  const [, file] = source.match(/filename = "(Audita-Peticoes-[\d.]+\.zip)"/);
+  const zip = await readFile(new URL("../distribuicao/" + file, import.meta.url));
+  assert.equal(zip.readUInt32LE(0), 0x04034b50);
+  for (const build of ["Dockerfile", "captain-definition"]) {
+    assert.ok((await readFile(new URL("../" + build, import.meta.url), "utf8")).includes("COPY distribuicao/" + file));
+  }
 });

@@ -178,6 +178,7 @@ function showLawyerView(view) {
   const showStates = view === 'states';
   stopDaily();
   daily.hidden = view !== 'daily';
+  $('#lawyer-extension').hidden = view !== 'extension';
   $('#lawyer-queue').hidden = view !== 'queue';
   $('#lawyer-states').hidden = !showStates;
   for (const button of root.querySelectorAll('[data-lawyer-view]')) {
@@ -284,7 +285,7 @@ function closeDetail(restoreFocus = true) {
   $('#lawyer-details').hidden = true;
   $('#lawyer-detailBody').innerHTML = '';
   $('#lawyer-detailMessage').textContent = '';
-  $('#lawyer-queue').hidden = !$('#lawyer-states').hidden || !daily.hidden;
+  $('#lawyer-queue').hidden = !$('#lawyer-states').hidden || !daily.hidden || !$('#lawyer-extension').hidden;
   if (restoreFocus) {
     const trigger = [...root.querySelectorAll('[data-open]')].find(button => button.dataset.open === key);
     (trigger || $('#lawyer-queueTitle')).focus();

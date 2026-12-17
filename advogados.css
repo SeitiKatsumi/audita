@@ -264,3 +264,12 @@
 #lawyer-inbox .inbox-line p { margin:5px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text); line-height:1.5; }
 #inbox-reply textarea { flex:1 1 165px; min-width:0; border:1px solid var(--lawyer-border); border-radius:8px; background:var(--lawyer-raised); color:var(--text); font:inherit; padding:12px; resize:vertical; -webkit-user-select:text; user-select:text; }
 @media (max-width:680px) { #inbox-list { max-height:160px; } #lawyer-inbox { padding:12px; } }
+
+#lawyer-extension { max-width: 920px; overflow-wrap: anywhere; line-height: 1.6; }
+#lawyer-extension .lawyer-queue-heading { flex-wrap: wrap; }
+#lawyer-extension .lawyer-surface { padding: clamp(16px, 3vw, 32px); }
+#lawyer-extension ol { padding-left: 1.4em; margin: 12px 0 24px; }
+#lawyer-extension li, #lawyer-extension details p { margin-top: 10px; }
+#lawyer-extension details { border-top: 1px solid var(--lawyer-border); padding: 12px 0; }
+#lawyer-extension summary { cursor: pointer; font-weight: 650; }
+#lawyer-extension summary, #lawyer-extension li::marker, #lawyer-extension code { color: var(--lawyer-accent); }

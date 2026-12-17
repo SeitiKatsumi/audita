@@ -3424,6 +3424,18 @@ async function handleApi(request, response, pathname) {
     try {
       const user = await getSessionUser(request);
       requireLawyerPanelAccess(user);
+      if (pathname === "/api/advogados/extensao" && request.method === "GET") {
+        const filename = "Audita-Peticoes-0.7.0.zip";
+        const zip = await readFile(join(root, "distribuicao", filename));
+        response.writeHead(200, {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "private, no-store",
+          "Content-Length": zip.length
+        });
+        response.end(zip);
+        return true;
+      }
       if (pathname === "/api/advogados/jobs" && request.method === "GET") {
         sendJson(response, 200, { jobs: await lawyerQueue.list(user), user: publicUser(user) });
         return true;
