@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -290,6 +290,16 @@ test("charge analysis keeps identification, attachments and analysis in one cont
   assert.match(chargeAnalysisJs, /await openCalculation\(\)/);
   assert.doesNotMatch(chargeAnalysisJs, /function renderReview\(\)/);
   assert.doesNotMatch(chargeAnalysisJs, /state\.screen = "review"/);
+});
+
+test("the first card question offers the packaged tutorial on demand", () => {
+  const intro = chargeAnalysisJs.split("function chargeAnalysisIntroMarkup()")[1].split("function renderTriage()")[0];
+  assert.match(intro, /data-charge-action="watch-tutorial"[^>]*aria-controls="chargeTutorial"/);
+  const video = indexHtml.match(/<dialog[^>]*id="chargeTutorial"[^>]*>[\s\S]*?<video ([^>]+)>/)?.[1];
+  assert.match(video, /controls playsinline preload="none"/);
+  assert.doesNotMatch(video, /autoplay/);
+  const source = video.match(/src="(assets\/[^"]+\.mp4)"/)[1];
+  assert.ok(statSync(new URL("../" + source, import.meta.url)).size > 0);
 });
 
 test("charge analysis introduction links the historical card scope to the searchable references", () => {

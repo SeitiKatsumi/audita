@@ -264,6 +264,25 @@ test("lawyer panel download uses a packaged ZIP and restricted roles", async () 
   const [, file] = source.match(/filename = "(Audita-Peticoes-[\d.]+\.zip)"/);
   const zip = await readFile(new URL("../distribuicao/" + file, import.meta.url));
   assert.equal(zip.readUInt32LE(0), 0x04034b50);
+  const manifest = JSON.parse(await readFile(new URL("../extensao-advogado/chrome/manifest.json", import.meta.url)));
+  assert.equal(file, "Audita-Peticoes-" + manifest.version + ".zip");
+  const guide = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.ok(guide.includes("Versão " + manifest.version));
+  assert.ok(guide.includes("1-INSTALAR-AUDITA.cmd") && guide.includes("manifest.json"));
+  const entries = [];
+  // Diretório central do ZIP gerado pelo empacotador (sem comentário ou ZIP64).
+  const end = zip.length - 22;
+  assert.equal(zip.readUInt32LE(end), 0x06054b50);
+  for (let i = zip.readUInt32LE(end + 16); i < end;) {
+    assert.equal(zip.readUInt32LE(i), 0x02014b50);
+    const size = zip.readUInt16LE(i + 28);
+    entries.push(zip.toString("utf8", i + 46, i + 46 + size));
+    i += 46 + size + zip.readUInt16LE(i + 30) + zip.readUInt16LE(i + 32);
+  }
+  assert.deepEqual(entries.filter(name => name.endsWith("manifest.json")), ["manifest.json"]);
+  for (const name of [manifest.background.service_worker, manifest.side_panel.default_path, manifest.action.default_icon,
+    "1-INSTALAR-AUDITA.cmd", "codex/instalar.mjs", "codex/host.mjs"]) assert.ok(entries.includes(name), name);
+  assert.equal(entries.some(name => name.endsWith(".ps1")), false);
   for (const build of ["Dockerfile", "captain-definition"]) {
     assert.ok((await readFile(new URL("../" + build, import.meta.url), "utf8")).includes("COPY distribuicao/" + file));
   }

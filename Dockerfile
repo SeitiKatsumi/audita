@@ -17,7 +17,7 @@ COPY certificate-selection.js ./
 COPY judicial-processes.js ./
 COPY process-online.js process-online.css ./
 COPY advogados.html advogados.js advogados.css ./
-COPY distribuicao/Audita-Peticoes-0.8.0.zip ./distribuicao/
+COPY distribuicao/Audita-Peticoes-0.8.1.zip ./distribuicao/
 COPY plans.html plans.css plans.js ./
 COPY ir-exemption.css ir-exemption.js audita-chat-motion.js pis-pasep.js pis-pasep-panel.js ./
 COPY bank-debt.css bank-debt.js ./

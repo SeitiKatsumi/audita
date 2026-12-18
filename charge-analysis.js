@@ -934,6 +934,9 @@ if (stage) {
   const shell = stage.closest(".charge-analysis-shell");
   const faqButton = document.querySelector("#chargeAnalysisHelpButton");
   const faqDialog = document.querySelector("#chargeAnalysisFaqDialog");
+  const tutorial = document.querySelector("#chargeTutorial");
+  const tutorialVideo = tutorial?.querySelector("video");
+  tutorial?.addEventListener("close", () => tutorialVideo.pause());
   const faqSearch = document.querySelector("#chargeFaqSearch");
   const faqList = document.querySelector("#chargeFaqList");
   const faqCount = document.querySelector("#chargeFaqCount");
@@ -1196,8 +1199,13 @@ if (stage) {
           ? latestPanel.lastElementChild
           : latestPanel || container?.lastElementChild;
       if (!target?.isConnected) return;
+      const behavior = prefersReducedMotion ? "auto" : "smooth";
+      if (window.innerHeight < 700 && target.matches?.(".charge-analysis-intro-message")) {
+        target.querySelector(".charge-tutorial-button").scrollIntoView({ behavior, block: "start" });
+        return;
+      }
       target.scrollIntoView?.({
-        behavior: prefersReducedMotion ? "auto" : "smooth",
+        behavior,
         block: state.screen === "analyzing" ? "center" : ["result", "paywall", "card-review"].includes(state.screen) ? "start" : "end",
       });
     });
@@ -1391,6 +1399,14 @@ if (stage) {
       <p><strong>Entenda as cobranças de seguros e serviços no seu cartão</strong></p>
       <p>Você encontrou uma cobrança que não reconhece? Vou ajudar a verificar possíveis cobranças de seguros e serviços em cartões Itaú, Itaucard e <button type="button" class="charge-analysis-inline-link" data-charge-action="open-brand-references" aria-label="Abrir 113 refer&ecirc;ncias nominais das 133 bandeiras de cart&otilde;es de parceiras">133 parceiras</button> (Casas Bahia, Magalu, Ponto, Marisa etc.).</p>
       <p>Para conferir o rotativo, o parcelamento e as tarifas de um cartão do Mercado Pago, Itaú ou de outros bancos, escolha a análise de juros e tarifas.</p>
+      <button type="button" class="charge-tutorial-button" data-charge-action="watch-tutorial" aria-haspopup="dialog" aria-controls="chargeTutorial">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <circle cx="14" cy="14" r="14" fill="currentColor"/>
+          <path d="M11 8.5 20 14l-9 5.5z" fill="#071a2b"/>
+        </svg>
+        Assistir ao tutorial
+        <span>2min45s</span>
+      </button>
     `;
   }
 
@@ -3001,6 +3017,12 @@ if (stage) {
     const button = event.target.closest("[data-charge-action]");
     if (!button) return;
     const action = button.dataset.chargeAction;
+    if (action === "watch-tutorial") {
+      tutorial.showModal();
+      // If playback is blocked, the native controls remain available.
+      tutorialVideo.play().catch(() => {});
+      return;
+    }
     state.error = "";
 
     if (action === "copy-card-request") {
@@ -3317,6 +3339,7 @@ if (stage) {
       startTriageWhenOpened();
       return;
     }
+    if (tutorial?.open) tutorial.close();
     messageSequenceId += 1;
   });
 

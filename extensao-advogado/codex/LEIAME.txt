@@ -1,9 +1,10 @@
-Audita Advocacia 0.8.0 | Conexão com o Codex no Windows
+Audita Advocacia 0.8.1 | Conexão com o Codex no Windows
 
 Instale Node.js 20 ou superior e entre na sua própria conta no Codex atualizado.
-Na pasta codex extraída, abra o PowerShell sem privilégios de administrador e execute
+Na pasta extraída, dê dois cliques em 1-INSTALAR-AUDITA.cmd.
+Para conferir os requisitos sem instalar, abra um terminal na pasta codex e use
 
-    .\instalar.ps1
+    node instalar.mjs --verificar
 
 O instalador registra br.com.audita.navegador para o usuário atual no Chrome
 e no Chromium. A ponte fica em %LOCALAPPDATA%\Audita\Navegador. Se atualizar
@@ -18,6 +19,6 @@ A máscara de dados pode falhar. A ponte cria arquivos temporários para o
 processamento da imagem e tenta removê-los ao final de cada chamada.
 
 Veja as etapas de uso em COMECE-AQUI.txt. Para desinstalar, remova a extensão
-em chrome://extensions e execute nesta pasta
+em chrome://extensions e execute nesta pasta codex
 
-    .\instalar.ps1 -Remover
+    node instalar.mjs --remover

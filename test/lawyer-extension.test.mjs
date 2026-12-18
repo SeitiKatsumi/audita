@@ -104,10 +104,11 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
     window.chrome.permissions = { request:async()=>true, contains:async()=>true };
     const event = { addListener() {} };
     window.chrome.runtime = {
+      getManifest: () => ({ version:"0.8.1" }),
       onMessage: { addListener(fn) { window.signalAgent=fn; } },
       async sendNativeMessage(_, data) {
         window.requests.push(data);
-        if (data.ping) return window.bridge || { ok:true, visual:true, version:"0.8.0" };
+        if (data.ping) return window.bridge || { ok:true, visual:true, version:"0.8.1" };
         return { answer:"/pje <b>teste</b>" };
       }
     };
@@ -188,6 +189,9 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
   assert.equal(await page.locator(".answer p").innerText(), "/pje <b>teste</b>");
   assert.equal(await page.locator(".answer b").count(), 0);
   assert.equal(await page.locator("#session").isVisible(), false);
+  await page.evaluate(()=>{ window.bridge={ok:true, visual:true, version:"0.8.0"}; });
+  await page.click("#engine");
+  await page.getByText(/1-INSTALAR-AUDITA\.cmd/).first().waitFor({ timeout:3000 });
   await page.evaluate(()=>{ window.bridge={error:"codex_login_required"}; });
   await page.click("#plus");
   await page.click('[data-trigger="df"]');
