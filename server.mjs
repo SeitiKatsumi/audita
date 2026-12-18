@@ -14,7 +14,8 @@ import {createEnergyHandler} from "./services/energy-audit-api.mjs";
 import {createEnergyExtractor} from "./services/energy-audit-ai.mjs";
 import {createPisPasepService} from './services/pis-pasep.service.mjs';
 import {createPisPasepHandler} from './services/pis-pasep-api.mjs';
-import { createLawyerQueueService, requireLawyer, requireLawyerPanelAccess } from "./services/lawyer-queue.service.mjs";
+import { readOffice, installOffice } from "./services/lawyer-office.mjs";
+import { activeLawyerRouting, createLawyerQueueService, requireLawyer, requireLawyerPanelAccess } from "./services/lawyer-queue.service.mjs";
 import { createIrExemptionService } from "./services/ir-exemption.service.mjs";
 import { createBankDebtService } from "./services/bank-debt.service.mjs";
 import { createBankDebtHandler } from "./services/bank-debt-api.mjs";
@@ -3438,6 +3439,35 @@ async function handleApi(request, response, pathname) {
     try {
       const user = await getSessionUser(request);
       requireLawyerPanelAccess(user);
+      if (pathname === "/api/advogados/escritorio" && ["GET","PUT"].includes(request.method)) {
+        requireLawyer(user);
+        response.setHeader("cache-control","private, no-store");
+        const assigned=await pool.query(activeLawyerRouting+" WHERE u.id=$1",[user.id]);
+        if (!assigned.rows.length) {
+          sendJson(response,403,{error:"routing_required"});
+          return true;
+        }
+        const digest = data => crypto.createHash("sha256").update(JSON.stringify(data)).digest("hex");
+        const approved = "22f2dfb9da4fd0aaebdd27d007b9f246118ac415b611cc1d8150489626989f1e";
+        if (request.method === "PUT") {
+          if (request.headers.origin!==appUrl.replace(/\/$/,"") || !request.headers.origin ||
+              !/^application\/json\b/.test(request.headers["content-type"] || "") ||
+              request.headers["sec-fetch-site"]==="cross-site") {
+            sendJson(response,403,{error:"same_origin_required"});
+            return true;
+          }
+          const data=await readJsonBody(request);
+          if (digest(data)!==approved || user.email.toLowerCase()!==data.lawyerEmail.toLowerCase()) {
+            sendJson(response,422,{error:"invalid_office"});
+            return true;
+          }
+          installOffice(user.id,profileEncryptionKey,data);
+        }
+        const data=readOffice(user.id,profileEncryptionKey);
+        sendJson(response,200,{configured:!!data,approved:data && digest(data)===approved,
+          persistent:existsSync('/audita-private'), encryption:!!profileEncryptionKey});
+        return true;
+      }
       if (pathname === "/api/advogados/extensao" && request.method === "GET") {
         const filename = "Audita-Peticoes-0.8.0.zip";
         const zip = await readFile(join(root, "distribuicao", filename));
