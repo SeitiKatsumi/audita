@@ -7,13 +7,14 @@ function formFixture() {
   const node = () => ({ children: [], addEventListener() {}, appendChild(child) { this.children.push(child); }, replaceChildren() { this.children = []; } });
   const sections = [0, 1, 2, 3].map(index => ({ hidden: index !== 1, dataset: { recoveryStep: String(index) }, querySelector: () => ({ focus() {} }) }));
   const fields = [];
-  for (const [name, step, type] of [['identityDocument',0,'file'], ['proofOfResidence',0,'file'], ['fullName',1], ['nationality',1], ['maritalStatus',1], ['email',1,'email'], ['powerOfAttorneyAccepted',3,'checkbox'], ['powerOfAttorneySignerName',3]]) {
+  for (const [name, step, type] of [['identityDocument',0,'file'], ['proofOfResidence',0,'file'], ['fullName',1], ['nationality',1], ['maritalStatus',1], ['email',1,'email'], ['payoutBank',1], ['payoutAgency',1], ['payoutType',1], ['payoutAccount',1], ['payoutPix',1], ['powerOfAttorneyAccepted',3,'checkbox'], ['powerOfAttorneySignerName',3]]) {
     const attributes = {};
     const label = node(); label.querySelector = () => ({ textContent: name });
     const field = { name, type: type || 'text', value: type === 'email' ? 'cliente@example.test' : 'Cliente Teste', files: [], required: true, checked: true,
       validity: { valid: true }, closest: selector => selector === 'label' ? label : sections[step],
       setAttribute: (key,value) => { attributes[key] = value; }, getAttribute: key => attributes[key] || null,
       removeAttribute: key => { delete attributes[key]; }, focus() { form.focused = name; } };
+    if (name.startsWith('payout')) { field.value = ''; field.required = false; }
     fields.push(field);
   }
   const elements = Object.fromEntries(fields.map(field => [field.name,field]));
@@ -154,6 +155,26 @@ test('first step requires both nonempty attachments before continuing, even if n
     assert.equal(validateRecoveryForm(form, false), false);
     // A retained attachment satisfies the same requirement after returning to the form.
     elements.identityDocument.required = false;
+    assert.equal(validateRecoveryForm(form, false), true);
+  } finally { globalThis.document = previous; }
+});
+
+test('conta opcional deve estar completa antes de sair dos dados pessoais', () => {
+  const {form, elements, node} = formFixture();
+  const previous = globalThis.document;
+  globalThis.document = { createElement: node };
+  try {
+    assert.equal(validateRecoveryForm(form, false), true);
+    elements.payoutBank.value = 'Banco Teste';
+    assert.equal(validateRecoveryForm(form, false), false);
+    assert.equal(form.focused, 'payoutAgency');
+    elements.payoutAgency.value = '0042';
+    elements.payoutType.value = 'corrente';
+    elements.payoutAccount.value = 'abc';
+    assert.equal(validateRecoveryForm(form, false), false);
+    elements.payoutAccount.value = '00123-X';
+    assert.equal(validateRecoveryForm(form, false), true);
+    elements.payoutPix.value = 'titular@example.test';
     assert.equal(validateRecoveryForm(form, false), true);
   } finally { globalThis.document = previous; }
 });

@@ -138,6 +138,20 @@ export function validateRecoveryForm(form, all = true, focus = true) {
     else if (!field.validity.valid) errors[field.name] = field.validity.customError ? field.validationMessage : `Confira ${label.toLocaleLowerCase('pt-BR')}${field.type === 'email' ? ' (ex.: nome@exemplo.com)' : ''}.`;
     if (field.type === 'file' && field.files[0]?.size > 12 * 1024 * 1024) errors[field.name] = `${label}: envie um arquivo de até 12 MB.`;
   }
+  const payout = form.elements.payoutBank;
+  if (payout && (all || !payout.closest('[data-recovery-step]').hidden)) {
+    const names = ['payoutBank', 'payoutAgency', 'payoutType', 'payoutAccount', 'payoutPix'];
+    if (names.some(name => form.elements[name].value.trim())) {
+      for (const name of names) {
+        const value = form.elements[name].value.trim();
+        if (!value && name !== 'payoutPix') errors[name] = 'Preencha este campo ou deixe todos os dados de recebimento em branco.';
+        else if (/[\p{Cc}\p{Cf}<>]/u.test(value)) errors[name] = 'Remova os caracteres inválidos.';
+        else if (['payoutAgency', 'payoutAccount'].includes(name) && !/^(?=.*\d)[\d .Xx/-]+$/.test(value)) {
+          errors[name] = 'Confira o número e o dígito.';
+        }
+      }
+    }
+  }
   const acceptance = form.elements.powerOfAttorneyAccepted;
   if (all || !acceptance.closest('[data-recovery-step]').hidden) {
     if (!acceptance.checked) errors.powerOfAttorneyAccepted = 'Leia e aceite a procuração e o contrato para continuar.';
@@ -2411,6 +2425,7 @@ if (stage) {
           <label><span>E-mail</span><input name="email" required type="email" maxlength="160" autocomplete="email" value="${escapeChargeHtml(claimant.email || "")}" /></label>
           <label><span>Telefone</span><input name="phone" required pattern="\\([0-9]{2}\\) [0-9]{4,5}-[0-9]{4}" inputmode="tel" maxlength="15" autocomplete="tel" data-recovery-mask="phone" placeholder="(00) 00000-0000" value="${escapeChargeHtml(formatRecoveryPhone(claimant.phone || ""))}" /></label>
           ${card ? "" : `<label><span>Agência Itaú <small>opcional</small></span><input name="bankAgency" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="Ex.: 1234" value="${escapeChargeHtml(claimant.bankAgency || "")}" /></label>`}
+          ${payoutFields(claimant, escapeChargeHtml)}
         </div>
 
         </fieldset>
@@ -2425,7 +2440,6 @@ if (stage) {
           <label><span>UF do seu endereço</span><select name="uf" required><option value="">Selecione</option>${recoveryUfOptions(String(claimant.uf || "").toUpperCase())}</select></label>
           <label><span>Cidade</span><input name="city" required maxlength="100" autocomplete="address-level2" value="${escapeChargeHtml(claimant.city || "")}" /></label>
           ${dfCourtField(claimant)}
-          ${fixed ? "" : payoutFields(claimant, escapeChargeHtml)}
         </div>
 
         </fieldset>
