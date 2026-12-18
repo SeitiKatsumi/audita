@@ -28,7 +28,7 @@ import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import WebSocket, { WebSocketServer } from "ws";
-import { resolveUiRoute } from "./services/ui-routing.service.mjs";
+import { resolveUiRoute, resolveVideoRange } from "./services/ui-routing.service.mjs";
 import { createAuditService } from "./services/audit.service.mjs";
 import { createSellerReviewService } from './services/seller-review.service.mjs';
 import { createSellerReviewAI } from './services/seller-review-ai.mjs';
@@ -3485,7 +3485,7 @@ async function handleApi(request, response, pathname) {
       const user = await getSessionUser(request);
       requireLawyerPanelAccess(user);
       if (pathname === "/api/advogados/extensao" && request.method === "GET") {
-        const filename = "Audita-Peticoes-0.8.0.zip";
+        const filename = "Audita-Peticoes-0.8.1.zip";
         const zip = await readFile(join(root, "distribuicao", filename));
         response.writeHead(200, {
           "Content-Type": "application/zip",
@@ -6835,6 +6835,32 @@ const server = http.createServer(async (request, response) => {
   if (!filePath.startsWith(root) || !existsSync(filePath)) {
     response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
     response.end("Not found");
+    return;
+  }
+
+  if (extname(filePath) === ".mp4") {
+    const file = await lstat(filePath).catch(() => null);
+    if (!file?.isFile() || !file.size) {
+      response.writeHead(404).end();
+      return;
+    }
+    const range = request.method === "GET" ? request.headers.range : undefined;
+    const { status, start, end } = resolveVideoRange(range, file.size);
+    response.setHeader("accept-ranges", "bytes");
+    if (status === 416) {
+      response.writeHead(416, { "content-range": `bytes */${file.size}` }).end();
+      return;
+    }
+    if (status === 206) response.setHeader("content-range", `bytes ${start}-${end}/${file.size}`);
+    response.writeHead(status, {
+      "content-type": "video/mp4",
+      "content-length": end - start + 1,
+      "cache-control": "public, max-age=86400",
+    });
+    if (request.method === "HEAD") return response.end();
+    const stream = createReadStream(filePath, { start, end });
+    response.on("close", () => stream.destroy());
+    stream.on("error", () => response.destroy()).pipe(response);
     return;
   }
 

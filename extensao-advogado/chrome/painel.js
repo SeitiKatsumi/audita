@@ -37,7 +37,7 @@ const reasons = {
   missing: "A petição não tem os dados exigidos nesta tela. Confira os campos no portal.",
   review: "Confira os dados e conclua a etapa no tribunal. Só você pode assinar e protocolar. Registre o número na Área do advogado.",
   unknown: "Não identifiquei um próximo passo seguro. Avance manualmente no portal e retome a navegação.",
-  codex: "A ponte do Codex não respondeu. Execute instalar.ps1 na pasta codex da extensão atualizada e retome.",
+  codex: "Abra 1-INSTALAR-AUDITA.cmd na pasta extraída da versão atual. Depois, recarregue a Audita em chrome://extensions e verifique a conexão.",
   manual: "Você está no controle. Retome quando quiser continuar nesta aba.",
   closed: "A aba do tribunal foi fechada. Volte à fila para iniciar outra sessão.",
   access: "Acesso à petição indisponível. Atualize a fila e confira a sessão do advogado.",
@@ -376,7 +376,7 @@ const isPje = tab => tab?.url?.startsWith(dfOrigin + "/pje/");
 const decide = request => chrome.runtime.sendNativeMessage(host, request).catch(() => null);
 function connection(reply) {
   if (reply?.error === "codex_login_required") return "codexLogin";
-  if (!reply?.ok || !reply.visual || reply.version !== "0.8.0") return "codex";
+  if (!reply?.ok || !reply.visual || reply.version !== chrome.runtime.getManifest().version) return "codex";
   return null;
 }
 function showConnection(reason) {

@@ -143,7 +143,7 @@ function choose(request) {
     if (!run(["--version"]).startsWith("codex-cli ")) return unavailable;
     try {
       run(["login", "status"]);
-      return { ok: true, visual: true, version: "0.8.0" };
+      return { ok: true, visual: true, version: "0.8.1" };
     } catch (error) {
       return error.status === 1 ? { error: "codex_login_required" } : unavailable;
     }

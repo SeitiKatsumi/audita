@@ -1,18 +1,27 @@
-Audita Advocacia 0.8.0 | Agente para Google Chrome no Windows
+Audita Advocacia 0.8.1 | Google Chrome no Windows
 
-INSTALAÇÃO E ATUALIZAÇÃO
+INSTALAÇÃO
 1. Use Chrome 120 ou superior e Node.js 20 ou superior. Abra o aplicativo
    Codex atualizado e entre na sua conta.
-2. Extraia o ZIP em uma pasta permanente e vazia. Para atualizar, substitua
-   a pasta chrome inteira com o navegador fechado ou carregue a nova pasta
-   após remover a versão anterior. Evite misturar arquivos de versões antigas.
-3. Na pasta codex extraída, abra o PowerShell como usuário comum e execute
-   .\instalar.ps1
-   Faça isso também ao atualizar. Consulte codex/LEIAME.txt.
-4. Abra chrome://extensions, ative Modo do desenvolvedor e clique em
-   Carregar sem compactação. Selecione a pasta chrome que contém manifest.json.
-   Se substituiu a pasta existente, clique em Recarregar no cartão da Audita.
-   Confira a versão 0.8.0, fixe o ícone da Audita e abra o painel.
+2. Clique com o botão direito no ZIP e escolha Extrair tudo. Use uma pasta
+   vazia e permanente. Não mova nem apague a pasta após a instalação.
+3. Dê dois cliques em 1-INSTALAR-AUDITA.cmd na pasta extraída. O Windows
+   pode mostrar apenas 1-INSTALAR-AUDITA. Aguarde a confirmação.
+4. Abra chrome://extensions no Chrome e ative o Modo do desenvolvedor.
+   Clique em Carregar sem compactação e selecione a MESMA pasta do instalador.
+   O caminho aparece na janela do instalador. Não selecione a pasta codex.
+5. Confira a versão 0.8.1, fixe a Audita, abra a extensão e clique no indicador
+   do Codex. Aguarde a mensagem de conexão.
+
+SE O CHROME NÃO ENCONTRAR O MANIFESTO
+Confira no Explorador se manifest.json e 1-INSTALAR-AUDITA.cmd estão juntos.
+Se faltarem, extraia todo o ZIP novamente. No Chrome, selecione a pasta
+que contém os dois arquivos. O seletor de pastas pode ocultar os arquivos.
+
+ATUALIZAÇÃO
+Extraia a versão nova em outra pasta e repita o passo 3. Remova a Audita
+anterior em chrome://extensions antes de seguir os passos 4 e 5.
+Se houver bloqueio do Windows, consulte o suporte do escritório.
 
 INICIAR COM O AGENTE
 • Entre em https://app.auditainteligente.com.br/#advogados no mesmo perfil do

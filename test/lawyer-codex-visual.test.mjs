@@ -61,7 +61,7 @@ function send(message, response = valid, from = origin) {
 }
 
 test("a ponte diferencia sessão ausente, preserva o chat e limita a navegação às opções da fila", () => {
-  assert.deepEqual(send({ping:true}), {ok:true, visual:true, version:"0.8.0"});
+  assert.deepEqual(send({ping:true}), {ok:true, visual:true, version:"0.8.1"});
   assert.deepEqual(send({ping:true}, null), {error:"codex_login_required"});
   const chat = [{role:"user", text:"Como revisar os documentos?"}];
   const context = {mode:"peticao", stage:"paused", steps:[], activity:"review"};

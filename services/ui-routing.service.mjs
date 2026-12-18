@@ -2,6 +2,18 @@ const CHAT_PATH = "/chat";
 const PLANS_PATH = "/planos";
 const SUPER_ADMIN_PATH = "/super-admin";
 
+// Browsers seek through a video with single byte ranges. Ignore unsupported multipart requests.
+export function resolveVideoRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header);
+  if (!match || (!match[1] && !match[2])) return { status: 200, start: 0, end: size - 1 };
+
+  const [, first, last] = match;
+  const start = first ? Number(first) : Math.max(0, size - Number(last));
+  const end = first && last ? Math.min(Number(last), size - 1) : size - 1;
+  if (start > end) return { status: 416 };
+  return { status: 206, start, end };
+}
+
 export function resolveUiRoute(pathname) {
   const path = String(pathname || "/");
   if (["/advogados", "/advogados/", "/advogado", "/advogados.html"].includes(path)) return { type: "redirect", location: "/#advogados" };

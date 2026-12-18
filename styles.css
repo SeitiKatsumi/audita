@@ -8478,6 +8478,39 @@ dialog.login-screen[open]::backdrop { animation: login-backdrop-enter 220ms ease
   line-height: 1.6;
 }
 
+.charge-tutorial-button {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  margin: 6px 0;
+  border: 1px solid rgba(83, 235, 193, 0.4);
+  border-radius: 10px;
+  color: #effffc;
+  background: rgba(49, 247, 184, 0.07);
+  font-size: clamp(0.84rem, 3.7vw, 0.94rem);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.charge-tutorial-button svg {
+  flex: none;
+  color: #60efc4;
+}
+
+.charge-tutorial-button span {
+  color: #b4dedf;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.charge-tutorial-button:is(:hover, :focus-visible) {
+  border-color: #60efc4;
+  background: rgba(49, 247, 184, 0.14);
+}
+
 .charge-analysis-context {
   margin-top: 2px;
   padding-top: 10px;
@@ -8780,6 +8813,32 @@ dialog.login-screen[open]::backdrop { animation: login-backdrop-enter 220ms ease
 .charge-faq-dialog::backdrop {
   background: rgba(1, 10, 18, 0.78);
   backdrop-filter: blur(5px);
+}
+
+.charge-faq-dialog.charge-tutorial-dialog {
+  width: min(1080px, calc(100vw - 20px));
+  max-height: calc(100dvh - 16px);
+  margin: auto;
+  overflow: auto;
+}
+
+.charge-tutorial-dialog .charge-faq-header {
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+
+.charge-tutorial-dialog .charge-faq-header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.charge-tutorial-dialog video {
+  display: block;
+  width: 100%;
+  max-height: calc(100dvh - 80px);
+  aspect-ratio: 16 / 9;
+  background: #000;
 }
 
 .ir-diseases-dialog {
