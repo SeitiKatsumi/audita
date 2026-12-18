@@ -1491,3 +1491,8 @@ Codex — codex/guia-extensao — main local, GitHub e produção c9e0265. CI 50
 2026-12-18 — Codex em codex/kit1812-escritorio, preparação do escritório antes da revisão de contratos e do ensaio Mercado Pago. Arquivos em server.mjs, services e docs. Cadastro cifrado restrito ao advogado do encaminhamento ativo, sem alterar clientes, fila ou termos atuais.
 
 2026-12-18 — Codex em codex/kit1812. Publicação solicitada da revisão dos documentos e ensaio com cartão Mercado Pago. Escopo compartilhado em server.mjs, interface, cálculo, emissão de documentos e fila. Fazer o ensaio sem aceite real usando apenas dados fictícios e transação revertida.
+
+Codex em codex/conta-recebimento sobre codex/kit1812. Coleta da conta nos dados pessoais de cobranças, incluindo preço fixo. Arquivos charge-analysis.js, index.html e teste do formulário.
+Concluído na main local e porta 3000. Conta opcional em Seus dados para preço fixo e êxito, com Pix complementar. Validação antes de avançar. 92 testes passaram, HTML e módulos servidos conferidos. Publicação pendente.
+
+2026-12-18 — Codex em codex/kit1812-recebimento. Conciliação para publicação dos quatro arquivos já concluídos na main local para recebimento em Seus dados. A revisão dos instrumentos foi integrada pela PR 39. Suíte de 846 testes sem falha na revisão anterior. Na produção, confirmou-se a leitura do cadastro fictício, a preparação, os documentos do cartão, a entrada em fila, a atribuição ao advogado responsável e a reversão do teste, com recusa do envio sem aceite. Sem protocolo ou assinatura real.
