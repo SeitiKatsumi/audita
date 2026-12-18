@@ -48,6 +48,22 @@ function operationTable(op, index) {
   </section>`;
 }
 
+function adjustmentTable(audit) {
+  const a = audit.adjustment;
+  if (!a) return audit.totals.simple > 0 ? '<p class="notice">Atualização monetária pendente. Foram mantidos os valores nominais.</p>' : '';
+  return `<h2>Simulação de atualização para revisão · ${date(a.asOf)}</h2>
+    <p>IPCA mensal (BCB, série 433) desde o mês do lançamento ou vencimento até ${date(a.lastMonth)}.
+    Juros simples de 1% ao mês proporcionais ao tempo sobre a base nominal. As datas de cobrança e vencimento são referências.
+    Confirme os pagamentos, o índice, a taxa e o termo inicial antes de usar os valores.</p>
+    <table><thead><tr><th>Origem</th><th>Data</th><th>Base</th><th>Correção</th><th>Juros</th></tr></thead>
+    <tbody>${a.items.map(item => `<tr><td>${escape(item.label)}</td><td>${date(item.date)}</td><td>${amount(item.amount)}</td>
+      <td>${amount(item.correction)}</td><td>${amount(item.interest)}</td></tr>`).join('')}
+    <tr class="total"><td colspan="2">Total</td><td>${amount(audit.totals.simple)}</td><td>${amount(a.monetaryAdjustment)}</td><td>${amount(a.estimatedInterest)}</td></tr></tbody></table>
+    <p>Material simples atualizado · ${money(a.adjustedSimple)}<br>Material em dobro com IOF simples · ${money(a.adjustedDouble)}<br>
+    <strong>Projeção${audit.totals.claim == null ? ' parcial' : ''} com dano moral sugerido · ${money(a.projected)}</strong></p>
+    <p>Os ajustes entram uma vez em cada alternativa. A projeção usa a segunda alternativa e mantém o valor da causa nominal separado.</p>`;
+}
+
 export function cardAuditHtml(audit, prepared) {
   const { invoices, fees, operations, warnings, totals } = audit;
   const singleIof = audit.items?.some(i=>i.singleOnly);
@@ -88,13 +104,13 @@ export function cardAuditHtml(audit, prepared) {
     a { color:inherit }
   </style></head><body>
   <div class="brand">AUDITA · RELATÓRIO TÉCNICO</div>
-  <h1>Relatório de Auditoria · Faturas de cartão</h1>
+  <h1>Relatório Técnico de Auditoria Financeira · Cartão</h1>
   ${prepared ? `<p><strong>${escape(prepared.issuer)} · ${escape(prepared.claimant.fullName)}</strong><br>
     ${escape(prepared.claimant.city)} / ${escape(prepared.claimant.uf)} · ${escape(prepared.claimant.judicialDistrict || prepared.claimant.city)}</p>
     <p class="notice">Documento de apoio. O advogado deve conferir os dados, identificar o emissor e finalizar a petição antes do protocolo.</p>` : ""}
   ${!prepared && audit.issuer ? `<p><strong>${escape(audit.issuer)}</strong></p>` : ''}
   <p>Faturas analisadas (${escape(audit.invoiceCount)}) · Lançamentos considerados (${selected.length} de ${fees.length}) · Operações (${operations.length})</p>
-  <p>Valores nominais em reais, sem atualização monetária. Conferir contratação, pagamentos e estornos antes de pedir restituição. Distinguir o que foi pago do que ainda está em aberto.</p>
+  <p>O quadro inicial apresenta os valores nominais em reais. Conferir contratação, pagamentos e estornos antes de pedir restituição. Distinguir o que foi pago do que ainda está em aberto.</p>
   <h2>Valores para revisão da petição</h2>
   <p>${operations.filter(o=>o.excess!=null).length} de ${operations.length} operações com comparação concluída. Os valores pendentes não compõem a diferença pela taxa ou pelo teto.</p>
   <p>Os pedidos são alternativos. ${singleIof ? "O principal dobra as verbas materiais, exceto o IOF proporcional, reparado uma única vez. O subsidiário usa valores simples." : "Não some as duas colunas."}</p>
@@ -112,6 +128,7 @@ export function cardAuditHtml(audit, prepared) {
   <p><strong>Valor da causa para revisão · ${money(totals.claim)}</strong><br>${totals.claim==null ? "Conferir as pendências antes de fixar o valor da causa." : "O pedido principal define o valor da causa."} Despesas com o laudo e outros prejuízos adicionais dependem de comprovantes e ficam fora da soma.</p>
   <p><strong>Saldo incontroverso · ${money(totals.undisputed)}</strong><br>Saldo da última fatura após deduzir os valores contestados nela. Fica fora do pedido de restituição.</p>
   ${warnings.length ? `<h2>Pontos a conferir</h2><ul>${warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>` : ""}
+  ${adjustmentTable(audit)}
   <h2>Conferência por fatura</h2>
   <p>Valores em reais. Ao lado de cada fatura aparecem as cobranças consideradas e os encargos proporcionais atribuídos a elas. O traço indica dado ausente ou critério não aplicável.</p>
   ${audit.missingMonths?.length ? `<p class="notice">Faturas a solicitar · ${audit.missingMonths.map(date).join(', ')}</p>` : ''}

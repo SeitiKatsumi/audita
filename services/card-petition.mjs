@@ -9,15 +9,18 @@ const month = m => m.split('-').reverse().join('/');
 export function identifyCardIssuer(files) {
   const match = pattern => files.some(pages => pages.some(page => pattern.test(page)));
   const mp = match(/app mercado pago|cart[aã]o de cr[eé]dito mercado pago|fatura (?:do )?mercado pago|mercado pago institui[cç][aã]o de pagamento/i);
-  const itau = match(/^(?:fatura (?:do )?(?:cart[aã]o )?ita[uú](?:card)?|cart[aã]o (?:de cr[eé]dito )?ita[uú](?:card)?|banco itaucard s\.?a\.?)(?=\s|$|[.:/-])/im);
+  const itau = match(/^[ \t]*(?:extrato (?:do )?(?:banco )?ita[uú]|banco ita[uú] unibanco|fatura (?:do )?(?:cart[aã]o )?ita[uú](?:card)?|cart[aã]o (?:de cr[eé]dito )?ita[uú](?:card)?|banco itaucard s\.?a\.?)(?=\s|$|[.:/-])/im);
   if (mp && itau) throw Object.assign(new Error('Faturas de emissores diferentes.'),{code:'multiple_cards'});
   return mp ? 'Mercado Pago' : itau ? 'Itaú' : 'Cartão de crédito';
 }
 
 export function cardSummary(audit) {
   const included = audit.fees.filter(f=>f.included);
+  const {adjustment} = audit;
   return {
     values:audit.totals, items:audit.items, issuer:audit.issuer,
+    ...(adjustment && {adjustment:{asOf:adjustment.asOf, monetaryAdjustment:adjustment.monetaryAdjustment,
+      estimatedInterest:adjustment.estimatedInterest, projected:adjustment.projected}}),
     period:[audit.invoices[0],audit.invoices.at(-1)].map(i=>month(i.month)).join(' a '),
     feeLabels:[...new Set(included.map(f=>f.label))],
     feeMonths:[...new Set(included.map(f=>f.month))].sort(),

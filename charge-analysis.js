@@ -1,7 +1,7 @@
 import { payoutFields, readPayout, successNotice, payoutNotice, successVersion } from "./assets/jec-payout.js";
 import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
-import { ITAU_FAQ_ITEMS, ITAU_FAQ_LEGAL_NOTICE } from "./itau-faq.js?v=20261218-6";
-import { buildChargeCalculationSnapshot } from "./charge-calculation.js?v=20261218-6";
+import { ITAU_FAQ_ITEMS, ITAU_FAQ_LEGAL_NOTICE } from "./itau-faq.js?v=20261218-bancos";
+import { buildChargeCalculationSnapshot } from "./charge-calculation.js?v=20261218-bancos";
 
 export function bindRecoveryFileDrop(stage) {
   const zoneFor = event => event.target?.closest?.("[data-recovery-file-drop]");
@@ -49,7 +49,7 @@ export function bindRecoveryFileDrop(stage) {
   });
 }
 
-export { buildChargeCalculationSnapshot } from "./charge-calculation.js?v=20261218-6";
+export { buildChargeCalculationSnapshot } from "./charge-calculation.js?v=20261218-bancos";
 
 function recoveryStep(form, step, focus = true) {
   const sections = [...form.querySelectorAll('[data-recovery-step]')];
@@ -500,9 +500,21 @@ export function buildCardReviewForm(files, selected = [], pdf = false) {
   return form;
 }
 
-export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer }) {
-  const { fees, operations, totals, warnings, invoiceCount, missingMonths = [] } = audit;
-  const completed = operations.filter(op => !op.pending && op.excess != null).length;
+function tierRangeLabel(tier) {
+  if (tier?.id === "itau-cobrancas-faixa-1") return "R$ 2.999 e R$ 10 mil";
+  if (tier?.id === "itau-cobrancas-faixa-2") return "R$ 10 mil e R$ 20 mil";
+  if (tier?.id === "itau-cobrancas-faixa-3") return "R$ 20 mil e R$ 32 mil";
+  const minimum = Number(tier.minimumClaimCents || 0) / 100;
+  const maximum = Number(tier.maximumClaimCents || 0) / 100;
+  return minimum > 0
+    ? `${formatChargeCurrency(minimum)} a ${formatChargeCurrency(maximum)}`
+    : `Até ${formatChargeCurrency(maximum)}`;
+}
+
+export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer, tier, partial, adjusted }) {
+  const { fees, operations = [], totals, adjustment, warnings, invoiceCount, missingMonths = [] } = audit;
+  const operationCount = audit.operationCount ?? operations.length;
+  const completed = audit.completed ?? operations.filter(op => !op.pending && op.excess != null).length;
   const picked = fees.filter(fee => fee.selected);
   const excluded = picked.filter(fee => fee.included === false).length;
   const money = value => value == null ? "Pendente" : formatChargeCurrency(value);
@@ -517,10 +529,10 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer
     <form id="chargeCardReview" class="charge-card-review">
       <header>
         <p class="eyebrow">${escapeChargeHtml(invoiceCount)} ${invoiceCount === 1 ? "fatura analisada" : "faturas analisadas"}</p>
-        <h3 tabindex="-1">Juros e tarifas do cartão${issuer ? " · " + escapeChargeHtml(issuer) : ""}</h3>
+        <h3 tabindex="-1">Seguros, tarifas e juros${issuer ? " · " + escapeChargeHtml(issuer) : ""}</h3>
         <dl class="charge-card-overview">
           <div><dt>Cobranças para conferir</dt><dd>${fees.length}</dd></div>
-          <div><dt>Operações comparadas</dt><dd>${completed} de ${operations.length}</dd></div>
+          <div><dt>Operações comparadas</dt><dd>${completed} de ${operationCount}</dd></div>
           <div><dt>Faturas ausentes</dt><dd>${missingMonths.length ? missingMonths.map(date).join(", ") : "Nenhuma lacuna detectada"}</dd></div>
         </dl>
         ${missingMonths.length ? `<button class="secondary-action" type="button" data-charge-action="edit-card-files">Adicionar faturas que faltam</button>
@@ -535,7 +547,7 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer
       <section>
         <h4>Quais cobranças você não reconhece?</h4>
         ${fees.length ? `
-          <p>Marque somente as tarifas e os serviços que você não reconhece. Depois, recalcule os valores.</p>
+          <p>Marque somente os seguros, as tarifas e os serviços que você não reconhece. Depois, recalcule os valores.</p>
           <label class="charge-card-all"><input type="checkbox" data-card-all ${fees.every(f => f.selected) ? "checked" : ""}> Marcar todas as cobranças</label>
           ${[...invoices].map(([month, items]) => `
             <fieldset>
@@ -546,26 +558,42 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer
                   <span>${escapeChargeHtml(fee.label)}
                     <small>${date(fee.date)} · Arquivo ${escapeChargeHtml(fee.file)} · Pág. ${escapeChargeHtml(fee.page)}</small>
                     ${fee.pending ? `<small class="charge-card-pending">${escapeChargeHtml(fee.pending)}</small>` : ""}
-                    ${fee.selected && fee.included !== false ? `<small data-card-share>Juros ${money(fee.interest)} · Multa ${money(fee.fine)} · Mora ${money(fee.late)} · IOF ${money(fee.iof)}</small>` : ""}
+                    ${canExport && fee.selected && fee.included !== false ? `<small data-card-share>Juros ${money(fee.interest)} · Multa ${money(fee.fine)} · Mora ${money(fee.late)} · IOF ${money(fee.iof)}</small>` : ""}
                   </span>
                   <strong>${money(fee.amount)}</strong>
                 </label>`).join("")}
             </fieldset>`).join("")}
           <button class="primary-action" type="submit" value="recalculate" disabled>Recalcular valores</button>`
-          : "<p>Nenhuma tarifa ou serviço para revisão nas faturas lidas.</p>"}
+          : "<p>Nenhum seguro, tarifa ou serviço para revisão nas faturas lidas.</p>"}
         <p role="status" data-card-status></p>
       </section>
       <div data-card-result tabindex="-1">
         ${warnings.length ? `<aside><details><summary>Pontos de atenção (${warnings.length})</summary><ul>${warnings.map(item => `<li>${escapeChargeHtml(item)}</li>`).join("")}</ul></details>
           <p>Os valores estão sujeitos à conferência das faturas e dos comprovantes de pagamento.</p></aside>` : ""}
+        ${!canExport && cardCase?.id ? `<section class="charge-result-summary">
+          <div class="charge-result-heading">
+            <p class="eyebrow">${partial ? "Simulação parcial" : "Simulação concluída"}</p>
+            <h3>${tier ? `Você pode ter entre <span class="charge-result-amount">${escapeChargeHtml(tierRangeLabel(tier))}</span> para receber.`
+              : "O valor está fora das faixas da simulação automática."}</h3>
+          </div>
+          <div class="charge-audit-report">
+            <h4>Como estimamos essa faixa</h4>
+            <p>Consideramos as cobranças contestadas, os encargos proporcionais e os excessos apurados por operação. A projeção inclui o pedido em dobro, com IOF simples, e o dano moral sugerido.</p>
+            <p>${adjusted ? "Inclui uma simulação de correção monetária e juros." : "Atualização monetária pendente. Usamos os valores nominais."} A estimativa depende de revisão e não garante recebimento.</p>
+          </div>
+        </section>` : ""}
         <section>
           <h4>Resumo da revisão</h4>
           ${excluded ? `<p class="charge-card-pending">Fora dos totais por possível duplicidade ou abatimento · ${excluded} de ${picked.length} cobranças marcadas.</p>` : ""}
-          ${completed < operations.length ? `<p>Faltam dados para comparar ${operations.length - completed} de ${operations.length} operações. Os respectivos excessos ficam fora do cálculo.</p>` : ""}
-          ${metrics([["Cobranças marcadas", totals.fees], ["Encargos atribuídos a elas", totals.allocated], ["Excesso estimado", totals.excess], ["Cenário simples", totals.simple], ["Pedido principal com IOF simples", totals.double], ["Dano moral sugerido", totals.moralDamages], ["Valor estimado da causa", totals.claim], ["Saldo incontroverso da última fatura", totals.undisputed]])}
+          ${completed < operationCount ? `<p>Faltam dados para comparar ${operationCount - completed} de ${operationCount} operações. Os respectivos excessos ficam fora do cálculo.</p>` : ""}
+          ${canExport ? `${metrics([["Cobranças marcadas", totals.fees], ["Encargos atribuídos a elas", totals.allocated], ["Excesso estimado", totals.excess], ["Cenário simples", totals.simple], ["Pedido principal com IOF simples", totals.double], ["Dano moral sugerido", totals.moralDamages], ["Valor estimado da causa", totals.claim], ["Saldo incontroverso da última fatura", totals.undisputed]])}
           <p>O saldo incontroverso considera apenas a última fatura após as contestações. Os cenários são alternativos. Confira os valores com um profissional antes de tomar decisões.</p>
           ${totals.claim == null ? "<p>Há pendências. Os subtotais ainda não definem o valor da causa.</p>" : ""}
-          ${canExport ? '<button class="primary-action" type="submit" value="pdf">Baixar PDF com faturas</button>' : ""}
+          ${adjustment ? `<h4>Simulação de atualização para revisão · ${date(adjustment.asOf)}</h4>
+            ${metrics([["Correção pelo IPCA", adjustment.monetaryAdjustment], ["Juros simples de 1% ao mês", adjustment.estimatedInterest], ["Projeção com dano moral sugerido", adjustment.projected]])}
+            <p>Confira os comprovantes de pagamento e os critérios de atualização indicados no PDF. A projeção mantém a apuração nominal separada.</p>` : ""}
+          <button class="primary-action" type="submit" value="pdf">Baixar PDF com faturas</button>`
+          : `<p>${picked.length} de ${fees.length} cobranças marcadas. ${cardCase?.id ? "Confira sua seleção antes de continuar." : "Nenhum valor apurado até aqui. Confira os lançamentos e envie as faturas que faltam."}</p>`}
         </section>
         ${cardCase?.id ? `<section>
           <h4>Revisão pela rede de advogados</h4>
@@ -573,7 +601,7 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer
           <p>Depois de conferir o cadastro e assinar, você envia os documentos para avaliação do advogado. Ele precisa verificar as pendências e a viabilidade do caso antes de qualquer protocolo. A revisão não garante que haverá ação ou pagamento.</p>
           <button type="button" class="primary-action" data-charge-action="card-recovery">Encaminhar para revisão do advogado</button>
         </section>` : ""}
-        <section>
+        ${canExport ? `<section>
           <h4>Encargos por operação</h4>
           ${operations.length ? `<p>Comparações concluídas · ${completed} de ${operations.length}</p>` : ""}
           ${operations.length ? "<p>Abra uma operação para conferir os valores após o rateio dos encargos. O excesso estimado considera os critérios aplicáveis sem somar os dois resultados.</p>" : ""}
@@ -586,7 +614,7 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer
               ${op.iofInferred ? '<p>IOF estimado por conciliação com as demais parcelas. Confira o valor no contrato.</p>' : ''}
               ${op.entries?.length ? `<ul>${op.entries.map(item=>`<li>${date(item.month)} · ${escapeChargeHtml(item.part || 'Encargo')} · Arquivo ${escapeChargeHtml(item.file)}, pág. ${escapeChargeHtml(item.page)}</li>`).join('')}</ul>` : ''}
             </details>`).join("") : "<p>Não identificamos operações de rotativo ou parcelamento nos arquivos lidos.</p>"}
-        </section>
+        </section>` : ""}
       </div>
       <footer>
         <button type="button" class="secondary-action" data-charge-action="edit-card-files">Revisar faturas</button>
@@ -624,6 +652,9 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
         ${metric(summary?.values?.iof == null ? 'Cenário em dobro' : 'Pedido principal com IOF simples', summary?.values?.double, true)}
         ${metric('Dano moral sugerido', summary?.values?.moralDamages, true)}
         ${metric('Valor estimado da causa', summary?.values?.claim, true, true)}
+        ${metric('Simulação de correção pelo IPCA', summary?.adjustment?.monetaryAdjustment, true)}
+        ${metric('Juros simulados', summary?.adjustment?.estimatedInterest, true)}
+        ${metric('Projeção para revisão com dano moral sugerido', summary?.adjustment?.projected, true)}
       </dl>` : summary ? `<p>${summary.documentaryCoverage === 'partial' ? 'Apuração parcial, limitada aos documentos enviados.' : 'Apuração baseada nos documentos enviados e nos lançamentos que você não reconheceu.'}</p>
       <dl class="charge-completion-values">
         ${metric('Documentos analisados', summary.documentCount)}
@@ -1396,9 +1427,9 @@ if (stage) {
 
   function chargeAnalysisIntroMarkup() {
     return `
-      <p><strong>Entenda as cobranças de seguros e serviços no seu cartão</strong></p>
+      <p><strong>Confira seguros, tarifas e juros no seu cartão</strong></p>
       <p>Você encontrou uma cobrança que não reconhece? Vou ajudar a verificar possíveis cobranças de seguros e serviços em cartões Itaú, Itaucard e <button type="button" class="charge-analysis-inline-link" data-charge-action="open-brand-references" aria-label="Abrir 113 refer&ecirc;ncias nominais das 133 bandeiras de cart&otilde;es de parceiras">133 parceiras</button> (Casas Bahia, Magalu, Ponto, Marisa etc.).</p>
-      <p>Para conferir o rotativo, o parcelamento e as tarifas de um cartão do Mercado Pago, Itaú ou de outros bancos, escolha a análise de juros e tarifas.</p>
+      <p>Se o cartão for de outro banco, inclusive do Mercado Pago, escolha <strong>Analisar outros bancos</strong>. Em ambos os casos, confira os seguros, as tarifas e os juros do rotativo e do parcelamento em um único laudo por cartão.</p>
       <button type="button" class="charge-tutorial-button" data-charge-action="watch-tutorial" aria-haspopup="dialog" aria-controls="chargeTutorial">
         <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
           <circle cx="14" cy="14" r="14" fill="currentColor"/>
@@ -1421,7 +1452,7 @@ if (stage) {
           <strong>N&atilde;o sei, quais s&atilde;o todas as bandeiras?</strong>
         </button>
         <button type="button" data-charge-action="card-upload">
-          <strong>Analisar juros e tarifas do cartão</strong>
+          <strong>Analisar outros bancos</strong>
         </button>
         <button type="button" data-charge-action="lawyer">
           <strong>Sou advogado(a)</strong>
@@ -1549,8 +1580,8 @@ if (stage) {
         ${assistantMessage(`
           <p><strong>Envie as faturas de um único cartão</strong></p>
           <p>Inclua os meses anteriores e posteriores ao parcelamento. Use PDF com texto selecionável, TXT ou CSV. Até 60 arquivos de 12 MB cada, com limite total de 25 MB.</p>
-          <p>Esta revisão é separada do acordo do Itaú. A análise não contrata serviços nem inicia um processo.</p>
-        `, "IA AUDITA · Juros e tarifas")}
+          <p>Confira os seguros e as tarifas e marque somente o que você não reconhece. A análise compara os juros por operação. Ela não contrata serviços nem inicia um processo.</p>
+        `, "IA AUDITA · Faturas do cartão")}
       </div>`;
     const isCompleteHistory = state.documentAvailability === "complete";
     const documentReply = isCompleteHistory
@@ -1819,16 +1850,6 @@ if (stage) {
     ) || null;
   }
 
-  function tierRangeLabel(tier) {
-    if (tier?.id === "itau-cobrancas-faixa-1") return "R$ 2.999 e R$ 10 mil";
-    if (tier?.id === "itau-cobrancas-faixa-2") return "R$ 10 mil e R$ 20 mil";
-    if (tier?.id === "itau-cobrancas-faixa-3") return "R$ 20 mil e R$ 32 mil";
-    const minimum = Number(tier.minimumClaimCents || 0) / 100;
-    const maximum = Number(tier.maximumClaimCents || 0) / 100;
-    return minimum > 0
-      ? `${formatChargeCurrency(minimum)} a ${formatChargeCurrency(maximum)}`
-      : `Até ${formatChargeCurrency(maximum)}`;
-  }
 
   function fixedItauPrice() {
     const pricing = state.billingCatalog.itauChargeService;
@@ -2885,8 +2906,8 @@ if (stage) {
         <p class="eyebrow">Triagem encerrada</p>
         <h3>Este fluxo é específico para cartões Itaú, Itaucard e possíveis marcas parceiras.</h3>
         <p>Como você informou que nunca teve nenhum dos cartões apresentados, é pouco provável que a hipótese investigada neste fluxo explique cobranças indevidas nas suas faturas.</p>
-        <p>Para cartões do Mercado Pago e de outros bancos, use a análise de juros e tarifas.</p>
-        <button type="button" class="primary-action" data-charge-action="card-upload">Analisar juros e tarifas do cartão</button>
+        <p>Para cartões do Mercado Pago e de outros bancos, envie as faturas de um cartão por vez.</p>
+        <button type="button" class="primary-action" data-charge-action="card-upload">Analisar outros bancos</button>
         <button type="button" class="secondary-action" data-charge-action="restart">Revisar minha resposta</button>
       </div>
     `;

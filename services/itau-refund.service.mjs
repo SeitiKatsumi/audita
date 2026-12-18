@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import OpenAI from "openai";
 
 import { extractOpenAIUsage } from "./api-usage.service.mjs";
+import { parseCardStatements } from "./card-audit.mjs";
 import { extractPdfText } from "./pdf.service.mjs";
 import { normalizeUserProfile } from "./user-profile.service.mjs";
 
@@ -737,7 +738,7 @@ async function defaultAiAnalyzer({ buffer, fileName, mimeType, extractedText, en
 }
 
 async function extractDocumentText(buffer, mimeType) {
-  if (mimeType === "application/pdf") return extractPdfText(buffer);
+  if (mimeType === "application/pdf") return extractPdfText(buffer, {preserveLines:true});
   if (mimeType === "text/plain" || mimeType === "text/csv") {
     return buffer.toString("utf8").replace(/\0/g, "").trim();
   }
@@ -920,6 +921,19 @@ export function createItauRefundService({
         /pague sua fatura pelo app mercado pago|cart[aã]o de cr[eé]dito mercado pago|acesse o app mercado pago|fatura (?:do )?mercado pago/i.test(extractedText) ||
         /\d\d\/\d\d(?:\/20\d\d)?\s*(?:tarifa (?:de )?(?:uso do )?cr[eé]dito (?:de )?emerg|juros (?:do )?rotativo|cr[eé]dito por parcelamento da fatura)/i.test(extractedText))) {
       return { cardReviewRequired: true };
+    }
+    if (extractedText) {
+      try {
+        const { fees, operations } = parseCardStatements([[extractedText]]);
+        if (operations.length || (fees.length && /(?:^|\n)\s*(?:fatura|resumo da fatura)\b/im.test(extractedText)) ||
+            fees.some(fee => !findCatalogDefinition(fee.label))) {
+          return { cardReviewRequired: true };
+        }
+      } catch (error) {
+        // A rota de revisão orienta separar cartões e repete a leitura por página.
+        if (error.message === "multiple_cards") return { cardReviewRequired: true };
+        throw error;
+      }
     }
     const localCandidates = detectItauCandidateCharges(extractedText);
     let aiResult = null;

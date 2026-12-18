@@ -1,8 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parseCardStatements, calculateCardAudit, isCardFee} from '../services/card-audit.mjs';
-import {createItauRefundService} from '../services/itau-refund.service.mjs';
+import {createItauRefundService, ITAU_CANDIDATE_CATALOG} from '../services/itau-refund.service.mjs';
+import {cardReviewResponse, simulateCardAdjustment} from '../services/card-adjustment.mjs';
+import {identifyCardIssuer, cardSummary} from '../services/card-petition.mjs';
 import {cardAuditHtml} from '../services/card-audit-html.mjs';
+
+test('reconhece o catálogo Itaú e as famílias de tarifas sem incluir compras e transferências', () => {
+  for (const item of ITAU_CANDIDATE_CATALOG) {
+    for (const label of [item.label, ...item.aliases]) assert.ok(isCardFee(label), label);
+  }
+  const charges = ['Anuidade de cartão', 'Emissão e segunda via de cartão', 'Pacotes de serviços bancários',
+    'Tarifas de manutenção de conta', 'Tarifas de saque e transferências', 'Tarifas de avaliação emergencial de crédito',
+    'Serviços de SMS e alertas', 'Seguros e proteções financeiras', 'Assistências residenciais e veiculares',
+    'Clubes de benefícios', 'Tarifas administrativas', 'Serviços de terceiros', 'Tarifas de processamento e cobrança',
+    'Outras cobranças sem autorização', 'Perda de renda', 'Taxa de saque', 'Taxa de transferência',
+    'ITAU SEG AP PF', 'SISDEB ITAU SEGUROS', 'PAGAM CONTRATO', 'ITAÚ VIDA'];
+  const other = ['Saque no caixa', 'Transferência via Pix', 'Compra de seguro', 'Pagamento da fatura'];
+  const lines = [...charges, ...other].map(label => '01/04/2025 ' + label + ' R$ 1,00');
+  const parsed = parseCardStatements([['Vencimento: 10/04/2025\nTotal a pagar R$ 90,00\n' + lines.join('\n')]]);
+  assert.deepEqual(parsed.fees.map(f => f.label), charges);
+  assert.equal(calculateCardAudit(parsed, [], {}).totals.simple, 0);
+  const selected = calculateCardAudit(parsed, parsed.fees.map(f => f.id), {});
+  assert.equal(selected.totals.simple, charges.length);
+  assert.equal(selected.items.find(item => item.label === 'Seguros e proteções').simple, 7);
+});
 
 test('tarifas, serviços, assistências e seguros exigem seleção do titular',()=>{
   for (const s of ['Anuidade', 'Emissão de cartão','2ª via do cartão','Pacote de serviços', 'Manutenção de conta',
@@ -31,6 +53,10 @@ test('rateia uma vez, compara juros, multa e teto por operação, sem somar os e
   ]]);
   const audit=calculateCardAudit(p,[p.fees[0].id],{revolving:{'2025-04':10}});
   const op=audit.operations[0];
+  assert.equal(op.date, '2025-04-10');
+  assert.equal(op.entries[0].due, '2025-05-10');
+  assert.equal(op.entries[0].date, '2025-05-08');
+  assert.deepEqual(op.adjustments, [{month:'2025-05', due:'2025-05-10', allocated:11.7, excess:91.8}]);
   assert.equal(op.principal,90);
   assert.equal(op.original,100);
   assert.deepEqual(op.deducted,{interest:11,fine:.4,late:.2,iof:.1});
@@ -86,6 +112,12 @@ test('parcelas com quadro ativo, sem confundir proposta, abatimento ou parcela f
   const rates={installment:{'2025-01':10}};
   const a=calculateCardAudit(parseCardStatements(files),[],rates);
   assert.equal(a.operations[0].expected,15);
+  assert.equal(a.operations[0].date, '2025-01-10');
+  assert.deepEqual(a.operations[0].entries.map(e => e.due), ['2025-02-10', '2025-03-10']);
+  assert.deepEqual(a.operations[0].adjustments, [
+    {month:'2025-02', due:'2025-02-10', allocated:0, excess:5},
+    {month:'2025-03', due:'2025-03-10', allocated:0, excess:10},
+  ]);
   assert.equal(a.totals.excess,15);
   assert.equal(a.totals.double,30);
   assert.equal(a.totals.claim,4430);
@@ -96,9 +128,45 @@ test('parcelas com quadro ativo, sem confundir proposta, abatimento ou parcela f
   files[0].splice(2,1);
   const partial=calculateCardAudit(parseCardStatements(files),[],rates);
   assert.equal(partial.operations[0].excess,null);
+  assert.equal(partial.operations[0].adjustments[0].excess, null);
   assert.equal(partial.totals.claim,null);
   assert.equal(partial.totals.undisputed,null);
   assert.deepEqual(partial.missingMonths,['2025-03']);
+});
+
+test('parcelamentos simultâneos usam o maior excesso de cada operação, sem reunir os principais', () => {
+  const parsed = parseCardStatements([[
+    'Vencimento: 10/01/2025\nTotal a pagar R$ 100,00',
+    'Vencimento: 10/02/2025\nTotal a pagar R$ 200,00\n10/01Crédito por parcelamento da fatura R$ 100,00\nSeus parcelamentos de fatura ativos\nJuros e encargos IOF\nJaneiro/2025 1 de 2 R$ 80,00 R$ 1,00 R$ 131,00',
+    'Vencimento: 10/03/2025\nTotal a pagar R$ 300,00\n10/02Crédito por parcelamento da fatura R$ 150,00\nSeus parcelamentos de fatura ativos\nJuros e encargos IOF\nJaneiro/2025 2 de 2 R$ 40,00 R$ 1,00 R$ 91,00\nFevereiro/2025 1 de 1 R$ 30,00 R$ 1,00 R$ 181,00',
+  ]]);
+  const audit = calculateCardAudit(parsed, [], {installment: {'2025-01': 75, '2025-02': 10}});
+  const [first, second] = audit.operations;
+  assert.equal(first.capExcess, 20);
+  assert.equal(first.rateExcess, 7.5);
+  assert.equal(first.criterion, 'cap');
+  assert.deepEqual(first.adjustments.map(a => a.excess), [0, 20]);
+  assert.equal(second.capExcess, 0);
+  assert.equal(second.rateExcess, 15);
+  assert.equal(second.criterion, 'rate');
+  assert.deepEqual(second.adjustments.map(a => a.excess), [15]);
+  assert.equal(audit.totals.excess, 35);
+  assert.equal(audit.totals.claim, null);
+});
+
+test('o rateio mensal fecha em centavos com os encargos deduzidos e o excesso em cada critério', () => {
+  const parsed = parseCardStatements([[
+    'Vencimento: 10/01/2025\nTotal a pagar R$ 300,00\n09/01Seguro R$ 100,00',
+    'Vencimento: 10/02/2025\nTotal a pagar R$ 200,00\n10/01Crédito por parcelamento da fatura R$ 100,00\nSeus parcelamentos de fatura ativos\nJuros e encargos IOF\nJaneiro/2025 1 de 2 R$ 80,02 R$ 1,00 R$ 131,02',
+    'Vencimento: 10/03/2025\nTotal a pagar R$ 300,00\nSeus parcelamentos de fatura ativos\nJuros e encargos IOF\nJaneiro/2025 2 de 2 R$ 40,00 R$ 1,00 R$ 91,00',
+  ]]);
+  const cents = n => Math.round(n * 100);
+  for (const rate of [10, 75]) {
+    const {operations:[op]} = calculateCardAudit(parsed, [parsed.fees[0].id], {installment: {'2025-01': rate}});
+    assert.equal(op.adjustments.reduce((s,a) => s + cents(a.allocated), 0),
+      Object.values(op.deducted).reduce((s,value) => s + cents(value), 0));
+    assert.equal(op.adjustments.reduce((s,a) => s + cents(a.excess), 0), cents(op.excess));
+  }
 });
 
 test('IOF sem título exige confirmação em parcela posterior, total dos juros e amortização integral',()=>{
@@ -177,4 +245,59 @@ test('uma fatura do Mercado Pago não segue para a petição do Itaú',async()=>
   assert.ok(service.getCase(saved.id,{...auth,tenantId:2}).forbidden);
   assert.ok(service.updateCase(saved.id,{},auth).forbidden);
   assert.equal(service.getCase(saved.id,auth).case.cardAudit.totals.simple,14.9);
+});
+
+test('Itaú reúne seguros e tarifas para revisão. Extrato e fatura respeitam o sinal de débito', async()=>{
+  const service=createItauRefundService({aiAnalyzer:()=>assert.fail('não enviar à IA')});
+  for (const [header, sign] of [['Extrato Itaú','-'],['Fatura Itaú','']]) {
+    const text=header+'\n02/02/2025 Seguro prestamista '+sign+'R$ 20,00\n03/02/2025 Pacote de serviços '+sign+'R$ 15,50\n04/02/2025 Estorno de tarifa R$ 9,00';
+    const result=await service.analyze({buffer:Buffer.from(text),mimeType:'text/plain',fileName:'cartao.txt'});
+    assert.equal(result.cardReviewRequired,true);
+    assert.equal(identifyCardIssuer([[text]]),'Itaú');
+    const parsed=parseCardStatements([[text]]);
+    assert.equal(parsed.fees.length,2);
+    assert.equal(calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{}).totals.fees,35.5);
+  }
+  const itauInvoice='Fatura Itaú\nVencimento: 06/02/2025\n01/02 Seguro prestamista R$ 20,00';
+  const invoice=await service.analyze({buffer:Buffer.from(itauInvoice),mimeType:'text/plain',fileName:'itau.txt'});
+  assert.equal(invoice.cardReviewRequired,true);
+  assert.equal(parseCardStatements([['Extrato Itaú\n1-2-2025;Tarifa de saque;-15,00']]).fees[0].date,'2025-02-01');
+  assert.equal(parseCardStatements([['Fatura Itaú\n02/02/2025 Seguro prestamista -R$ 20,00']]).fees.length,0);
+});
+
+test('atualização por data preserva IOF simples, memória nominal, sigilo do cálculo e pendências',()=>{
+  const audit={
+    issuer:'Itaú', invoiceCount:1, invoices:[{month:'2025-02'}], missingMonths:[], warnings:[],
+    fees:[{label:'Seguro <b>',month:'2025-02',included:true,amount:100,selected:true,date:'2025-01-01',interest:3}],
+    operations:[{excess:5, adjustments:[{due:'2025-02-01',allocated:4,excess:5}]}],
+    totals:{simple:109,double:217,claim:null,projectedClaim:4617,moralDamages:4400}
+  };
+  const rates=[{data:'01/01/2025',valor:'1.00'},{data:'01/02/2025',valor:'2.00'}];
+  const asOf='2025-03-01';
+  assert.equal(simulateCardAdjustment(audit,[],asOf),null);
+  assert.equal(simulateCardAdjustment(audit,rates.slice(1),asOf),null);
+  assert.equal(simulateCardAdjustment(audit,rates,'2025-06-01'),null);
+  assert.equal(simulateCardAdjustment(audit,rates,'2025-01-15'),null);
+  const adj=simulateCardAdjustment(audit,rates,asOf);
+  assert.equal(adj.monetaryAdjustment,3.2);
+  assert.equal(adj.items.length,3);
+  assert.equal(adj.projected,4617+adj.monetaryAdjustment+adj.estimatedInterest);
+  assert.equal(audit.totals.claim,null);
+  audit.adjustment=adj;
+  assert.equal(cardSummary(audit).adjustment.items,undefined);
+  const saved={id:'id',cardAudit:audit,sourceHashes:['interno']};
+  const client=cardReviewResponse(audit,saved,false);
+  assert.equal(client.tier.id,'itau-cobrancas-faixa-1');
+  assert.equal(client.partial,true);
+  assert.equal(client.audit.operationCount,1);
+  assert.equal(client.audit.fees[0].amount,100);
+  assert.doesNotMatch(JSON.stringify(client),/interest|interno|totals|excess|projected|cardAudit|adjustment/);
+  assert.equal(cardReviewResponse(audit,saved,true).audit.adjustment,adj);
+  const parsed=parseCardStatements([['Fatura Itaú\n01/01/2025 Seguro <b> R$ 100,00']]);
+  const report=calculateCardAudit(parsed,[parsed.fees[0].id],{});
+  report.adjustment=simulateCardAdjustment(report,rates,asOf);
+  const html=cardAuditHtml(report);
+  assert.match(html,/Simulação de atualização para revisão/);
+  assert.match(html,/Seguro &lt;b&gt;/);
+  assert.doesNotMatch(html,/Seguro <b>/);
 });

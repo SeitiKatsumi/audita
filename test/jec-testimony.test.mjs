@@ -115,6 +115,42 @@ test("case facts generation fails without AI, on provider error, and on short ou
   );
 });
 
+test("guided Itaú cases retain only unrecognized charges if AI is unavailable or returns incomplete facts", async () => {
+  const caseData = {
+    id: "guided-jec-example",
+    candidates: [
+      { answer: "not_recognized", amount: 29.9 },
+      { answer: "recognized", amount: 500 },
+      { answer: "pending", amount: 300 },
+      { answer: "not_recognized", amount: 10.01 },
+    ],
+    answers: { priorComplaint: "unknown", suspectedChargeDescription: "texto livre" },
+  };
+  const offline = createJecTestimonyService({ env: {} });
+  const expected = await offline.generateFromCaseData({ caseData });
+  assert.match(expected.refined, /2 lançamentos que não reconheço.*R\$\s39,91/);
+  assert.doesNotMatch(expected.refined, /texto livre|contratei|autorizei|protocolo|500|300/);
+  const text = "Ao conferir meus documentos, observei duas cobranças que não reconheço.";
+  for (const result of [null, { output_text: "Curto." }, { status: "incomplete", output_text: text }, { status: "completed", output_text: text }]) {
+    const create = async () => {
+      if (!result) throw new Error("provider down");
+      return result;
+    };
+    const service = createJecTestimonyService({
+      env: {},
+      clientFactory: () => ({ responses: { create } }),
+    });
+    const generated = await service.generateFromCaseData({ caseData });
+    assert.equal(generated.refined, result?.status === "completed" ? text : expected.refined);
+  }
+  caseData.candidates[0].amount = null;
+  const partial = await offline.generateFromCaseData({ caseData });
+  assert.doesNotMatch(partial.refined, /R\$/);
+  for (const data of [{ ...caseData, id: "legacy" }, { ...caseData, candidates: [] }]) {
+    await assert.rejects(offline.generateFromCaseData({ caseData: data }), { code: "jec_testimony_ai_unavailable" });
+  }
+});
+
 test("testimony refinement uses the production secret reference and a fact-preserving prompt", async () => {
   let clientConfig;
   let request;

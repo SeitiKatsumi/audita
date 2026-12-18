@@ -171,6 +171,18 @@ function buildStructuredCaseFacts(caseData = {}) {
   ]);
 }
 
+function guidedChargeSummary(caseData, charges) {
+  if (!String(caseData?.id).startsWith("guided-jec-") || caseData.cardAudit || !charges.length) return null;
+  const count = charges.length === 1 ? "um lançamento" : `${charges.length} lançamentos`;
+  let refined = `Ao conferir os documentos apresentados, identifiquei ${count} que não reconheço.`;
+  if (charges.every(charge => charge.valor > 0)) {
+    const cents = charges.reduce((sum, charge) => sum + Math.round(charge.valor * 100), 0);
+    const amount = (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    refined += ` O valor original é de ${amount}.`;
+  }
+  return { refined, source: "documented_charges" };
+}
+
 function normalizeConversationTurns(turns) {
   return (Array.isArray(turns) ? turns : [])
     .slice(0, MAX_TESTIMONY_QUESTIONS)
@@ -184,8 +196,11 @@ function normalizeConversationTurns(turns) {
 export function createJecTestimonyService({ env = process.env, clientFactory } = {}) {
   return {
     async generateFromCaseData({ caseData } = {}) {
+      const facts = buildStructuredCaseFacts(caseData);
+      const fallback = guidedChargeSummary(caseData, facts.lancamentosNaoReconhecidos);
       const { apiKey, secretRef, model } = resolveOpenAI(env);
       if (!apiKey && !clientFactory) {
+        if (fallback) return fallback;
         throw new JecTestimonyError(
           "jec_testimony_ai_unavailable",
           "A geração dos fatos por IA está temporariamente indisponível.",
@@ -193,20 +208,21 @@ export function createJecTestimonyService({ env = process.env, clientFactory } =
         );
       }
 
-      const client = clientFactory
-        ? clientFactory({ apiKey, secretRef, model })
-        : new OpenAI({ apiKey });
       let response;
       try {
+        const client = clientFactory
+          ? clientFactory({ apiKey, secretRef, model })
+          : new OpenAI({ apiKey });
         response = await client.responses.create({
           model,
           max_output_tokens: 1_000,
           reasoning: { effort: "low" },
           instructions: generatedFactsInstructions(),
-          input: JSON.stringify(buildStructuredCaseFacts(caseData)),
+          input: JSON.stringify(facts),
           text: { verbosity: "low" },
-        });
+        }, fallback ? { timeout: 20_000, maxRetries: 0 } : undefined);
       } catch (error) {
+        if (fallback) return fallback;
         if (error instanceof JecTestimonyError) throw error;
         throw new JecTestimonyError(
           "jec_testimony_ai_failed",
@@ -215,8 +231,9 @@ export function createJecTestimonyService({ env = process.env, clientFactory } =
         );
       }
 
-      const refined = normalizeJecTestimony(response.output_text);
-      if (refined.length < MIN_TESTIMONY_LENGTH) {
+      const refined = typeof response?.output_text === "string" ? normalizeJecTestimony(response.output_text) : "";
+      if (refined.length < MIN_TESTIMONY_LENGTH || (response?.status && response.status !== "completed")) {
+        if (fallback) return fallback;
         throw new JecTestimonyError(
           "jec_testimony_ai_invalid_output",
           "A IA não conseguiu gerar a apresentação dos fatos. Tente novamente.",
