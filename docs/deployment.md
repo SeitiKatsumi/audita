@@ -1,3 +1,7 @@
+## Provisionamento privado do escritório em 18/12
+
+Preparar a configuração antes da ativação dos termos. O perfil é selado com a chave de perfis do ambiente, em volume privado fora da raiz pública, com identificação vinculada ao advogado selecionado na distribuição. A primeira gravação exige sessão do advogado ativo, a mesma origem e o conteúdo integral aprovado na entrega. O procedimento não aceita substituição. A rota de instalação é retirada na segunda etapa. Preservar o volume e a chave nas atualizações. Não versionar o documento de configuração, os arquivos do titular ou as credenciais.
+
 # Painel do agente de 17/12/2026
 
 O atalho `/?aba=extensao#advogados` requer a mesma sessão do painel. A alteração é de interface, com atualização das referências de advogados.js e advogados.css. O ZIP permanece na versão 0.8.0. Conferir os três arquivos públicos, o acesso do advogado, o download autenticado e a recusa sem sessão. Não há migrações, alterações de ambiente ou volumes. Em caso de regressão do painel, retornar a 7c604af.
