@@ -169,7 +169,7 @@ test("charge analysis keeps progress internal without rendering the step rail", 
 
 test("charge analysis exposes a searchable accessible FAQ dialog", () => {
   assert.equal(ITAU_FAQ_ITEMS.length, 34);
-  assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("Seguir com advogado") && item.answer.includes("Se não receber nada, não paga nada")));
+  assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("Seguir com advogado") && item.answer.includes("Despesas autorizadas e comprovadas")));
   assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("Analisar juros e tarifas do cartão")));
   assert.doesNotMatch(JSON.stringify(ITAU_FAQ_ITEMS), /sem advogado|por conta própria/i);
   assert.doesNotMatch(chargeAnalysisJs, /Assine o Standard para acessar os detalhes/);
@@ -482,7 +482,7 @@ test("card review keeps one selection across calculation and PDF, with pending f
   assert.doesNotMatch(revised, /card-recovery/);
   const id = "00000000-0000-4000-8000-000000000001";
   const eligible = buildCardReviewMarkup({ audit, canExport: false, case: { id } });
-  assert.match(eligible, /Sem custo inicial.*30%/);
+  assert.match(eligible, /Sem entrada.*30%.*Despesas autorizadas e comprovadas/);
   assert.match(eligible, /data-charge-action="card-recovery".*Encaminhar para revisão do advogado/);
   assert.doesNotMatch(eligible, /value="pdf"|continue-itau/);
   const completion = buildChargeCompletionMarkup({ id, analysisSummary: { values: { simple: 21.5, damagesAmount: 4400 } } }, true);
@@ -588,8 +588,8 @@ test("automatic analysis precedes the choice between fixed price and success fee
   assert.match(chargeAnalysisJs, /levá-lo ao seu advogado/);
   assert.doesNotMatch(chargeAnalysisJs, /sem advogado|Protocolo por conta própria/i);
   assert.match(chargeAnalysisJs, /advogado credenciado pela IA Audita/);
-  assert.match(chargeAnalysisJs, /O advogado assume os custos do processo/);
-  assert.match(chargeAnalysisJs, /Se não receber nada, não paga nada/);
+  assert.match(chargeAnalysisJs, /Despesas autorizadas ficam a seu cargo/);
+  assert.doesNotMatch(chargeAnalysisJs, /Se não receber nada, não paga nada|O advogado assume os custos do processo/);
   assert.doesNotMatch(chargeAnalysisJs, /O que está incluído nas duas opções/);
   assert.match(chargeAnalysisJs, /Baixar relatório em PDF/);
   assert.match(result, /state.access.mode === "fixed"[\s\S]*download-paid-report[\s\S]*return;[\s\S]*: selectedTier \? documentationActionMarkup/);
@@ -663,9 +663,9 @@ test("calculation uses only confirmed non-recognized documentary occurrences", (
   assert.equal(calculation.estimatedInterest, 2.4);
   assert.equal(calculation.updatedPrincipal, 161.04);
   assert.equal(calculation.doubleWithAdjustments, 311.04);
-  assert.equal(calculation.estimatedMaterialClaim, 472.08);
+  assert.equal(calculation.estimatedMaterialClaim, 311.04);
   assert.equal(calculation.moralDamagesAmount, 4_400);
-  assert.equal(calculation.estimatedClaimValue, 4_872.08);
+  assert.equal(calculation.estimatedClaimValue, 4_711.04);
   assert.equal(calculation.correctionAvailable, true);
   assert.equal(calculation.excludedWithoutAmount, 0);
 });
@@ -678,9 +678,9 @@ test("minimum service tier uses the full simulation including default moral dama
 
   assert.equal(calculation.updatedPrincipal, 1_500);
   assert.equal(calculation.doubleWithAdjustments, 3_000);
-  assert.equal(calculation.estimatedMaterialClaim, 4_500);
+  assert.equal(calculation.estimatedMaterialClaim, 3_000);
   assert.equal(calculation.moralDamagesAmount, 4_400);
-  assert.equal(calculation.estimatedClaimValue, 8_900);
+  assert.equal(calculation.estimatedClaimValue, 7_400);
   assert.equal(
     resolveItauChargeServiceTier(Math.round(calculation.estimatedClaimValue * 100))?.id,
     "itau-cobrancas-faixa-1",

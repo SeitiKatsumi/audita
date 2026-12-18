@@ -1,3 +1,9 @@
+## Revisão de 18/12 e conferência da entrega de cartão
+
+O servidor compara o e-mail do advogado ativo com o cadastro privado. Em produção a segunda opção, após o arquivo configurado por AUDITA_LEGAL_PROVIDER_FILE, é a leitura do registro cifrado em /audita-private/legal-providers. Preservar o volume e a chave. O endpoint de instalação da etapa anterior sai de serviço. Manter os termos e PDFs já aceitos.
+
+A conferência autenticada em /api/jec/petitions/check-delivery é exclusiva do responsável e do conjunto de cinco faturas fictícias da entrega. Recusa dados de aceite. A geração usa prévias sem assinatura. A inclusão, listagem, atribuição e leitura passam pela mesma fila dos demais atendimentos em uma transação revertida antes da resposta. A listagem comum não recebe esse ensaio. O endpoint de envio continua a exigir aceite. Ao validar, conferir a fila do painel, o valor após leitura e o resultado da reversão. Nenhuma chamada ao PJe.
+
 ## Provisionamento privado do escritório em 18/12
 
 Preparar a configuração antes da ativação dos termos. O perfil é selado com a chave de perfis do ambiente, em volume privado fora da raiz pública, com identificação vinculada ao advogado selecionado na distribuição. A primeira gravação exige sessão do advogado ativo, a mesma origem e o conteúdo integral aprovado na entrega. O procedimento não aceita substituição. A rota de instalação é retirada na segunda etapa. Preservar o volume e a chave nas atualizações. Não versionar o documento de configuração, os arquivos do titular ou as credenciais.

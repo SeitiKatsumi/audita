@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dfCourtField, dfCourtOptions } from "../assets/jec-df.js";
+import { itauCardPetitionText } from "../services/jec-petition-itau-final.mjs";
 import { buildJecPetitionHtml } from "../services/jec-petition-pdf.service.mjs";
 
 import {
   buildJecAgentProfile,
+  buildCalculationReport,
   evaluateJecSmallClaims,
   getJecManualFilingGuide,
   getJecPortal,
@@ -12,6 +14,14 @@ import {
   prepareJecPetition,
   suggestJecClaimValues,
 } from "../services/jec-petition.service.mjs";
+
+test("o pedido em dobro e o simples são alternativos e o dano moral entra uma vez", () => {
+  const report = buildCalculationReport({items:[{amount:18.90,interest:1.90,correction:0.95,date:"2025-07-10"}]});
+  assert.equal(report.updatedPrincipal,21.75);
+  assert.equal(report.doubleWithAdjustments,40.65);
+  assert.equal(report.damagesAmount,4400);
+  assert.equal(report.estimatedClaimValue,4440.65);
+});
 
 const sampleCase = {
   candidates: [
@@ -692,7 +702,7 @@ test("JEC browser is disabled by default while PDF and manual filing stay availa
   assert.match(source, /O envio assistido esta temporariamente desativado/);
 });
 
-test("petição Itaú de 16/11 adapta honorários, prova e urgência à contratação", () => {
+test("petição Itaú de 18/12 adapta honorários, prova e urgência à contratação", () => {
   const withCounsel = (mode, answers) => prepareJecPetition({
     contractMode: mode,
     claimant: completeClaimant,
@@ -703,12 +713,12 @@ test("petição Itaú de 16/11 adapta honorários, prova e urgência à contrata
   assert.match(success.draft, /BANCO ITAUCARD S\.A\.[\s\S]+ITAÚ UNIBANCO S\.A\./);
   assert.match(success.draft, /I\.II\. DA DISPENSA DA AUDIÊNCIA/);
   assert.match(success.draft, /IV\. DA TUTELA DE URGÊNCIA/);
-  assert.match(success.draft, /m\) que, depositada.*70%.*30%/);
+  assert.match(success.draft, /p\) que, depositada.*70%.*30%/);
   assert.match(success.draft, /Imagem 3: cláusulas 4 e 4\.4/);
   assert.match(success.draft, /ABC123/);
   assert.match(success.draft, /Rua de Teste, 100/);
   assert.equal(success.template.sourceModel, 1);
-  assert.equal(success.template.revision, "2026-11-16");
+  assert.equal(success.template.revision, "2026-12-18");
   assert.match(success.draft, /Dá-se à causa o valor de R\$ 5\.079,80/);
   assert.doesNotMatch(success.draft, /Jus Postulandi|__AUDITA|«|PENDENTE:|\(mês|Brasília\/DF|complemento que a exibição/);
 
@@ -720,4 +730,51 @@ test("petição Itaú de 16/11 adapta honorários, prova e urgência à contrata
   assert.match(fixed.draft, /meses faltantes.*07\/2026/);
   assert.match(fixed.draft, /Proteção Horizonte/);
   assert.doesNotMatch(fixed.draft, /ABC123|__AUDITA|30%|70%|tutela de urgência/i);
+});
+
+test("levantamento Itaú usa os dados do beneficiário em separado e rejeita conta incompleta", () => {
+  const account = { payoutBank: "Banco Modelo", payoutAgency: "0042", payoutAccount: "000789-X", payoutType: "poupança" };
+  const prepare = (fields) => prepareJecPetition({
+    contractMode: "success", caseData: sampleCase,
+    claimant: { ...completeClaimant, bankAgency: "9876", ...fields },
+    legalProvider: { fullName:"Advogado Teste", oabNumber:"12345", oabUf:"SP", firmName:"Escritório Exemplo",
+      payoutBank:"Banco de Testes", payoutAgency:"0055", payoutAccount:"00233-4", payoutType:"corrente", payoutPix:"teste@example.test" }
+  });
+  const data = prepare(account);
+  assert.equal(data.ready, true);
+  assert.match(data.draft, /Banco Modelo, agência 0042, conta poupança n.º 000789-X/);
+  assert.match(data.draft, /Escritório Exemplo, banco Banco de Testes, agência 0055, conta corrente n.º 00233-4, chave Pix teste@example.test/);
+  assert.match(data.draft, /Advogado Teste, OAB\/SP n.º 12345/);
+  assert.match(data.draft, /agência 9876/);
+  assert.match(data.draft, /reparação, na forma simples, do IOF/);
+  assert.match(data.draft, /devolve-se o maior dos dois excessos/);
+  assert.match(data.draft, /j\) a condenação solidária.*valor original da dívida/);
+  assert.match(data.draft, /k\) a revisão dos juros remuneratórios/);
+  assert.doesNotMatch(data.draft, /\(período\)|\(número\)|\(quantidade\)|\(chave\)|\(CPF\)|não existe contrato de seguro/i);
+  for (const [key, value] of [["payoutBank","<div>"],["payoutBank","X".repeat(121)],["payoutAgency",""],["payoutAccount","X-"],
+    ["payoutPix","a\nb"],["payoutType","inválido"],["payoutAgency",{}]]) {
+    const invalid = prepare({...account, [key]:value});
+    assert.equal(invalid.ready, false);
+    assert.ok(invalid.missingFields.includes(key));
+    assert.equal(invalid.claimant.payoutBank, undefined);
+  }
+  const later = prepare({});
+  assert.equal(later.ready, true);
+  assert.match(later.draft, /dados bancários a informar nos autos/);
+});
+
+test("minuta do cartão Itaú aplica a petição de 18/12 sem criar seguro ou juros desconhecidos", () => {
+  const s = { invoiceCount: 2, disputedCount: 1, feeMonths: ["2026-02"], feeLabels: ["Tarifa emergencial"],
+    period: "01/2026 a 02/2026", pendingCount: 0, missingMonths: [], values: { claim: 4410, fees: 5, moralDamages:4400, undisputed:21.45 }};
+  const text = itauCardPetitionText({...completeClaimant, analysisSummary:s});
+  assert.match(text,/Tarifa emergencial.*02\/2026/);
+  assert.match(text,/Dá-se à causa o valor de R\$ 4\.410,00/);
+  assert.match(text,/dano moral, em valor não inferior a R\$ 4\.400,00/);
+  assert.match(text,/incontroverso indicado no relatório para a última fatura é de R\$ 21,45/);
+  assert.doesNotMatch(text,/undefined|\(mês|\(número|\(quantidade|tutela de urgência|Não existe contrato de seguro|sob o protocolo n.º/);
+  const partial = itauCardPetitionText({...completeClaimant,analysisSummary:{...s, pendingCount:1, missingMonths:["2025-12"],
+    values:{...s.values,claim:null,undisputed:null}}});
+  assert.match(partial,/Valor da causa pendente/);
+  assert.match(partial,/12\/2025/);
+  assert.doesNotMatch(partial,/4\.410,00/);
 });

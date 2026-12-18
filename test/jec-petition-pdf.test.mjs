@@ -63,7 +63,7 @@ const calculationReport = {
   updatedPrincipal: 21.75,
   doubleWithAdjustments: 40.65,
   damagesAmount: 4_400,
-  estimatedClaimValue: 4_462.4,
+  estimatedClaimValue: 4_440.65,
   calculationAsOf: "2026-08-26",
 };
 
@@ -89,7 +89,9 @@ test("petition HTML appends the calculation report after the legal document", ()
   assert.match(reportHtml, /RELATÓRIO TÉCNICO DE AUDITORIA FINANCEIRA INDÉBITO E PERDAS E DANOS/);
   assert.doesNotMatch(reportHtml, /IA AUDITA - RELATÓRIO/);
   assert.match(reportHtml, /R\$\s*4\.400,00/);
-  assert.match(reportHtml, /R\$\s*4\.462,40/);
+  assert.match(reportHtml, /R\$\s*4\.440,65/);
+  assert.match(reportHtml, /Alternativa simples, fora da soma/);
+  assert.doesNotMatch(reportHtml, /principal atualizado \+ dobro/i);
   assert.match(reportHtml, /10\/07\/2025/);
   assert.match(html, /page-break-before:\s*always/);
   assert.ok(

@@ -1,6 +1,7 @@
+import { payoutFields, readPayout, successNotice, payoutNotice, successVersion } from "./assets/jec-payout.js";
 import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
-import { ITAU_FAQ_ITEMS, ITAU_FAQ_LEGAL_NOTICE } from "./itau-faq.js";
-import { buildChargeCalculationSnapshot } from "./charge-calculation.js";
+import { ITAU_FAQ_ITEMS, ITAU_FAQ_LEGAL_NOTICE } from "./itau-faq.js?v=20261218-6";
+import { buildChargeCalculationSnapshot } from "./charge-calculation.js?v=20261218-6";
 
 export function bindRecoveryFileDrop(stage) {
   const zoneFor = event => event.target?.closest?.("[data-recovery-file-drop]");
@@ -48,7 +49,7 @@ export function bindRecoveryFileDrop(stage) {
   });
 }
 
-export { buildChargeCalculationSnapshot } from "./charge-calculation.js";
+export { buildChargeCalculationSnapshot } from "./charge-calculation.js?v=20261218-6";
 
 function recoveryStep(form, step, focus = true) {
   const sections = [...form.querySelectorAll('[data-recovery-step]')];
@@ -442,6 +443,7 @@ const RECOVERY_FIELD_LABELS = Object.freeze({
   uf: "UF do endereço",
   address: "endereço completo",
   doubleRefundAmount: "valor estimado para restituição",
+  payoutBank: "banco para recebimento", payoutType: "tipo de conta", payoutAgency: "agência para recebimento", payoutAccount: "conta com dígito", payoutPix: "chave Pix",
   caseValue: "valor da causa",
   disputedCharge: "cobrança não reconhecida",
   historicalDocumentsAvailable: "disponibilidade dos extratos",
@@ -546,14 +548,14 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer
           <h4>Resumo da revisão</h4>
           ${excluded ? `<p class="charge-card-pending">Fora dos totais por possível duplicidade ou abatimento · ${excluded} de ${picked.length} cobranças marcadas.</p>` : ""}
           ${completed < operations.length ? `<p>Faltam dados para comparar ${operations.length - completed} de ${operations.length} operações. Os respectivos excessos ficam fora do cálculo.</p>` : ""}
-          ${metrics([["Cobranças marcadas", totals.fees], ["Encargos atribuídos a elas", totals.allocated], ["Excesso estimado", totals.excess], ["Cenário simples", totals.simple], ["Cenário em dobro", totals.double], ["Valor estimado da causa", totals.claim], ["Saldo incontroverso da última fatura", totals.undisputed]])}
+          ${metrics([["Cobranças marcadas", totals.fees], ["Encargos atribuídos a elas", totals.allocated], ["Excesso estimado", totals.excess], ["Cenário simples", totals.simple], ["Pedido principal com IOF simples", totals.double], ["Dano moral sugerido", totals.moralDamages], ["Valor estimado da causa", totals.claim], ["Saldo incontroverso da última fatura", totals.undisputed]])}
           <p>O saldo incontroverso considera apenas a última fatura após as contestações. Os cenários são alternativos. Confira os valores com um profissional antes de tomar decisões.</p>
-          ${totals.claim == null ? "<p>Os dados disponíveis não permitem estimar o valor da causa.</p>" : ""}
+          ${totals.claim == null ? "<p>Há pendências. Os subtotais ainda não definem o valor da causa.</p>" : ""}
           ${canExport ? '<button class="primary-action" type="submit" value="pdf">Baixar PDF com faturas</button>' : ""}
         </section>
         ${cardCase?.id ? `<section>
           <h4>Revisão pela rede de advogados</h4>
-          <p>Sem custo inicial. Se você receber valores, os honorários são de 30% do que receber. Leia o contrato e a procuração antes de assinar.</p>
+          <p>${successNotice} Leia o contrato e a procuração antes de assinar.</p>
           <p>Depois de conferir o cadastro e assinar, você envia os documentos para avaliação do advogado. Ele precisa verificar as pendências e a viabilidade do caso antes de qualquer protocolo. A revisão não garante que haverá ação ou pagamento.</p>
           <button type="button" class="primary-action" data-charge-action="card-recovery">Encaminhar para revisão do advogado</button>
         </section>` : ""}
@@ -605,13 +607,15 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
         ${metric('Encargos atribuídos a elas', summary?.values?.allocated, true)}
         ${metric('Excesso estimado', summary?.values?.excess, true)}
         ${metric('Cenário simples', summary?.values?.simple, true)}
-        ${metric('Cenário em dobro', summary?.values?.double, true)}
+        ${metric(summary?.values?.iof == null ? 'Cenário em dobro' : 'Pedido principal com IOF simples', summary?.values?.double, true)}
+        ${metric('Dano moral sugerido', summary?.values?.moralDamages, true)}
+        ${metric('Valor estimado da causa', summary?.values?.claim, true, true)}
       </dl>` : summary ? `<p>${summary.documentaryCoverage === 'partial' ? 'Apuração parcial, limitada aos documentos enviados.' : 'Apuração baseada nos documentos enviados e nos lançamentos que você não reconheceu.'}</p>
       <dl class="charge-completion-values">
         ${metric('Documentos analisados', summary.documentCount)}
         ${metric('Lançamentos não reconhecidos', summary.disputedCount)}
         ${metric('Valor original identificado', summary.totalDisputed, true)}
-        ${metric('Principal atualizado', summary.values?.updatedPrincipal, true)}
+        ${metric(summary.contract?.revision === successVersion ? 'Alternativa simples, fora da soma' : 'Principal atualizado', summary.values?.updatedPrincipal, true)}
         ${metric('Repetição em dobro com ajustes', summary.values?.doubleWithAdjustments, true)}
         ${metric('Perdas e danos — referência para revisão', summary.values?.damagesAmount, true)}
         ${metric('Valor estimado da causa', summary.values?.estimatedClaimValue, true, true)}
@@ -1829,8 +1833,8 @@ if (stage) {
               <h3>Contratar um advogado da rede</h3>
               <strong class="charge-tier-price">${pricing.successFeePercent}% <small>somente se você receber</small></strong>
               <p>Um advogado credenciado pela IA Audita avalia o caso e, se for viável, entra com a ação e acompanha o processo.</p>
-              <p>O advogado assume os custos do processo. Você não precisa comprar o relatório nem pagar entrada.</p>
-              <p class="charge-tier-discount">Você só paga ${pricing.successFeePercent}% do valor que receber. Se não receber nada, não paga nada.</p>
+              <p>Você não precisa comprar o relatório nem pagar entrada.</p>
+              <p class="charge-tier-discount">Honorários de ${pricing.successFeePercent}% sobre o que receber. Despesas autorizadas ficam a seu cargo.</p>
               <button type="button" class="primary-action" data-charge-action="continue-itau-success" ${state.busy || !handoff.ready ? "disabled" : ""}>Seguir com advogado</button>
               ${handoff.reason ? `<p role="status">${escapeChargeHtml(handoff.reason)}</p>` : ""}
             </article>
@@ -1840,7 +1844,7 @@ if (stage) {
             <ul>
               <li><strong>Relatório Técnico de Auditoria Financeira.</strong> Mostra os lançamentos mês a mês, com juros, correção monetária, repetição do indébito e perdas e danos para revisão. A compra não inclui advogado nem cobrança sobre o resultado.</li>
               <li><strong>Revisão profissional.</strong> Apresente o relatório e os comprovantes a um advogado ou à Defensoria Pública para avaliar as medidas cabíveis.</li>
-              <li><strong>Rede credenciada.</strong> O advogado cobre custas e despesas do processo conforme o contrato, inclusive se você não receber nada. Multas pessoais por má-fé não fazem parte dessa cobertura. Você pode ler a procuração e o contrato antes de assinar.</li>
+              <li><strong>Rede credenciada.</strong> Você pode ter de pagar despesas autorizadas, custas e sucumbência mesmo sem receber valores. Você pode ler a procuração e o contrato antes de assinar.</li>
             </ul>
           </details>
         <div class="charge-result-actions"><button type="button" class="secondary-action" data-charge-action="back-to-result" ${state.busy ? "disabled" : ""}>Voltar à simulação</button></div>
@@ -2355,7 +2359,7 @@ if (stage) {
     const reportButtonLabel = "Concluir e encaminhar ao advogado";
     const fixed = state.access?.mode === "fixed";
     const contractQuery = fixed ? `?mode=fixed&amp;priceCents=${Number(state.access.paidCents)}`
-      : state.access?.mode === "success" ? "?mode=success" : "";
+      : "?mode=success";
     return `
       <form class="charge-recovery-form" id="chargeRecoveryForm" novalidate aria-busy="${state.recovery.busy}">
         ${state.recovery.error ? `<p class="charge-recovery-form-error" role="alert">${escapeChargeHtml(state.recovery.error)}</p>` : ""}
@@ -2421,6 +2425,7 @@ if (stage) {
           <label><span>UF do seu endereço</span><select name="uf" required><option value="">Selecione</option>${recoveryUfOptions(String(claimant.uf || "").toUpperCase())}</select></label>
           <label><span>Cidade</span><input name="city" required maxlength="100" autocomplete="address-level2" value="${escapeChargeHtml(claimant.city || "")}" /></label>
           ${dfCourtField(claimant)}
+          ${fixed ? "" : payoutFields(claimant, escapeChargeHtml)}
         </div>
 
         </fieldset>
@@ -2428,9 +2433,8 @@ if (stage) {
         <div class="charge-power-of-attorney">
           <strong>Procuração e contrato</strong>
           ${fixed ? `<p><strong>Preço fixo de ${escapeChargeHtml(formatChargeCurrency(state.access.paidCents / 100))}, sem percentual sobre o resultado.</strong></p>`
-            : card ? "<p><strong>Sem custo inicial. Os honorários são de 30% do valor que você receber.</strong> O advogado revisará as faturas e os cálculos antes de avaliar qualquer protocolo.</p><p>Confira os dados de quem vai representar você. A identificação do advogado ainda precisa ser completada nos modelos. O envio é para revisão.</p>"
-            : state.access?.mode === "success" ? `<p><strong>O advogado cobre os custos do processo. Você paga ${Number(state.billingCatalog.itauChargeService.successFeePercent)}% do que receber. Se não receber nada, não paga nada.</strong></p>` : ""}
-          <p><a href="/assets/documents/procuracao-ad-judicia-et-extra.pdf" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview${contractQuery}" target="_blank" rel="noopener noreferrer">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
+            : `<p><strong>${successNotice}</strong></p><p>${payoutNotice}</p>`}
+          <p><a href="${fixed ? "/assets/documents/procuracao-ad-judicia-et-extra.pdf" : "/api/jec/power-of-attorney/preview"}" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview${contractQuery}" target="_blank" rel="noopener noreferrer">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
           <label class="jec-confirmation">
             <input type="checkbox" name="powerOfAttorneyAccepted" ${powerOfAttorneyAcceptance.accepted ? "checked" : ""} />
             <span>Declaro que li e aceito integralmente a Procuração Ad Judicia et Extra e o Contrato de Prestação de Serviços Advocatícios com Honorários ${fixed ? "Fixos" : "de Êxito"}, e que a digitação do meu nome completo representa minha assinatura eletrônica e manifestação de vontade.</span>
@@ -2524,6 +2528,7 @@ if (stage) {
       email: normalizeRecoveryText(data.get("email")).toLocaleLowerCase("pt-BR"),
       phone: String(data.get("phone") || "").replace(/\D/g, "").slice(0, 11),
       bankAgency: normalizeRecoveryText(data.get("bankAgency")),
+      ...readPayout(data),
       postalCode: String(data.get("postalCode") || "").replace(/\D/g, "").slice(0, 8),
       street: normalizeRecoveryText(data.get("street")),
       addressNumber: normalizeRecoveryText(data.get("addressNumber")),
@@ -2665,6 +2670,7 @@ if (stage) {
       caseData,
       caseIds: state.caseBatches.map(item => item.id),
       contractMode: state.access?.mode || state.access?.source,
+      contractVersion: successVersion,
       claimant,
       uf: claimant?.uf || "",
       city: claimant?.city || "",

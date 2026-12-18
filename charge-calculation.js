@@ -98,7 +98,8 @@ export function buildChargeCalculationSnapshot(caseData = {}, options = {}) {
     (total, candidate) => total + candidate.doubleWithAdjustments,
     0,
   );
-  const estimatedMaterialClaim = updatedPrincipal + doubleWithAdjustments;
+  // A restituição simples é subsidiária, não se soma ao pedido em dobro.
+  const estimatedMaterialClaim = doubleWithAdjustments;
   const moralDamagesAmount = DEFAULT_MORAL_DAMAGES;
   const estimatedClaimValue = estimatedMaterialClaim + moralDamagesAmount;
   return {

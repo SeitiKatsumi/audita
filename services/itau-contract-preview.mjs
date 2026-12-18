@@ -1,23 +1,52 @@
-import { itauContractParagraphs, resolveItauContract } from './itau-contract-text.mjs';
+import { itauContractParagraphs, resolveItauContract, SUCCESS_CONTRACT_VERSION } from './itau-contract-text.mjs';
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 
-export function buildItauContractPreviewHtml({ claimant = {}, legalProvider = {}, acceptance = {}, contract } = {}) {
+export function buildItauContractPreviewHtml({ claimant = {}, legalProvider, acceptance = {}, contract, report = {} } = {}) {
   const value = input => input || "Não informado";
   const city = [claimant.city, claimant.uf].filter(Boolean).join('/');
   const address = claimant.address || [claimant.street, claimant.addressNumber, claimant.complement, claimant.district, city, claimant.postalCode].filter(Boolean).join(', ');
   let signatureOwner = '';
   const terms = acceptance.accepted ? acceptance.contract : resolveItauContract(contract);
+  const revised = terms?.revision === SUCCESS_CONTRACT_VERSION;
+  const provider = revised ? legalProvider : null;
+  const date = acceptance.acceptedAt && new Date(acceptance.acceptedAt);
+  const reportDate = date && Number.isFinite(date.getTime())
+    ? date.toLocaleDateString('pt-BR', {timeZone:'America/Sao_Paulo'}) : '[data]';
   const content = itauContractParagraphs(terms).map((original, index) => {
     let text = original;
     if (claimant.fullName && text.startsWith('CLIENTE/CONTRATANTE:')) {
       text = `CLIENTE/CONTRATANTE: ${claimant.fullName}, ${value(claimant.nationality)}, ${value(claimant.maritalStatus)}, ${value(claimant.profession)}, portador(a) do RG nº ${value(claimant.rg)} e inscrito(a) no CPF nº ${value(claimant.document)}, residente e domiciliado(a) em ${value(address)}, telefone ${value(claimant.phone)}, e-mail ${value(claimant.email)};`;
     }
-    if (legalProvider.fullName && text.startsWith('ADVOGADO(A)/CONTRATADO(A):')) {
-      text = `ADVOGADO(A)/CONTRATADO(A): ${legalProvider.fullName}, inscrito(a) na OAB/${value(legalProvider.oabUf)} sob nº ${value(legalProvider.oabNumber)}, CPF/CNPJ nº ${value(legalProvider.document)}, com endereço profissional em ${value(legalProvider.address)}, telefone ${value(legalProvider.phone)} e e-mail ${value(legalProvider.email)};`;
+    if (provider && text.startsWith('ADVOGADO(A)/CONTRATADO(A):')) {
+      text = `ADVOGADO(A)/CONTRATADO(A): ${provider.firmName}, neste ato, representada por ${provider.fullName}, inscrito na OAB/${provider.oabUf} sob n° ${provider.oabNumber}, CPF/CNPJ nº ${provider.document}, com endereço profissional em ${provider.address}, telefone ${provider.phone} e e-mail ${provider.email};`;
+    }
+    if (revised && report.issuer) {
+      if (text.startsWith('1.1.')) text = text.replace('[título/número]', () => report.reference || acceptance.caseId || 'Relatório Técnico de Auditoria Financeira')
+        .replace('[data]', () => report.date || reportDate).replace('[banco, empresa, contrato, operação ou cobrança]', () => report.issuer);
+      if (text.startsWith('- Parte contrária:')) text = `- Parte contrária: ${report.issuer};`;
+      if (text.startsWith('- Contrato, conta ou operação:')) text = `- Contrato, conta ou operação: ${report.reference || 'lançamentos identificados no relatório'};`;
+      if (text.startsWith('- Período discutido:')) text = `- Período discutido: ${report.period || 'conforme documentos anexos'};`;
+      if (text.startsWith('- Tema da controvérsia:')) text = '- Tema da controvérsia: revisão de cobranças e encargos discriminados no relatório;';
+      if (text.startsWith('- Valor estimado no relatório:')) text = Number.isFinite(report.value)
+        ? `- Valor estimado no relatório: ${report.value.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}, sujeito à apuração.`
+        : '- Valor estimado no relatório: pendente de apuração.';
+    }
+    if (text.startsWith('9.6.')) {
+      const bank = provider ? `${provider.payoutBank}, Agência ${provider.payoutAgency}, Conta ${provider.payoutAccount}, ${provider.payoutPix} (PIX), de titularidade de ${provider.payoutHolder || provider.firmName}` : '[dados do escritório a confirmar]';
+      const customer = claimant.payoutAccount
+        ? `Banco ${value(claimant.payoutBank)}, Agência ${value(claimant.payoutAgency)}, Conta ${claimant.payoutType || 'corrente'} nº ${claimant.payoutAccount}${claimant.payoutPix ? ', Pix ' + claimant.payoutPix : ''}`
+        : '[banco, agência e conta do cliente]';
+      if (/poupan/i.test(claimant.payoutType)) text = text.replace('conta corrente', 'conta poupança');
+      text = text.replace('[conta do advogado]', () => bank).replace('[conta do cliente]', () => customer);
     }
     if (text === 'CLIENTE/CONTRATANTE') signatureOwner = 'client';
-    if (text === 'ADVOGADO(A)/CONTRATADO(A)' || text.startsWith('TESTEMUNHA ')) signatureOwner = 'other';
+    if (text === 'ADVOGADO(A)/CONTRATADO(A)') signatureOwner = 'lawyer';
+    if (text.startsWith('TESTEMUNHA ')) signatureOwner = 'other';
+    if (signatureOwner === 'lawyer' && provider) {
+      if (text.startsWith('Nome:')) text = `Nome: ${provider.fullName}`;
+      if (text.startsWith('OAB/[UF]:')) text = `OAB/${provider.oabUf}: ${provider.oabNumber}`;
+    }
     if (signatureOwner === 'client' && claimant.fullName) {
       if (text.startsWith('Nome:')) text = `Nome: ${claimant.fullName}`;
       if (text.startsWith('CPF:')) text = `CPF: ${value(claimant.document)}`;

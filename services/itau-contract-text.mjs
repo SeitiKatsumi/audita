@@ -130,11 +130,13 @@ export const ITAU_CONTRACT_PARAGRAPHS = [
   "Assinatura: ________________________________"
 ];
 
+export const SUCCESS_CONTRACT_VERSION = "2026-12-18-contract-6";
+
 export function resolveItauContract(contract) {
   if (contract === undefined) return undefined;
   const { fullPrice, subscriberPrice, discountPercent, successFeePercent } = ITAU_CHARGE_PRICING;
   if (contract?.mode === "success" && [undefined, 0].includes(contract.priceCents)) {
-    return { mode: "success", successFeePercent, costsCovered: true };
+    return { mode: "success", successFeePercent, costsCovered: false, revision: SUCCESS_CONTRACT_VERSION };
   }
   if (contract?.mode === "fixed" && [fullPrice.cents, subscriberPrice.cents].includes(contract.priceCents)) {
     return {
@@ -153,6 +155,12 @@ export function itauContractParagraphs(contract) {
   const fixed = mode === "fixed";
   const money = cents => "R$ " + (cents / 100).toFixed(2).replace(".", ",");
   const paragraphs = ITAU_CONTRACT_PARAGRAPHS.slice();
+  if (!fixed && contract.revision === SUCCESS_CONTRACT_VERSION) {
+    // A versão de 18/12 mantém o texto integral anterior aos ajustes comerciais de 16/12.
+    const clause10 = paragraphs.findIndex(line => line.startsWith("CLÁUSULA 10 "));
+    paragraphs.splice(clause10, 0, "9.6. Os valores recuperados em razão deste contrato serão creditados na conta bancária de titularidade do ADVOGADO, [conta do advogado], e o saldo pertencente ao CLIENTE, correspondente a 70% (setenta por cento) dos valores recebidos, será repassado para a conta corrente de titularidade do CLIENTE: [conta do cliente].");
+    return paragraphs;
+  }
   const start = paragraphs.findIndex(line => line.startsWith("CLÁUSULA 5 "));
   const end = paragraphs.findIndex(line => line.startsWith("CLÁUSULA 6 "));
   const fees = fixed ? [

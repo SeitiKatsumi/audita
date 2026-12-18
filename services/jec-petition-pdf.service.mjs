@@ -1,5 +1,5 @@
 import { buildItauContractPreviewHtml } from "./itau-contract-preview.mjs";
-import { resolveItauContract } from "./itau-contract-text.mjs";
+import { resolveItauContract, SUCCESS_CONTRACT_VERSION } from "./itau-contract-text.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -94,7 +94,7 @@ export function validatePowerOfAttorneyAcceptance({
     statement: terms?.mode === "fixed"
       ? POWER_OF_ATTORNEY_ACCEPTANCE_TEXT.replace("Honorários de Êxito", "Honorários Fixos")
       : POWER_OF_ATTORNEY_ACCEPTANCE_TEXT,
-    version: terms?.costsCovered ? "2026-12-16-contract-5" : terms ? "2026-12-14-contract-4" : POWER_OF_ATTORNEY_ACCEPTANCE_VERSION,
+    version: terms?.revision ?? (terms ? "2026-12-14-contract-4" : POWER_OF_ATTORNEY_ACCEPTANCE_VERSION),
     ...(terms && { contract: terms }),
   };
 }
@@ -136,7 +136,8 @@ function formatPowerOfAttorneyStampDate(value) {
       }).format(date);
 }
 
-export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {} } = {}) {
+export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {}, legalProvider } = {}) {
+  const provider = !acceptance.accepted || acceptance.version === SUCCESS_CONTRACT_VERSION ? legalProvider : null;
   const signedAt = formatPowerOfAttorneyDate(acceptance.acceptedAt);
   const stampDate = formatPowerOfAttorneyStampDate(acceptance.acceptedAt);
   const signerName = acceptance.signerName || claimant.fullName || "Não informado";
@@ -153,6 +154,8 @@ export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {} } = {}
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Procuração Ad Judicia et Extra</title>
   <style>
     @page { size: A4; margin: 14mm 16mm 12mm; }
     * { box-sizing: border-box; }
@@ -170,6 +173,8 @@ export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {} } = {}
     .signature small { display: block; margin-bottom: 1px; color: #405263; font-size: 6.7pt; }
     .signature strong { display: block; font-size: 9.2pt; }
     .signature p { margin: 1px 0 0; color: #405263; font-size: 6.5pt; text-align: left; }
+    @media screen { main { max-width: 800px; margin: auto; padding: 20px; } }
+    @media screen and (max-width: 500px) { .grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -193,7 +198,16 @@ export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {} } = {}
     </div>
 
     <h2>OUTORGADO (ADVOGADO)</h2>
-    <p class="blank">Dados do advogado responsável pendentes de vinculação antes do protocolo.</p>
+    ${provider ? `<div class="grid">
+      ${field("Sociedade de advocacia", provider.firmName + ", CNPJ nº " + provider.document, true)}
+      ${field("Representante", provider.fullName)}
+      ${field("Inscrição na OAB", provider.oabNumber + " / " + provider.oabUf)}
+      ${field("Nacionalidade", provider.nationality)}
+      ${field("Estado civil", provider.maritalStatus)}
+      ${field("Endereço profissional", provider.address, true)}
+      ${field("E-mail", provider.email)}
+      ${field("Telefone/WhatsApp", provider.phone)}
+    </div>` : '<p class="blank">Dados do advogado responsável pendentes de vinculação antes do protocolo.</p>'}
 
     <h2>PODERES DE REPRESENTAÇÃO</h2>
     <p>Pelo presente instrumento privado de procuração, o(a) OUTORGANTE nomeia e constitui o(a) OUTORGADO(A) como seu(sua) bastante procurador(a), concedendo-lhe os poderes gerais da cláusula <em>Ad Judicia</em> para representá-lo(a) perante o Juizado Especial Cível (Pequenas Causas), bem como em grau recursal perante a Turma Recursal (Câmara Recursal), podendo propor ações, acompanhar processos em qualquer instância ou tribunal, apresentar defesas, interpor e arrazoar recursos, realizar sustentação oral e praticar todos os atos necessários ao bom e fiel cumprimento deste mandato.</p>
@@ -201,12 +215,12 @@ export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {} } = {}
     <h2>PODERES ESPECIAIS</h2>
     <p>Concedem-se, ainda, os poderes especiais para confessar, reconhecer a procedência do pedido, transigir, firmar acordos, desistir, renunciar ao direito sobre o qual se funda a ação, receber citações, intimações e notificações, dar e receber quitação, substabelecer (com ou sem reservas de iguais poderes), bem como praticar demais atos inerentes à defesa dos interesses do(a) OUTORGANTE.</p>
 
-    <p>${escapeHtml(cityUf)}, ${escapeHtml(signedAt)}.</p>
+    ${acceptance.accepted ? `<p>${escapeHtml(cityUf)}, ${escapeHtml(signedAt)}.</p>
     <section class="signature" aria-label="Assinatura eletrônica do outorgante">
       <small>Assinado eletronicamente por</small>
       <strong>${escapeHtml(signerName)}</strong>
       <p>${escapeHtml(stampDate)} · ID ${escapeHtml(shortAcceptanceId)}</p>
-    </section>
+    </section>` : '<p class="blank">Prévia para leitura. A assinatura eletrônica será registrada após o aceite.</p>'}
   </main>
 </body>
 </html>`;
@@ -331,18 +345,18 @@ export function buildJecCalculationReportHtml(prepared) {
       </header>
 
       <div class="audit-summary-grid">
-        <article><span>1. Principal atualizado</span><strong>${escapeHtml(formatReportMoney(report.updatedPrincipal))}</strong></article>
-        <article><span>2. Repetição (dobro)</span><strong>${escapeHtml(formatReportMoney(report.doubleWithAdjustments))}</strong></article>
-        <article><span>3. Perdas e danos</span><strong>${escapeHtml(formatReportMoney(report.damagesAmount))}</strong></article>
-        <article class="audit-summary-total"><span>Soma total (1+2+3)</span><strong>${escapeHtml(formatReportMoney(report.estimatedClaimValue))}</strong></article>
+        <article><span>Alternativa simples</span><strong>${escapeHtml(formatReportMoney(report.updatedPrincipal))}</strong></article>
+        <article><span>Pedido em dobro</span><strong>${escapeHtml(formatReportMoney(report.doubleWithAdjustments))}</strong></article>
+        <article><span>Dano moral sugerido</span><strong>${escapeHtml(formatReportMoney(report.damagesAmount))}</strong></article>
+        <article class="audit-summary-total"><span>Valor da causa</span><strong>${escapeHtml(formatReportMoney(report.estimatedClaimValue))}</strong></article>
       </div>
 
       <section class="audit-report-block">
         <h2>Resumo dos pedidos apurados</h2>
         <div class="audit-report-summary">
-          <p>(+) Principal atualizado (valor original + juros + correção monetária): <strong>${escapeHtml(formatReportMoney(report.updatedPrincipal))}</strong></p>
+          <p>Alternativa simples, fora da soma (valor original + juros + correção monetária): <strong>${escapeHtml(formatReportMoney(report.updatedPrincipal))}</strong></p>
           <p>(+) Repetição do indébito em dobro (2 x valor original + juros + correção): <strong>${escapeHtml(formatReportMoney(report.doubleWithAdjustments))}</strong></p>
-          <p>(+) Perdas e danos / danos morais (parâmetro referencial): <strong>${escapeHtml(formatReportMoney(report.damagesAmount))}</strong></p>
+          <p>(+) Dano moral sugerido: <strong>${escapeHtml(formatReportMoney(report.damagesAmount))}</strong></p>
           <p class="audit-report-grand-total">(=) Total geral apurado em auditoria: ${escapeHtml(formatReportMoney(report.estimatedClaimValue))}</p>
         </div>
       </section>
@@ -372,7 +386,7 @@ export function buildJecCalculationReportHtml(prepared) {
           <tbody>${rows}</tbody>
           <tfoot>
             <tr>
-              <td colspan="5">Total geral apurado (principal atualizado + dobro + perdas e danos)</td>
+              <td colspan="5">Total geral apurado (pedido em dobro + dano moral)</td>
               <td>${escapeHtml(formatReportMoney(report.estimatedClaimValue))}</td>
             </tr>
           </tfoot>
@@ -414,7 +428,7 @@ export function buildJecPetitionHtml(prepared) {
   const claimantName = String(prepared.claimant?.fullName || "").trim();
   const renderedParagraphs = paragraphs.map((paragraph, index) => {
     const figure = /^Imagem ([123]): /.exec(paragraph);
-    if (figure && prepared.template?.revision === "2026-11-16") {
+    if (figure && ["2026-11-16", "2026-12-18"].includes(prepared.template?.revision)) {
       const url = new URL(`./itau-acordo-${figure[1]}.jpg`, import.meta.url);
       const data = readFileSync(url, "base64");
       return {
@@ -678,6 +692,14 @@ export async function createJecPetitionPdf(
 export async function createItauReportPdf(calculationReport, { launch = launchJecPdfBrowser } = {}) {
   if (!calculationReport?.items?.length) throw new Error("itau_report_missing");
   return renderJecPdf(renderJecDocument({ calculationReport }), false, launch);
+}
+
+export async function createUnsignedPreview(document) {
+  const preview={...document,acceptance:{}};
+  return {
+    powerOfAttorney:Buffer.from(await renderJecPdf(buildPowerOfAttorneyHtml(preview),false,launchJecPdfBrowser)),
+    agreement:Buffer.from(await renderJecPdf(buildLegalServicesAgreementHtml(preview),false,launchJecPdfBrowser)),
+  };
 }
 
 export function createCardReportPdf(audit, prepared) {
