@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { checkCardDelivery } from '../services/card-delivery-check.mjs';
 import { createLawyerQueueService, requireLawyer, requireLawyerPanelAccess } from "../services/lawyer-queue.service.mjs";
 import { resolveUiRoute } from "../services/ui-routing.service.mjs";
 
@@ -37,6 +38,19 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   const input = { key: "same-case", claimant: { ...fields, analysisSummary },
     acceptance: { id: "acceptance", accepted: true }, documents: { report: pdf, powerOfAttorney: pdf, agreement: pdf },
     sources: [{ name: "extrato.pdf", type: "application/pdf", base64: pdf.toString("base64") }] };
+  const mockDb = {pool:{connect:async()=>({query:db.query.bind(db),release(){}})},profileEncryptionKey:Buffer.alloc(32,7)};
+  const preview = {documents:input.documents,sources:input.sources,legalProvider:{lawyerUserId:102},
+    claimant:{...fields,module:'card',lawyerUserId:102,analysisSummary:{...analysisSummary,issuer:"Mercado Pago",
+      invoiceCount:5,values:{simple:162.01,double:323.89,claim:4723.89,moralDamages:4400}}}};
+  const reviewer={...lawyer,tenant_id:1};
+  await assert.rejects(checkCardDelivery(mockDb,client,preview),{status:403});
+  await assert.rejects(checkCardDelivery(mockDb,other,preview),{status:403});
+  await assert.rejects(checkCardDelivery(mockDb,reviewer,{...preview,acceptance:input.acceptance}),{status:403});
+  const checked=await checkCardDelivery(mockDb,reviewer,preview);
+  assert.ok(checked.rolledBack && checked.canReview && checked.files.draft>0);
+  assert.equal(checked.summary.values.claim,4723.89);
+  await assert.rejects(checkCardDelivery(mockDb,reviewer,{...preview,sources:[]}));
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM audita_lawyer_jobs")).rows[0].n,0);
   const job = await queue.submit(client, input);
   assert.equal((await queue.submit(client, input)).id, job.id);
   assert.deepEqual(job.analysisSummary, analysisSummary);
@@ -165,7 +179,13 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   assert.deepEqual(await queue.filingFields(winner, debt.id), { ...fields, caseValue: null });
 
   const cardSummary = {...analysisSummary,issuer:"Mercado Pago",invoiceCount:2,values:{simple:162.6,double:325.2,claim:325.2,undisputed:80}};
-  const card = await queue.submit(client, { ...input, key: "card", claimant: { ...input.claimant, module: "card",analysisSummary:cardSummary } });
+  const card = await queue.submit(client, { ...input, key: "card",
+    legalProvider:{firmName:"Sociedade de teste", payoutBank:"Banco ABC",payoutAgency:"1234",payoutAccount:"554433-2"},
+    claimant: { ...input.claimant, module: "card",analysisSummary:cardSummary,
+      payoutBank:"Banco XYZ",payoutAgency:"1234",payoutType:"corrente",payoutAccount:"789456-1" } });
+  const savedDraft = (await db.query("SELECT claimant FROM audita_lawyer_jobs WHERE id=$1",[card.id])).rows[0].claimant;
+  assert.ok(savedDraft.draftData);
+  assert.doesNotMatch(JSON.stringify(savedDraft), /789456-1|554433-2|Sociedade de teste|Banco XYZ/);
   await assert.rejects(queue.document(winner,card.id,"draft"),{status:404});
   const piece = await PDFDocument.create();
   piece.addPage([400, 500]);
@@ -177,7 +197,7 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   await assert.rejects(queue.document(client,card.id,"draft"),{status:403});
   const draft=await queue.document(winner,card.id,"draft");
   assert.equal(draft.type,"application/rtf");
-  for (const field of ["Mercado Pago","Cliente","325,20","162,60","80,00"]) assert.ok(draft.bytes.includes(field));
+  for (const field of ["Mercado Pago","Cliente","325,20","162,60","80,00","789456-1","554433-2"]) assert.ok(draft.bytes.includes(field));
   await assert.rejects(save(client), {status:403});
   await assert.rejects(save(loser), {status:409});
   await assert.rejects(save(winner,{bytes:Buffer.from("%PDF-not-valid")}), {status:422});
@@ -194,6 +214,7 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   assert.equal(cardListing.card_petition.revision,1);
   assert.equal(cardListing.card_petition.caseValue,325.2);
   assert.deepEqual(cardListing.card_summary,cardSummary);
+  assert.doesNotMatch(JSON.stringify([cardListing,await queue.filingFields(winner,card.id)]),/draftData|789456-1|554433-2|Sociedade de teste|Banco XYZ/);
   const packet=await PDFDocument.load((await queue.document(winner,card.id,"report")).bytes);
   assert.equal(packet.getPageCount(),4);
   assert.equal(packet.getPage(0).getWidth(),400);

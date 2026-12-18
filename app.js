@@ -1,3 +1,4 @@
+import { payoutFields, readPayout, successNotice, payoutNotice, successVersion } from "./assets/jec-payout.js";
 import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
 import { initGeneralChat, initExamConversation, initSupportChat } from './general-chat.js?v=20261215-tabelas';
 import { initProcessOnline } from './process-online.js?v=20261026-admin-access';
@@ -3378,6 +3379,7 @@ function renderJecPetitionPanel(caseData = {}) {
             <span>Agência Itaú <small>opcional</small></span>
             <input name="bankAgency" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="Ex.: 1234" value="${escapeHtml(claimant.bankAgency || "")}" />
           </label>
+          ${payoutFields(claimant, escapeHtml, "jec-field-wide")}
           <div class="jec-form-section-title jec-field-wide">
             <strong>Endereço</strong>
             <span>Informe os campos separadamente para uso consistente nos portais.</span>
@@ -3495,7 +3497,8 @@ function renderJecPetitionPanel(caseData = {}) {
                 <p>A identidade e o comprovante de residência serão anexados ao PDF completo. A procuração e o contrato serão gerados em arquivos separados.</p>
                 <div class="jec-power-of-attorney">
                   <strong>Leia e assine a procuração e o contrato</strong>
-                  <p><a href="/assets/documents/procuracao-ad-judicia-et-extra.pdf" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview" target="_blank" rel="noopener noreferrer">ler o contrato</a>. A IA AUDITA preencherá seus dados e gerará um PDF separado para cada documento.</p>
+                  <p>${successNotice}</p><p>${payoutNotice}</p>
+                  <p><a href="/api/jec/power-of-attorney/preview" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview?mode=success" target="_blank" rel="noopener noreferrer">ler o contrato</a>. A IA AUDITA preencherá seus dados e gerará um PDF separado para cada documento.</p>
                   <label class="jec-confirmation">
                     <input name="powerOfAttorneyAccepted" type="checkbox" ${powerOfAttorneyAcceptance.accepted ? "checked" : ""} />
                     <span>Declaro que li e aceito integralmente a Procuração Ad Judicia et Extra e o Contrato de Prestação de Serviços Advocatícios com Honorários de Êxito, e que a digitação do meu nome completo representa minha assinatura eletrônica e manifestação de vontade.</span>
@@ -4033,6 +4036,7 @@ function readJecClaimant(form) {
     email: normalizeJecText(data.get("email")).toLocaleLowerCase("pt-BR"),
     phone: String(data.get("phone") || "").replace(/\D/g, "").slice(0, 11),
     bankAgency: normalizeJecText(data.get("bankAgency")),
+    ...readPayout(data),
     postalCode: String(data.get("postalCode") || "").replace(/\D/g, "").slice(0, 8),
     street: normalizeJecText(data.get("street")),
     addressNumber: normalizeJecText(data.get("addressNumber")),
@@ -4144,6 +4148,7 @@ async function submitJecPetitionForm(form, action) {
     const payload = {
       caseId,
       caseData: found.message.itauCase,
+      contractVersion: successVersion,
       claimant,
       uf: claimant.uf,
       city: claimant.city,

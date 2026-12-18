@@ -56,7 +56,7 @@ test("documentary charge flow reaches a ready model 1 petition", () => {
   assert.equal(prepared.calculationReport.items.length, 1);
   assert.equal(prepared.claimant.doubleRefundAmount, 37.8);
   assert.equal(prepared.claimant.moralDamagesAmount, 4_400);
-  assert.equal(prepared.claimant.caseValue, 4_456.7);
+  assert.equal(prepared.claimant.caseValue, 4_437.8);
 });
 
 test("no-document charge flow cannot reach petition preparation", () => {

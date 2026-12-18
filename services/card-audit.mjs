@@ -4,6 +4,7 @@ const sum = (rows, key) => rows.reduce((s, row) => s + (row[key] ?? 0), 0);
 const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const cents = s => Number(s.replace(/[.\s]/g, '').replace(',', ''));
 const fields = ['interest', 'fine', 'late', 'iof'];
+const moralDamagesCents = 4_400 * 100; // Mesmo valor de referência do fluxo Itaú.
 const refund = /\b(?:desconto|estorno|estornad[ao]|abatimento|devolucao|reembolso|ajuste|credito concedido)\b/;
 const negative = /(?:[-–−(]\s*(?:R\$\s*)?|R\$\s*[-–−(]\s*)[\d.]+,\d\d|[\d.]+,\d\d\s*(?:C|CR|[-–−)])$/i;
 const blank = () => ({interest:0, fine:0, late:0, iof:0});
@@ -319,7 +320,8 @@ export function calculateCardAudit(parsed, selected, rates) {
     const fineExcess=principal==null || noBase ? null : Math.max(0,net.fine-Math.round(principal*.02));
     const rateExcess=expected==null ? null : Math.max(0,net.interest-expected)+fineExcess;
     const excess=issues.size ? null : Math.max(capExcess??0,rateExcess??0);
-    return {type,month,original:money(base),deducted:amounts(Object.fromEntries(fields.map(k=>[k,raw[k]-net[k]]))),
+    const criterion=!excess ? null : capExcess===rateExcess ? 'tie' : capExcess===excess ? 'cap' : 'rate';
+    return {type,month,criterion,original:money(base),deducted:amounts(Object.fromEntries(fields.map(k=>[k,raw[k]-net[k]]))),
       fineExcess:money(fineExcess),principal:money(principal),...amounts(net),rate,expected:money(expected),iofInferred:entries.some(e=>e.iofInferred),
       capExcess:money(capExcess),rateExcess:money(rateExcess),excess:money(excess),pending:[...issues].join('. '),
       entries:entries.map(e=>({...e,...amounts(e),amount:money(e.amount)}))};
@@ -330,13 +332,18 @@ export function calculateCardAudit(parsed, selected, rates) {
   const revolving=byType('revolving'), installment=byType('installment');
   const excess=revolving+installment;
   const insurance=sum(marked.filter(f=>/\b(seg|seguros?|prestamista|protecao|protegida?|protegido|assistencia|perda e roubo|acidentes pessoais)\b/.test(normalize(f.label))),'amount');
+  const iof=sum(marked,'iof');
   const items=[
     ['Seguros e proteções',insurance],['Tarifas e serviços',sum(marked,'amount')-insurance],
     ['Juros proporcionais',sum(marked,'interest')],['Multa proporcional',sum(marked,'fine')],
-    ['Mora proporcional',sum(marked,'late')],['IOF proporcional',sum(marked,'iof')],
+    ['Mora proporcional',sum(marked,'late')],['IOF proporcional',iof,true],
     ['Excesso do rotativo',revolving],['Excesso do parcelamento',installment]
-  ].map(([label,value])=>({label,simple:money(value),double:money(2*value)}));
+  ].map(([label,value,singleOnly=false])=>({label,singleOnly,simple:money(value),double:money(singleOnly ? value : 2*value)}));
   const simple=sum(marked,'amount')+allocated+excess;
+  // Na alínea i, somente o IOF é reparado na forma simples nos dois cenários.
+  const double=simple*2-iof;
+  const moralDamages=simple>0 ? moralDamagesCents : 0;
+  const projectedClaim=simple>0 ? money(double+moralDamages) : null;
   const pending=results.some(o=>o.pending);
   const lastFees=sum(marked.filter(f=>f.month===latest),'amount');
   if (pending) warnings.add('Há operações incompletas. Os excessos pendentes não entram na soma. Solicite o demonstrativo de crédito e os comprovantes de pagamento.');
@@ -351,5 +358,6 @@ export function calculateCardAudit(parsed, selected, rates) {
     }),
     fees:fees.map(f=>({...f,amount:money(f.amount),...amounts(f)})),operations:results,warnings:[...warnings],
     totals:{fees:money(sum(marked,'amount')),allocated:money(allocated),excess:money(excess),simple:money(simple),
-      double:money(simple*2),undisputed,claim:undisputed==null||!simple ? null : money(simple*2)}};
+      double:money(double),iof:money(iof),moralDamages:money(moralDamages),projectedClaim,
+      undisputed,claim:undisputed==null ? null : projectedClaim}};
 }

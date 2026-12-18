@@ -332,18 +332,19 @@ function cardReview(c, canRegister) {
   const missing = (summary?.missingMonths || []).map(m=>m.split('-').reverse().join('/')).join(', ');
   const totals = summary?.values || {};
   const values = [['Tarifas e seguros',totals.fees],['Encargos proporcionais',totals.allocated],['Excesso estimado',totals.excess],
-    ['Cenário simples',totals.simple],['Cenário em dobro',totals.double],['Saldo incontroverso',totals.undisputed]];
+    ['Cenário simples',totals.simple],[totals.iof != null ? 'Pedido principal com IOF simples' : 'Cenário em dobro',totals.double],['Saldo incontroverso',totals.undisputed],
+    ...(totals.moralDamages != null ? [['Dano moral sugerido',totals.moralDamages],['Valor estimado da causa',totals.claim]] : [])];
   return `<section class="lawyer-surface lawyer-step lawyer-card-review">
     <h3>Conferência das faturas</h3>
     ${summary?.invoiceCount ? `<p>Faturas analisadas · ${escape(summary.invoiceCount)} &nbsp; | &nbsp; Cobranças consideradas · ${escape(summary.disputedCount)}</p>` : ''}
     <dl>${values.map(([label,value])=>`<div><dt>${label}</dt><dd>${money(value)}</dd></div>`).join('')}</dl>
     ${missing ? `<p><strong>Faturas ausentes</strong> · ${escape(missing)}</p>` : ''}
     ${summary?.pendingCount ? `<p>Operações a conciliar · ${escape(summary.pendingCount)}. O laudo detalha as pendências por operação.</p>` : ''}
-    <p>Os cenários são alternativos. O valor da causa depende da revisão do advogado.</p>
+    <p>Os cenários são alternativos. Confira os comprovantes de pagamento, a incidência de dano moral e o valor da causa antes de anexar a peça.</p>
     ${saved ? `<p class="lawyer-protocol-number" role="status">Petição v${escape(saved.revision)} · Valor confirmado de ${money(saved.caseValue)}</p>` : ''}
     ${canRegister ? `<details ${saved ? '' : 'open'}>
       <summary>${saved ? 'Adicionar versão revisada' : 'Anexar a petição inicial'}</summary>
-      <p>Baixe a minuta editável na lista de documentos. Confira a instituição, a representação, os cálculos e os pedidos. Anexe a peça deste caso. A extensão usará o valor informado abaixo e a versão mais recente.</p>
+      <p>Baixe a minuta editável na lista de documentos. Confira a instituição, os poderes para receber valores, as contas de destino, os cálculos e os pedidos. Se houver destaque judicial, evite nova retenção de honorários. Anexe a peça deste caso. A extensão usará o valor informado abaixo e a versão mais recente.</p>
       <form class="protocol" data-card-petition="${escape(c.id)}" data-revision="${escape(saved?.revision || 0)}">
         <label>Petição revisada em PDF · até 12 MB<input name="petition" type="file" required accept=".pdf,application/pdf"></label>
         <label>Valor da causa na petição (R$)<input name="value" type="text" inputmode="decimal" required maxlength="19" value="${Number.isFinite(saved?.caseValue ?? totals.claim) ? (saved?.caseValue ?? totals.claim).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}) : ''}" placeholder="Ex. 1.234,56" autocomplete="off"></label>

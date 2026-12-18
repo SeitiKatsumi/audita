@@ -97,7 +97,7 @@ export const ITAU_FAQ_ITEMS = Object.freeze([
   },
   {
     question: "Preciso comprar o relatório antes de seguir com um advogado da rede?",
-    answer: `<p>Não. Escolha <strong>Seguir com advogado</strong> após a simulação. Um advogado credenciado avalia seu caso e assume os custos do processo conforme o contrato. Você não paga entrada. Só paga honorários sobre o valor que receber. Se não receber nada, não paga nada.</p><p>Essa cobertura é contratual. Ela não impede que o juízo fixe despesas e não cobre multas pessoais por má-fé.</p>`,
+    answer: `<p>Não. Escolha <strong>Seguir com advogado</strong> após a simulação. Não há entrada. Os honorários de êxito são de 30% sobre os valores efetivamente recebidos.</p><p>Despesas autorizadas e comprovadas ficam a seu cargo. Pode haver custas e sucumbência mesmo sem recuperação. Leia o contrato antes de assinar.</p>`,
   },
   {
     question: "Quem entra com a ação e acompanha o processo?",

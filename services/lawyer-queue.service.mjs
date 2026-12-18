@@ -69,11 +69,18 @@ export function createLawyerQueueService({ getDb }) {
     return { lawyerId: rows[0]?.id ?? null };
   }
 
-  async function submit(user, { key, claimant, documents, acceptance, sources = [] }) {
+  async function submit(user, { key, claimant, documents, acceptance, sources = [], legalProvider }) {
     if (!user) throw queueError(401, "Entre na Audita para concluir sua solicitação.");
     if (!key || !claimant?.fullName || !claimant?.uf || !acceptance?.id ||
         !["report", "powerOfAttorney", "agreement"].every(name => Buffer.isBuffer(documents?.[name]) && documents[name].length)) {
       throw queueError(422, "Documentos e assinatura precisam estar completos.");
+    }
+    // Não replicar as contas bancárias no resumo nem nos campos da extensão.
+    const {payoutBank, payoutType, payoutAccount, payoutAgency, payoutPix, ...registration} = claimant;
+    claimant = registration;
+    if (registration.module === "card" && (legalProvider || payoutBank || payoutAccount || payoutPix)) {
+      claimant.draftData = sealIr({payoutBank, payoutType, payoutAccount, payoutAgency, payoutPix, legalProvider},
+        petitionKey(), `card-draft:${user.tenant_id}:${user.id}:${acceptance.id}`);
     }
     // ponytail: PDFs ficam no PostgreSQL para salvar o conjunto atomicamente; mover para armazenamento privado se o volume exigir.
     // A indicação em procuração anterior prevalece. Reenvios não mudam o responsável.
@@ -276,11 +283,14 @@ export function createLawyerQueueService({ getDb }) {
     requireLawyerPanelAccess(user);
     if (name === "draft") {
       requireLawyer(user);
-      const {rows} = await db().query(`SELECT claimant FROM audita_lawyer_jobs
+      const {rows} = await db().query(`SELECT claimant,tenant_id,user_id,acceptance->>'id' AS receipt FROM audita_lawyer_jobs
         WHERE id=$1 AND lawyer_id=$2 AND claimant->>'module'='card' AND status='claimed'`, [id,user.id]);
       const claimant=rows[0]?.claimant;
       if (!Number.isFinite(claimant?.analysisSummary?.values?.simple)) throw queueError(404, "Minuta indisponível para este atendimento.");
-      return {bytes:cardPetition(claimant),name:"minuta-cartao.rtf",type:"application/rtf"};
+      const row=rows[0];
+      const {legalProvider,...payout}=claimant.draftData ? openIr(claimant.draftData,petitionKey(),
+        `card-draft:${row.tenant_id}:${row.user_id}:${row.receipt}`) : {};
+      return {bytes:cardPetition({...claimant,...payout},legalProvider),name:"minuta-cartao.rtf",type:"application/rtf"};
     }
     const params = [...reviewParams(user), id];
     const columns = { report: "report_pdf", powerOfAttorney: "power_of_attorney_pdf", agreement: "agreement_pdf" };

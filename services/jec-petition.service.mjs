@@ -692,7 +692,7 @@ export function buildCalculationReport(calculation = {}) {
   const doubleWithAdjustments = total("doubleWithAdjustments");
   const damagesAmount = normalizeMoney(calculation?.moralDamagesAmount) ?? 4_400;
   const estimatedClaimValue = Number(
-    (updatedPrincipal + doubleWithAdjustments + damagesAmount).toFixed(2),
+    (doubleWithAdjustments + damagesAmount).toFixed(2),
   );
 
   return {
@@ -1061,7 +1061,28 @@ function exhibitionPeriod(caseData, partial) {
     : range;
 }
 
-function buildDraft({ caseData, claimant, templateId, generatedAt, contractMode, calculationReport }) {
+// O recebimento pode ser indicado depois. Nunca copie a agência da cobrança para a conta de destino.
+function normalizePayout(claimant, missingFields) {
+  const limits = { payoutBank: 120, payoutAgency: 20, payoutAccount: 30, payoutType: 12, payoutPix: 128 };
+  const fields = Object.keys(limits);
+  if (!fields.some(key => claimant[key] != null && claimant[key] !== "")) return {};
+  const payout = {};
+  for (const key of fields) {
+    const raw = claimant[key] ?? "";
+    const value = typeof raw === "string" ? raw.trim() : "";
+    if (typeof raw !== "string" || raw.length > limits[key] || /[\p{Cc}\p{Cf}<>]/u.test(raw)
+        || (key !== "payoutPix" && !value)
+        || (key === "payoutType" && !["corrente", "poupança"].includes(value))
+        || (["payoutAgency", "payoutAccount"].includes(key) && !/^(?=.*\d)[\d .Xx/-]+$/.test(value))) {
+      missingFields.push(key);
+      continue;
+    }
+    payout[key] = value;
+  }
+  return missingFields.some(key => fields.includes(key)) ? {} : payout;
+}
+
+function buildDraft({ caseData, claimant, templateId, generatedAt, contractMode, calculationReport, legalProvider }) {
   const optionalClaims = buildOptionalClaimText(claimant);
   const optionalTestimony = "__AUDITA_OPTIONAL_CONSUMER_TESTIMONY__";
   const consumerTestimony = cleanText(
@@ -1114,6 +1135,10 @@ function buildDraft({ caseData, claimant, templateId, generatedAt, contractMode,
   const draft = contractMode
     ? buildItauFinalPetition(values, {
         fixed: contractMode === "fixed",
+        claimant,
+        legalProvider,
+        monthCount: new Set(getDisputedCandidates(caseData).map(item => formatEvidenceDate(item.date).slice(3)).filter(Boolean)).size,
+        hasInsurance: /\b(?:seg|seguro|prestamista|proteção|protegida)\b/i.test(values.EVIDENCE_SUMMARY),
         partial,
         urgent: hasCurrentChargeRisk(caseData),
         period: exhibitionPeriod(caseData, partial),
@@ -1134,6 +1159,7 @@ export function prepareJecPetition({
   claimant = {},
   calculation = caseData?.calculation || null,
   contractMode,
+  legalProvider,
   uf,
   city,
   generatedAt = new Date(),
@@ -1175,10 +1201,10 @@ export function prepareJecPetition({
   } : contractMode ? {
     ...baseTemplate,
     label: "Petição Itaú com representação por advogado",
-    sourceFile: "PETIÇÃO FINALIZADA - ITAU 16.11.2026.pdf",
+    sourceFile: "PETIÇÃO FINALIZADA (18.12) ITAU C JUROS E TARIFAS.pdf",
     reviewNotes: [
       "Antes do protocolo, conferir os fatos, a opção pela dispensa de conciliação, as provas e os pedidos com o cliente.",
-      "Completar qualificação, OAB e assinatura do advogado e conferir os dados de levantamento.",
+      "Conferir qualificação, OAB, assinatura e contas de levantamento. Validar os pedidos de juros com as faturas e o saldo incontroverso antes do protocolo.",
     ],
   } : baseTemplate;
   const missingFields = [];
@@ -1202,7 +1228,7 @@ export function prepareJecPetition({
   const doubleRefundAmount = card ? card.totals.double : calculationReport?.doubleWithAdjustments ??
     normalizeMoney(claimant.doubleRefundAmount);
   const lostProfitsAmount = normalizeMoney(claimant.lostProfitsAmount);
-  const moralDamagesAmount = calculationReport?.damagesAmount ??
+  const moralDamagesAmount = card ? card.totals.moralDamages : calculationReport?.damagesAmount ??
     normalizeMoney(claimant.moralDamagesAmount);
   const caseValue = card ? card.totals.claim : calculationReport?.estimatedClaimValue ??
     normalizeMoney(claimant.caseValue);
@@ -1213,6 +1239,7 @@ export function prepareJecPetition({
   if (!card && !(caseValue > 0)) missingFields.push("caseValue");
 
   const normalizedClaimant = {
+    ...((contractMode || card) && normalizePayout(claimant, missingFields)),
     fullName: cleanText(claimant.fullName, 160),
     document,
     rg: cleanText(claimant.rg, 40),
@@ -1278,6 +1305,7 @@ export function prepareJecPetition({
       claimant: normalizedClaimant,
       templateId,
       contractMode,
+      legalProvider,
       calculationReport,
       generatedAt,
     }),
@@ -1286,7 +1314,7 @@ export function prepareJecPetition({
       id: template.id,
       label: template.label,
       sourceModel: template.sourceModel,
-      ...(contractMode && { revision: "2026-11-16" }),
+      ...(contractMode && { revision: "2026-12-18" }),
       sourceFile: template.sourceFile,
       evidenceMode: template.evidenceMode,
       reviewNotes: [...template.reviewNotes],

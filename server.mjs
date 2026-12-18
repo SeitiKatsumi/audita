@@ -14,7 +14,6 @@ import {createEnergyHandler} from "./services/energy-audit-api.mjs";
 import {createEnergyExtractor} from "./services/energy-audit-ai.mjs";
 import {createPisPasepService} from './services/pis-pasep.service.mjs';
 import {createPisPasepHandler} from './services/pis-pasep-api.mjs';
-import { readOffice, installOffice } from "./services/lawyer-office.mjs";
 import { activeLawyerRouting, createLawyerQueueService, requireLawyer, requireLawyerPanelAccess } from "./services/lawyer-queue.service.mjs";
 import { createIrExemptionService } from "./services/ir-exemption.service.mjs";
 import { createBankDebtService } from "./services/bank-debt.service.mjs";
@@ -92,6 +91,7 @@ import {
 } from "./services/itau-refund.service.mjs";
 import { buildChargeCalculationSnapshot } from "./charge-calculation.js";
 import { readCardPages } from "./services/card-pdf-text.mjs";
+import { identifyCardIssuer, cardSummary } from "./services/card-petition.mjs";
 import { parseCardStatements, calculateCardAudit } from "./services/card-audit.mjs";
 import { fetchCardRates } from "./services/card-rates.mjs";
 import {
@@ -117,13 +117,19 @@ import {
 } from "./services/jec-petition.service.mjs";
 import {
   appendJecPetitionAttachments,
+  buildPowerOfAttorneyHtml,
   createLegalServicesAgreementPdf,
   createPowerOfAttorneyPdf,
   createItauReportPdf,
   createCardReportPdf,
+  createUnsignedPreview,
   createJecPetitionPdf,
   validatePowerOfAttorneyAcceptance,
 } from "./services/jec-petition-pdf.service.mjs";
+import { getItauLegalProvider } from "./services/itau-legal-provider.mjs";
+import { checkCardDelivery } from "./services/card-delivery-check.mjs";
+import { readOffice } from "./services/lawyer-office.mjs";
+import { SUCCESS_CONTRACT_VERSION } from "./services/itau-contract-text.mjs";
 import { buildItauContractPreviewHtml } from "./services/itau-contract-preview.mjs";
 import {
   createJecTestimonyService,
@@ -1436,6 +1442,41 @@ async function readJecPetitionPdfRequest(request, {sourcesOnly = false} = {}) {
   };
 }
 
+async function itauProvider(contract) {
+  if (contract?.mode !== 'success' || !dbReady || !pool) return;
+  const {rows} = await pool.query(`SELECT id,email FROM audita_users WHERE id=(${activeLawyerRouting})`);
+  const lawyer = rows[0];
+  if (!lawyer) return;
+  const provider = getItauLegalProvider() ?? readOffice(lawyer.id,profileEncryptionKey);
+  if (provider && lawyer.email.toLowerCase() === provider.lawyerEmail.toLowerCase()) {
+    return { ...provider, lawyerUserId: lawyer.id };
+  }
+}
+
+function requireCurrentTerms(body, contract, legalProvider) {
+  if (contract?.mode !== "success") return;
+  if (!legalProvider?.lawyerUserId) {
+    throw Object.assign(new Error("O escritório responsável ainda não está vinculado ao atendimento. A assinatura ficou pendente. Os documentos não foram enviados."), {code:"JEC_CONTRACT_INVALID"});
+  }
+  if (body.contractVersion !== SUCCESS_CONTRACT_VERSION) {
+    throw Object.assign(new Error("O contrato foi atualizado. Recarregue a página e leia a nova versão antes de assinar."), {code:"JEC_CONTRACT_INVALID"});
+  }
+}
+
+function contractReport(caseData, prepared) {
+  const audit=caseData.cardAudit;
+  return {
+    issuer: audit ? caseData.issuer : "Itaú",
+    period: audit ? cardPeriod(audit) : undefined,
+    reference: (audit ? "Faturas de cartão" : "Cobranças bancárias") + " · " + caseData.id,
+    value: audit ? audit.totals.claim : prepared.calculationReport?.estimatedClaimValue
+  };
+}
+
+function cardPeriod(audit) {
+  return [audit.invoices[0],audit.invoices.at(-1)].map(i=>i.month.split("-").reverse().join("/")).join(" a ");
+}
+
 async function resolveItauSubmission(body, authContext, { reportOnly = false } = {}) {
   const auth = { tenantId: authContext.tenantId, userId: authContext.user?.id };
   const invalid = () => {
@@ -1446,7 +1487,7 @@ async function resolveItauSubmission(body, authContext, { reportOnly = false } =
     // The standalone chat still sends a single case and its original terms.
     const stored = itauRefundService.getCase(body.caseId, auth);
     if (stored.forbidden || stored.case?.selection || submitted.cardAudit || submitted.cases || String(submitted.id).startsWith("guided-jec-")) invalid();
-    return { caseData: stored.case || submitted };
+    return { caseData: stored.case || submitted, contract: {mode:"success"} };
   }
   const ids = body.caseIds;
   if (body.caseId || !auth.userId || !Array.isArray(ids) || !ids.length || ids.length > 20 ||
@@ -1479,12 +1520,16 @@ async function resolveItauSubmission(body, authContext, { reportOnly = false } =
   } };
 }
 
-function buildPowerOfAttorneyAcceptanceRecord(request, body, authContext, acceptance) {
+function buildPowerOfAttorneyAcceptanceRecord(request, body, authContext, acceptance, legalProvider) {
   const forwardedFor = String(request.headers["x-forwarded-for"] || "")
     .split(",")[0]
     .trim();
   const record = {
     ...acceptance,
+    ...(legalProvider && {
+      lawyerUserId: legalProvider.lawyerUserId,
+      termsDigest: crypto.createHash("sha256").update(JSON.stringify([legalProvider, body.claimant, acceptance.version])).digest("hex")
+    }),
     id: crypto.randomUUID(),
     acceptedAt: new Date().toISOString(),
     userId: String(authContext.user?.id || "authenticated-user"),
@@ -3439,35 +3484,6 @@ async function handleApi(request, response, pathname) {
     try {
       const user = await getSessionUser(request);
       requireLawyerPanelAccess(user);
-      if (pathname === "/api/advogados/escritorio" && ["GET","PUT"].includes(request.method)) {
-        requireLawyer(user);
-        response.setHeader("cache-control","private, no-store");
-        const assigned=await pool.query(activeLawyerRouting+" WHERE u.id=$1",[user.id]);
-        if (!assigned.rows.length) {
-          sendJson(response,403,{error:"routing_required"});
-          return true;
-        }
-        const digest = data => crypto.createHash("sha256").update(JSON.stringify(data)).digest("hex");
-        const approved = "22f2dfb9da4fd0aaebdd27d007b9f246118ac415b611cc1d8150489626989f1e";
-        if (request.method === "PUT") {
-          if (request.headers.origin!==appUrl.replace(/\/$/,"") || !request.headers.origin ||
-              !/^application\/json\b/.test(request.headers["content-type"] || "") ||
-              request.headers["sec-fetch-site"]==="cross-site") {
-            sendJson(response,403,{error:"same_origin_required"});
-            return true;
-          }
-          const data=await readJsonBody(request);
-          if (digest(data)!==approved || user.email.toLowerCase()!==data.lawyerEmail.toLowerCase()) {
-            sendJson(response,422,{error:"invalid_office"});
-            return true;
-          }
-          installOffice(user.id,profileEncryptionKey,data);
-        }
-        const data=readOffice(user.id,profileEncryptionKey);
-        sendJson(response,200,{configured:!!data,approved:data && digest(data)===approved,
-          persistent:existsSync('/audita-private'), encryption:!!profileEncryptionKey});
-        return true;
-      }
       if (pathname === "/api/advogados/extensao" && request.method === "GET") {
         const filename = "Audita-Peticoes-0.8.0.zip";
         const zip = await readFile(join(root, "distribuicao", filename));
@@ -5032,10 +5048,11 @@ async function handleApi(request, response, pathname) {
       }
       const body = await readJsonBody(request);
       const { contract, caseData } = await resolveItauSubmission(body, authContext);
+      const legalProvider = authContext.user ? await itauProvider(contract) : undefined;
       const reviewedTestimony = body.caseData?.answers?.consumerTestimony;
       if (reviewedTestimony) caseData.answers = { ...caseData.answers, consumerTestimony: reviewedTestimony };
       const prepared = prepareJecPetition({
-        caseData,
+        caseData, legalProvider,
         contractMode: contract?.mode ?? "success",
         calculation: await buildJecPetitionCalculation(caseData),
         claimant: body.claimant || {},
@@ -5059,6 +5076,16 @@ async function handleApi(request, response, pathname) {
     return true;
   }
 
+  if (pathname === "/api/jec/power-of-attorney/preview" && request.method === "GET") {
+    if (!await getSessionUser(request)) {
+      sendJson(response,401,{error:"authentication_required"});
+      return true;
+    }
+    const html = buildPowerOfAttorneyHtml({legalProvider:await itauProvider({mode:"success"})});
+    response.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"private, no-store","x-content-type-options":"nosniff"});
+    response.end(html);
+    return true;
+  }
   if (pathname === "/api/jec/legal-services-contract/preview" && request.method === "GET") {
     const params = new URL(request.url, "http://localhost").searchParams;
     const contract = params.has("mode") || params.has("priceCents") ? {
@@ -5067,7 +5094,11 @@ async function handleApi(request, response, pathname) {
     } : undefined;
     let html;
     try {
-      html = buildItauContractPreviewHtml({ contract });
+      if (contract?.mode === "success" && !await getSessionUser(request)) {
+        sendJson(response,401,{error:"authentication_required"});
+        return true;
+      }
+      html = buildItauContractPreviewHtml({ contract, legalProvider: await itauProvider(contract) });
     } catch (error) {
       if (error.code !== "JEC_CONTRACT_INVALID") throw error;
       sendJson(response, 422, { error: error.code, message: error.message });
@@ -5094,9 +5125,12 @@ async function handleApi(request, response, pathname) {
       }
       const body = await readJsonBody(request);
       const { contract, caseData } = await resolveItauSubmission(body, authContext);
+      const legalProvider = authContext.user ? await itauProvider(contract) : undefined;
+      requireCurrentTerms(body, contract, legalProvider);
       const prepared = prepareJecPetition({
-        caseData,
+        caseData, legalProvider,
         contractMode: contract?.mode ?? "success",
+        calculation: await buildJecPetitionCalculation(caseData),
         claimant: body.claimant || {},
         uf: body.uf,
         city: body.city,
@@ -5125,9 +5159,11 @@ async function handleApi(request, response, pathname) {
         body,
         authContext,
         acceptance,
+        legalProvider,
       );
       const powerOfAttorneyPdf = Buffer.from(
         await createPowerOfAttorneyPdf({
+          legalProvider,
           claimant: prepared.claimant,
           acceptance: acceptanceRecord,
         }),
@@ -5135,6 +5171,7 @@ async function handleApi(request, response, pathname) {
       if (pathname === "/api/jec/legal-documents") {
         const agreementPdf = Buffer.from(
           await createLegalServicesAgreementPdf({
+            legalProvider, report: contractReport(caseData,prepared),
             claimant: prepared.claimant,
             acceptance: acceptanceRecord,
           }),
@@ -5193,12 +5230,21 @@ async function handleApi(request, response, pathname) {
     return true;
   }
 
-  if (["/api/jec/petitions/pdf", "/api/jec/petitions/submit"].includes(pathname) && request.method === "POST") {
+  const deliveryCheck = pathname === "/api/jec/petitions/check-delivery";
+  if ((deliveryCheck || ["/api/jec/petitions/pdf", "/api/jec/petitions/submit"].includes(pathname)) && request.method === "POST") {
     try {
       const authContext = await getTenantIdForRequest(request);
       if (authContext.unauthorized) {
         sendJson(response, 401, { error: "authentication_required" });
         return true;
+      }
+      if (deliveryCheck) {
+        requireLawyer(authContext.user);
+        if (request.headers["sec-fetch-site"]==="cross-site" || !request.headers.origin ||
+            new URL(request.headers.origin).host !== request.headers.host) {
+          sendJson(response,403,{error:"same_origin_required"});
+          return true;
+        }
       }
       if (pathname.endsWith("/submit") && (!authContext.user || !pool || !dbReady)) {
         sendJson(response, authContext.user ? 503 : 401, { message: "Entre na Audita e tente novamente quando a fila estiver disponível. A solicitação ainda não foi enviada." });
@@ -5218,13 +5264,15 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       let { contract, caseData } = await resolveItauSubmission(body, authContext);
+      const legalProvider = authContext.user ? await itauProvider(contract) : undefined;
+      requireCurrentTerms(body, contract, legalProvider);
       if (!caseData.cardAudit && sources.length > 20) {
         sendJson(response,413,{message:"Envie no máximo 20 documentos de origem."});
         return true;
       }
       const calculation = await buildJecPetitionCalculation(caseData);
       let prepared = prepareJecPetition({
-        caseData,
+        caseData, legalProvider,
         contractMode: contract?.mode ?? "success",
         calculation,
         claimant: body.claimant || {},
@@ -5249,11 +5297,21 @@ async function handleApi(request, response, pathname) {
         sendJson(response, 422, { message: "Anexe os extratos ou faturas utilizados na análise para encaminhar o conjunto completo ao advogado." });
         return true;
       }
-      validatePowerOfAttorneyAcceptance({
-        contract,
-        claimant: prepared.claimant,
-        powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance,
-      });
+      if (deliveryCheck) {
+        if (!caseData.cardAudit || caseData.issuer!=="Mercado Pago" || body.powerOfAttorneyAcceptance ||
+            String(legalProvider?.lawyerUserId)!==String(authContext.user.id) ||
+            caseData.sourceHashes?.length!==1 ||
+            caseData.sourceHashes[0]!=="cae41797f5c5506fbc179ce4142b0dc977da2e0dc2da896bb6a4e11d2e9c7b9e") {
+          sendJson(response,403,{error:"demo_invoices_required"});
+          return true;
+        }
+      } else {
+        validatePowerOfAttorneyAcceptance({
+          contract,
+          claimant: prepared.claimant,
+          powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance,
+        });
+      }
       let basePdf;
       if (caseData.cardAudit) {
         if (sources.length !== caseData.sourceHashes.length ||
@@ -5280,7 +5338,7 @@ async function handleApi(request, response, pathname) {
           },
         };
         prepared = prepareJecPetition({
-          caseData,
+          caseData, legalProvider,
           contractMode: contract?.mode ?? "success",
           calculation,
           claimant: body.claimant || {},
@@ -5292,11 +5350,14 @@ async function handleApi(request, response, pathname) {
       const pdf = Buffer.from(
         await appendJecPetitionAttachments(basePdf, attachments),
       );
-      if (pathname.endsWith("/submit")) {
-        const acceptance = buildPowerOfAttorneyAcceptanceRecord(request, body, authContext,
-          validatePowerOfAttorneyAcceptance({ contract, claimant: prepared.claimant, powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance }));
-        const powerOfAttorney = Buffer.from(await createPowerOfAttorneyPdf({ claimant: prepared.claimant, acceptance }));
-        const agreement = Buffer.from(await createLegalServicesAgreementPdf({ claimant: prepared.claimant, acceptance }));
+      if (deliveryCheck || pathname.endsWith("/submit")) {
+        const acceptance = deliveryCheck ? {} : buildPowerOfAttorneyAcceptanceRecord(request, body, authContext,
+          validatePowerOfAttorneyAcceptance({ contract, claimant: prepared.claimant, powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance }), legalProvider);
+        const document = {claimant:prepared.claimant,acceptance,legalProvider,report:contractReport(caseData,prepared)};
+        const {powerOfAttorney,agreement}=deliveryCheck ? await createUnsignedPreview(document) : {
+          powerOfAttorney:Buffer.from(await createPowerOfAttorneyPdf(document)),
+          agreement:Buffer.from(await createLegalServicesAgreementPdf(document)),
+        };
         const key = JSON.stringify([body.caseIds || body.caseData || {}, body.caseId || "", prepared.claimant.document]);
         const report = prepared.calculationReport;
         const analysisSummary = {
@@ -5314,19 +5375,18 @@ async function handleApi(request, response, pathname) {
         };
         if (caseData.cardAudit) {
           const audit = caseData.cardAudit;
-          analysisSummary.values = audit.totals;
-          analysisSummary.items = audit.items;
-          analysisSummary.issuer = caseData.issuer;
-          analysisSummary.period = [audit.invoices[0],audit.invoices.at(-1)].map(i=>i.month.split("-").reverse().join("/")).join(" a ");
-          analysisSummary.invoiceCount = audit.invoiceCount;
-          analysisSummary.missingMonths = audit.missingMonths || [];
-          analysisSummary.pendingCount = audit.operations.filter(op => op.pending).length;
-          analysisSummary.disputedCount = audit.fees.filter(f => f.included).length;
+          Object.assign(analysisSummary,cardSummary(audit));
           prepared.claimant.module = "card";
           prepared.claimant.moduleLabel = "Cobranças indevidas · " + caseData.issuer;
         }
-        const job = await lawyerQueue.submit(authContext.user, { key, claimant: { ...prepared.claimant, analysisSummary },
-          acceptance, documents: { report: pdf, powerOfAttorney, agreement }, sources });
+        const packet={key,legalProvider,claimant:{...prepared.claimant,analysisSummary,...(legalProvider && {lawyerUserId:legalProvider.lawyerUserId})},
+          documents:{report:pdf,powerOfAttorney,agreement},sources};
+        if (deliveryCheck) {
+          response.setHeader("cache-control","private, no-store");
+          sendJson(response,200,await checkCardDelivery({pool,profileEncryptionKey},authContext.user,packet));
+          return true;
+        }
+        const job = await lawyerQueue.submit(authContext.user, {...packet,acceptance});
         sendJson(response, 200, { job });
         return true;
       }
@@ -6242,9 +6302,10 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       const rates = parsed.operations.length ? await fetchCardRates() : {};
-      const issuer = files.some(pages=>pages.some(p=>/app mercado pago|cart[aã]o de cr[eé]dito mercado pago|fatura (?:do )?mercado pago/i.test(p))) ? "Mercado Pago" : "Cartão de crédito";
+      const issuer = identifyCardIssuer(files);
       const audit = calculateCardAudit(parsed,body.selected,rates);
       audit.issuer = issuer;
+      audit.creditPartner = issuer === "Mercado Pago" && files.some(pages=>pages.some(p=>/mercado cr[eé]dito\s+sociedade de cr[eé]dito,?\s+financiamento e investimento/i.test(p)));
       if (!audit.fees.length && !audit.operations.length) {
         sendJson(response,422,{message:"Não localizei tarifas ou encargos datados. Confira o arquivo ou envie as faturas detalhadas em PDF com texto."});
         return true;
@@ -6262,7 +6323,7 @@ async function handleApi(request, response, pathname) {
     } catch (error) {
       const large = ["BODY_TOO_LARGE","JEC_PDF_ATTACHMENT_TOO_LARGE"].includes(error.code);
       sendJson(response,large ? 413 : 422,{message:large ? "Envie até 12 MB por arquivo e 25 MB no total." :
-        error.message==="multiple_cards" ? "Há totais diferentes para o mesmo mês. Envie um cartão por vez." :
+        error.message==="multiple_cards" || error.code==="multiple_cards" ? "Há emissores ou faturas incompatíveis. Envie um cartão por vez." :
         error.message==="stale_selection" ? "Os lançamentos mudaram. Analise novamente os arquivos." :
         "Não foi possível concluir a leitura. Confira se os PDFs têm texto e estão sem senha."});
     }

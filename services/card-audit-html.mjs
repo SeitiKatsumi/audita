@@ -10,22 +10,24 @@ const charges = ["interest", "fine", "late", "iof"];
 const chargeHeaders = "<th>Juros</th><th>Multa</th><th>Mora</th><th>IOF</th>";
 const chargeCells = row => charges.map(key => `<td>${amount(row[key])}</td>`).join("");
 
-function feeTable(rows, title, included=false) {
+function feeTable(rows, title, included=false, singleIof=false) {
   if (!rows.length) return "";
   return `<h3>${title} (${rows.length})</h3>
-    <table><thead><tr><th>Lançamento e origem</th><th>Valor</th>${chargeHeaders}${included ? "<th>Simples</th><th>Dobro</th>" : ""}</tr></thead>
+    <table><thead><tr><th>Lançamento e origem</th><th>Valor</th>${chargeHeaders}${included ? "<th>Simples</th><th>Principal</th>" : ""}</tr></thead>
     <tbody>${rows.map(row => `<tr><td>${escape(row.label)}
       <small>Fatura de ${date(row.month)} · ${date(row.date)}<br>${source(row)}</small>${row.pending ? `<small>${escape(row.pending)}</small>` : ''}</td>
-      <td>${amount(row.amount)}</td>${chargeCells(row)}${included ? scenarioCells(["amount",...charges].reduce((s,k)=>s+Math.round(row[k]*100),0)/100) : ""}</tr>`).join("")}</tbody></table>`;
+      <td>${amount(row.amount)}</td>${chargeCells(row)}${included ? scenarioCells(["amount",...charges].reduce((s,k)=>s+Math.round(row[k]*100),0)/100, singleIof ? row.iof : 0) : ""}</tr>`).join("")}</tbody></table>`;
 }
 
-function scenarioCells(value) {
-  return '<td>'+amount(value)+'</td><td>'+amount(Number.isFinite(value) ? 2*value : null)+'</td>';
+function scenarioCells(value, single=0) {
+  return '<td>'+amount(value)+'</td><td>'+amount(Number.isFinite(value) ? 2*value-single : null)+'</td>';
 }
 
 function operationTable(op, index) {
   const revolving = op.type === "revolving";
-  const rate = Number.isFinite(op.rate) ? `${amount(op.rate)}% ao mês` : "indisponível";
+  const rate = Number.isFinite(op.rate)
+    ? `${amount(op.rate)}% ao mês · ${amount(100*((1+op.rate/100)**12-1))}% ao ano equivalente` : "indisponível";
+  const criterion = {cap:"Teto sobre o valor original",rate:"Média do BCB e multa excedente",tie:"Excessos iguais, considerados uma única vez"}[op.criterion];
   return `<section>
     <h3>${index + 1}. ${revolving ? "Crédito rotativo" : "Parcelamento da fatura"} · ${date(op.month)}</h3>
     <p>BCB/SGS ${revolving ? 25477 : 25478} · Média de ${date(op.month)} · ${rate}<br>Juros estimados pela média · ${money(op.expected)}</p>
@@ -40,6 +42,7 @@ function operationTable(op, index) {
       <tbody><tr><td>${amount(op.principal)}</td><td>${amount(op.capExcess)}</td>
       <td>${amount(op.rateExcess)}</td>${scenarioCells(op.excess)}</tr></tbody>
     </table>
+    ${criterion ? `<p class="total">Critério aplicado · ${criterion}</p>` : ""}
     ${op.iofInferred ? '<p class="notice">IOF inferido por comparação com as parcelas de mesmo valor que identificam a coluna e por conciliação com o crédito original. Confirmar no contrato.</p>' : ''}
     ${op.pending ? `<p class="notice">${escape(op.pending)}</p>` : ""}
   </section>`;
@@ -47,6 +50,7 @@ function operationTable(op, index) {
 
 export function cardAuditHtml(audit, prepared) {
   const { invoices, fees, operations, warnings, totals } = audit;
+  const singleIof = audit.items?.some(i=>i.singleOnly);
   const selected = fees.filter(row => row.selected && row.included !== false);
   const excluded = fees.filter(row => row.selected && row.included === false);
   const byMonth = new Map();
@@ -90,21 +94,23 @@ export function cardAuditHtml(audit, prepared) {
     <p class="notice">Documento de apoio. O advogado deve conferir os dados, identificar o emissor e finalizar a petição antes do protocolo.</p>` : ""}
   ${!prepared && audit.issuer ? `<p><strong>${escape(audit.issuer)}</strong></p>` : ''}
   <p>Faturas analisadas (${escape(audit.invoiceCount)}) · Lançamentos considerados (${selected.length} de ${fees.length}) · Operações (${operations.length})</p>
-  <p>Valores nominais em reais. A seleção do titular e as diferenças calculadas precisam de confirmação documental. Nenhuma delas, por si só, comprova cobrança indevida.</p>
+  <p>Valores nominais em reais, sem atualização monetária. Conferir contratação, pagamentos e estornos antes de pedir restituição. Distinguir o que foi pago do que ainda está em aberto.</p>
   <h2>Valores para revisão da petição</h2>
   <p>${operations.filter(o=>o.excess!=null).length} de ${operations.length} operações com comparação concluída. Os valores pendentes não compõem a diferença pela taxa ou pelo teto.</p>
-  <p>Os cenários simples e em dobro são alternativos. Não some as duas colunas.</p>
-  <table><thead><tr><th>Verba</th><th>Simples</th><th>Em dobro</th></tr></thead>
-    <tbody>${audit.items ? audit.items.map(i=>scenario(escape(i.label),i.simple,i.double)).join("") : scenario("Tarifas e seguros selecionados", totals.fees) + `
+  <p>Os pedidos são alternativos. ${singleIof ? "O principal dobra as verbas materiais, exceto o IOF proporcional, reparado uma única vez. O subsidiário usa valores simples." : "Não some as duas colunas."}</p>
+  <table><thead><tr><th>Verba</th><th>Simples</th><th>Principal</th></tr></thead>
+    <tbody>${audit.items ? audit.items.map(i=>scenario(escape(i.label)+(i.singleOnly ? " · simples" : ""),i.simple,i.double)).join("") : scenario("Tarifas e seguros selecionados", totals.fees) + `
     ${scenario("Juros proporcionais", allocated("interest"))}
     ${scenario("Multa proporcional", allocated("fine"))}
     ${scenario("Mora proporcional", allocated("late"))}
     ${scenario("IOF proporcional", allocated("iof"))}
     ${scenario("Excessos das operações", totals.excess)}`}</tbody>
-    <tbody class="total">${scenario(totals.claim==null ? "Total parcial apurado" : "Total geral", totals.simple, totals.double)}</tbody>
+    <tbody class="total">${scenario("Subtotal material", totals.simple, totals.double)}
+    ${totals.projectedClaim!=null ? `${scenario("Dano moral sugerido", totals.moralDamages, totals.moralDamages)}
+    ${scenario(totals.claim==null ? "Projeção parcial" : "Total geral", totals.simple+totals.moralDamages, totals.projectedClaim)}` : ""}</tbody>
   </table>
-  <p><strong>Saldo incontroverso · ${money(totals.undisputed)}</strong><br>Saldo da última fatura após deduzir somente os valores contestados naquela fatura.</p>
-  <p><strong>Valor da causa para revisão · ${money(totals.claim)}</strong><br>O pedido principal usa o total em dobro. O simples é subsidiário. O saldo incontroverso não integra o pedido de restituição. ${totals.claim==null ? "Conferir as pendências antes de fixar o valor da causa." : ""}</p>
+  <p><strong>Valor da causa para revisão · ${money(totals.claim)}</strong><br>${totals.claim==null ? "Conferir as pendências antes de fixar o valor da causa." : "O pedido principal define o valor da causa."} Despesas com o laudo e outros prejuízos adicionais dependem de comprovantes e ficam fora da soma.</p>
+  <p><strong>Saldo incontroverso · ${money(totals.undisputed)}</strong><br>Saldo da última fatura após deduzir os valores contestados nela. Fica fora do pedido de restituição.</p>
   ${warnings.length ? `<h2>Pontos a conferir</h2><ul>${warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>` : ""}
   <h2>Conferência por fatura</h2>
   <p>Valores em reais. Ao lado de cada fatura aparecem as cobranças consideradas e os encargos proporcionais atribuídos a elas. O traço indica dado ausente ou critério não aplicável.</p>
@@ -120,13 +126,13 @@ export function cardAuditHtml(audit, prepared) {
   </table>
   <h2>Tarifas e seguros</h2>
   ${fees.length ? `<p>O rateio usa a proporção de cada lançamento sobre o total positivo da fatura de origem. Só os itens selecionados entram nos cenários. Seus encargos proporcionais somam ${money(totals.allocated)}.</p>` : "<p>Nenhuma tarifa ou seguro identificado.</p>"}
-  ${feeTable(selected, "Considerados no cálculo", true)}
+  ${feeTable(selected, "Considerados no cálculo", true, singleIof)}
   ${feeTable(excluded, "Marcados com pendência · fora dos totais")}
   ${feeTable(fees.filter(row => !row.selected), "Não selecionados · fora dos totais")}
   <h2>Operações de crédito</h2>
   ${operations.length ? `<p>As linhas de cada fatura mostram valores brutos. O valor original e os encargos líquidos excluem as parcelas já atribuídas aos itens selecionados.</p>
   <p>A comparação usa a média mensal para pessoas físicas do Banco Central no mês de origem. O <a href="https://www.bcb.gov.br/meubc/faqs/p/limitacao-dos-juros-e-encargos-financeiros-no-saldo-devedor-da-fatura-do-cartao">teto de juros e encargos</a> considera o valor original da dívida para operações iniciadas a partir de 03/01/2024. Por operação, entra apenas o maior excesso apurado entre os dois critérios.</p>
-  <p>A simulação do rotativo parte do saldo no vencimento e abate os pagamentos por data, com taxa equivalente em base de 30 dias. O parcelamento considera o saldo antes da amortização de cada parcela. A comparação inclui a parcela da multa acima de 2% da prestação em atraso. O IOF aparece à parte do teto. A média de mercado serve para triagem.</p>
+  <p>A simulação do rotativo parte do saldo no vencimento e abate os pagamentos por data, com taxa equivalente em base de 30 dias. O parcelamento considera o saldo antes da amortização de cada parcela. A comparação inclui a parcela da multa acima de 2% da prestação em atraso. O IOF aparece à parte do teto. As taxas mostradas são referências do BCB para triagem. Conferir as taxas mensais e anuais contratadas, a capitalização pactuada e o custo efetivo total nos documentos da operação.</p>
   ${operations.map(operationTable).join("")}` : "<p>Nenhuma operação identificada.</p>"}
   </body></html>`;
 }

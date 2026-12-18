@@ -15,7 +15,11 @@ test('tarifas, serviços, assistências e seguros exigem seleção do titular',(
   const p=parseCardStatements([[txt,txt]]);
   assert.equal(p.fees.length,2);
   assert.equal(p.fees[0].date,'2024-12-12');
-  assert.equal(calculateCardAudit(p,[],{}).totals.simple,0);
+  const unselected=calculateCardAudit(p,[],{}).totals;
+  assert.equal(unselected.simple,0);
+  assert.equal(unselected.moralDamages,0);
+  assert.equal(unselected.projectedClaim,null);
+  assert.equal(unselected.claim,null);
   assert.equal(calculateCardAudit(p,[p.fees[1].id],{}).totals.simple,10);
   assert.throws(()=>calculateCardAudit(p,['invalid'],{}),/stale_selection/);
 });
@@ -31,16 +35,47 @@ test('rateia uma vez, compara juros, multa e teto por operação, sem somar os e
   assert.equal(op.original,100);
   assert.deepEqual(op.deducted,{interest:11,fine:.4,late:.2,iof:.1});
   assert.equal(op.fineExcess,1.8);
-  assert.equal(audit.items.reduce((sum,i)=>sum+Math.round(i.double*100),0),22700);
-  assert.match(cardAuditHtml(audit),/Rateio a deduzir/);
+  assert.equal(audit.items.reduce((sum,i)=>sum+Math.round(i.double*100),0),22690);
+  assert.deepEqual(audit.items.filter(i=>i.singleOnly),[{label:'IOF proporcional',simple:.1,double:.1,singleOnly:true}]);
+  const html=cardAuditHtml(audit);
+  assert.match(html,/Rateio a deduzir/);
+  assert.match(html,/IOF proporcional · simples<\/td><td>0,10<\/td><td>0,10/);
+  assert.match(html,/21,70<\/td><td>43,30/);
+  assert.match(html,/Projeção parcial<\/td><td>4\.513,50<\/td><td>4\.626,90/);
+  assert.match(html,/Valor da causa para revisão · Pendente/);
+  assert.match(html,/10,00% ao mês · 213,84% ao ano equivalente/);
+  assert.match(html,/Critério aplicado · Média do BCB e multa excedente/);
   assert.equal(op.capExcess,14.4);
   assert.equal(op.rateExcess,91.8);
   assert.equal(op.excess,91.8);
   assert.equal(audit.totals.allocated,11.7);
   assert.equal(audit.totals.simple,113.5);
-  assert.equal(audit.totals.double,227);
+  assert.equal(audit.totals.double,226.9);
+  assert.equal(audit.totals.iof,.1);
+  assert.equal(audit.totals.moralDamages,4400);
+  assert.equal(audit.totals.projectedClaim,4626.9);
   assert.equal(audit.totals.claim,null);
   assert.equal(calculateCardAudit(p,[],{}).operations[0].excess,null);
+});
+
+test('IOF simples por tarifa, critério por operação e dano moral único no total',()=>{
+  const parsed=parseCardStatements([[
+    'Vencimento: 10/04/2025\nTotal a pagar R$ 100,00\n06/04Tarifa de saque R$ 5,00\n07/04Seguro R$ 5,00',
+    'Vencimento: 10/05/2025\nTotal a pagar R$ 300,00\n10/04Saldo financiado rotativo 30 dias R$ 100,00\n08/05Juros do rotativo R$ 110,00\n08/05IOF rotativo R$ 0,50',
+    'Vencimento: 10/06/2025\nTotal a pagar R$ 45,00'
+  ]]);
+  for(const [rate,criterion] of [[110,'cap'],[100,'tie']]) {
+    const a=calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{revolving:{'2025-04':rate}});
+    assert.equal(a.operations[0].criterion,criterion);
+    assert.equal(a.totals.excess,9);
+    assert.equal(a.totals.iof,.05);
+    assert.equal(a.totals.double,60.05);
+    assert.equal(a.totals.claim,4460.05);
+    assert.equal(a.totals.undisputed,45);
+    const html=cardAuditHtml(a);
+    assert.match(html,/10,53<\/td><td>21,03/);
+    assert.match(html,/10,52<\/td><td>21,02/);
+  }
 });
 
 test('parcelas com quadro ativo, sem confundir proposta, abatimento ou parcela faltante',()=>{
@@ -52,7 +87,10 @@ test('parcelas com quadro ativo, sem confundir proposta, abatimento ou parcela f
   const a=calculateCardAudit(parseCardStatements(files),[],rates);
   assert.equal(a.operations[0].expected,15);
   assert.equal(a.totals.excess,15);
-  assert.equal(a.totals.claim,30);
+  assert.equal(a.totals.double,30);
+  assert.equal(a.totals.claim,4430);
+  assert.equal(a.totals.projectedClaim,a.totals.claim);
+  assert.match(cardAuditHtml(a),/Valor da causa para revisão · R\$ 4\.430,00/);
   assert.equal(a.totals.undisputed,85);
   assert.match(cardAuditHtml(a),/25478/);
   files[0].splice(2,1);
