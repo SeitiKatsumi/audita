@@ -343,10 +343,10 @@ function cardReview(c, canRegister) {
     ${saved ? `<p class="lawyer-protocol-number" role="status">Petição v${escape(saved.revision)} · Valor confirmado de ${money(saved.caseValue)}</p>` : ''}
     ${canRegister ? `<details ${saved ? '' : 'open'}>
       <summary>${saved ? 'Adicionar versão revisada' : 'Anexar a petição inicial'}</summary>
-      <p>Confira a instituição, a representação, os cálculos e os pedidos. Anexe a peça deste caso. A extensão usará o valor informado abaixo e a versão mais recente.</p>
+      <p>Baixe a minuta editável na lista de documentos. Confira a instituição, a representação, os cálculos e os pedidos. Anexe a peça deste caso. A extensão usará o valor informado abaixo e a versão mais recente.</p>
       <form class="protocol" data-card-petition="${escape(c.id)}" data-revision="${escape(saved?.revision || 0)}">
         <label>Petição revisada em PDF · até 12 MB<input name="petition" type="file" required accept=".pdf,application/pdf"></label>
-        <label>Valor da causa na petição (R$)<input name="value" type="text" inputmode="decimal" required maxlength="19" placeholder="Ex. 1.234,56" autocomplete="off"></label>
+        <label>Valor da causa na petição (R$)<input name="value" type="text" inputmode="decimal" required maxlength="19" value="${Number.isFinite(saved?.caseValue ?? totals.claim) ? (saved?.caseValue ?? totals.claim).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}) : ''}" placeholder="Ex. 1.234,56" autocomplete="off"></label>
         <button type="submit" class="lawyer-button lawyer-primary">Salvar para a extensão</button>
         <span role="status"></span>
       </form>
@@ -377,6 +377,9 @@ function itauDetail(c) {
 
   const card = c.service === 'card';
   const documents = [
+    ...(card && c.mine && c.status === 'claimed' && user.role === 'lawyer' && Number.isFinite(c.card_summary?.values?.simple) ? [
+      { key:'draft', name:'Minuta da petição inicial', description:'Word editável (.rtf) · Confira as partes, os pagamentos e os campos entre colchetes.' },
+    ] : []),
     ...(card && c.card_petition ? [
       { key:'petition', name:'Petição inicial revisada', description:'PDF original do advogado', pdf:true },
       { key:'audit', name:'Laudo do cartão, faturas e anexos', description:'Documentos do titular', pdf:true },

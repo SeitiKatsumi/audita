@@ -164,13 +164,20 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   await queue.claim(winner, debt.id);
   assert.deepEqual(await queue.filingFields(winner, debt.id), { ...fields, caseValue: null });
 
-  const card = await queue.submit(client, { ...input, key: "card", claimant: { ...input.claimant, module: "card" } });
+  const cardSummary = {...analysisSummary,issuer:"Mercado Pago",invoiceCount:2,values:{simple:162.6,double:325.2,claim:325.2,undisputed:80}};
+  const card = await queue.submit(client, { ...input, key: "card", claimant: { ...input.claimant, module: "card",analysisSummary:cardSummary } });
+  await assert.rejects(queue.document(winner,card.id,"draft"),{status:404});
   const piece = await PDFDocument.create();
   piece.addPage([400, 500]);
   const initial = { bytes:Buffer.from(await piece.save()), revision:0, value:"325.20" };
   const save = (who, changes = {}) => queue.saveCardPetition(who, card.id, {...initial,...changes});
   await assert.rejects(save(winner), {status:409});
   await queue.claim(winner,card.id);
+  await assert.rejects(queue.document(loser,card.id,"draft"),{status:404});
+  await assert.rejects(queue.document(client,card.id,"draft"),{status:403});
+  const draft=await queue.document(winner,card.id,"draft");
+  assert.equal(draft.type,"application/rtf");
+  for (const field of ["Mercado Pago","Cliente","325,20","162,60","80,00"]) assert.ok(draft.bytes.includes(field));
   await assert.rejects(save(client), {status:403});
   await assert.rejects(save(loser), {status:409});
   await assert.rejects(save(winner,{bytes:Buffer.from("%PDF-not-valid")}), {status:422});
@@ -186,7 +193,7 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   const cardListing = (await queue.list(winner)).find(item=>item.id===card.id);
   assert.equal(cardListing.card_petition.revision,1);
   assert.equal(cardListing.card_petition.caseValue,325.2);
-  assert.deepEqual(cardListing.card_summary,analysisSummary);
+  assert.deepEqual(cardListing.card_summary,cardSummary);
   const packet=await PDFDocument.load((await queue.document(winner,card.id,"report")).bytes);
   assert.equal(packet.getPageCount(),4);
   assert.equal(packet.getPage(0).getWidth(),400);

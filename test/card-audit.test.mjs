@@ -28,6 +28,11 @@ test('rateia uma vez, compara juros, multa e teto por operação, sem somar os e
   const audit=calculateCardAudit(p,[p.fees[0].id],{revolving:{'2025-04':10}});
   const op=audit.operations[0];
   assert.equal(op.principal,90);
+  assert.equal(op.original,100);
+  assert.deepEqual(op.deducted,{interest:11,fine:.4,late:.2,iof:.1});
+  assert.equal(op.fineExcess,1.8);
+  assert.equal(audit.items.reduce((sum,i)=>sum+Math.round(i.double*100),0),22700);
+  assert.match(cardAuditHtml(audit),/Rateio a deduzir/);
   assert.equal(op.capExcess,14.4);
   assert.equal(op.rateExcess,91.8);
   assert.equal(op.excess,91.8);

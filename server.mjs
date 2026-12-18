@@ -3459,7 +3459,7 @@ async function handleApi(request, response, pathname) {
         sendJson(response, 200, { fields: await lawyerQueue.filingFields(user, filing[1]) });
         return true;
       }
-      const match = pathname.match(/^\/api\/advogados\/jobs\/([0-9a-f-]{36})\/(claim|complete|card-petition|documents\/(report|powerOfAttorney|agreement|petition|audit|source-\d+))$/i);
+      const match = pathname.match(/^\/api\/advogados\/jobs\/([0-9a-f-]{36})\/(claim|complete|card-petition|documents\/(report|powerOfAttorney|agreement|petition|draft|audit|source-\d+))$/i);
       if (match && request.method === "POST" && ["claim", "complete", "card-petition"].includes(match[2])) {
         const origin = request.headers.origin;
         if (origin && new URL(origin).host !== request.headers.host) {
@@ -5285,6 +5285,9 @@ async function handleApi(request, response, pathname) {
         if (caseData.cardAudit) {
           const audit = caseData.cardAudit;
           analysisSummary.values = audit.totals;
+          analysisSummary.items = audit.items;
+          analysisSummary.issuer = caseData.issuer;
+          analysisSummary.period = [audit.invoices[0],audit.invoices.at(-1)].map(i=>i.month.split("-").reverse().join("/")).join(" a ");
           analysisSummary.invoiceCount = audit.invoiceCount;
           analysisSummary.missingMonths = audit.missingMonths || [];
           analysisSummary.pendingCount = audit.operations.filter(op => op.pending).length;

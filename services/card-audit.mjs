@@ -316,15 +316,26 @@ export function calculateCardAudit(parsed, selected, rates) {
       ? Math.max(0,net.interest+net.late+net.fine-principal) : null;
     const expected=rate && periods.length && principal!=null && !noBase
       ? periods.reduce((s,[balance,days])=>s+Math.round(balance*(1-share)*((1+rate/100)**(days/30)-1)),0) : null;
-    const rateExcess=expected==null ? null : Math.max(0,net.interest-expected)+Math.max(0,net.fine-Math.round(principal*.02));
+    const fineExcess=principal==null || noBase ? null : Math.max(0,net.fine-Math.round(principal*.02));
+    const rateExcess=expected==null ? null : Math.max(0,net.interest-expected)+fineExcess;
     const excess=issues.size ? null : Math.max(capExcess??0,rateExcess??0);
-    return {type,month,principal:money(principal),...amounts(net),rate,expected:money(expected),iofInferred:entries.some(e=>e.iofInferred),
+    return {type,month,original:money(base),deducted:amounts(Object.fromEntries(fields.map(k=>[k,raw[k]-net[k]]))),
+      fineExcess:money(fineExcess),principal:money(principal),...amounts(net),rate,expected:money(expected),iofInferred:entries.some(e=>e.iofInferred),
       capExcess:money(capExcess),rateExcess:money(rateExcess),excess:money(excess),pending:[...issues].join('. '),
       entries:entries.map(e=>({...e,...amounts(e),amount:money(e.amount)}))};
   }).sort((a,b)=>a.month.localeCompare(b.month));
   const latest=months.at(-1), last=invoices.get(latest);
   const allocated=fields.reduce((s,k)=>s+sum(marked,k),0);
-  const excess=Math.round(sum(results,'excess')*100);
+  const byType=type=>results.filter(o=>o.type===type).reduce((total,o)=>total+Math.round((o.excess??0)*100),0);
+  const revolving=byType('revolving'), installment=byType('installment');
+  const excess=revolving+installment;
+  const insurance=sum(marked.filter(f=>/\b(seg|seguros?|prestamista|protecao|protegida?|protegido|assistencia|perda e roubo|acidentes pessoais)\b/.test(normalize(f.label))),'amount');
+  const items=[
+    ['Seguros e proteções',insurance],['Tarifas e serviços',sum(marked,'amount')-insurance],
+    ['Juros proporcionais',sum(marked,'interest')],['Multa proporcional',sum(marked,'fine')],
+    ['Mora proporcional',sum(marked,'late')],['IOF proporcional',sum(marked,'iof')],
+    ['Excesso do rotativo',revolving],['Excesso do parcelamento',installment]
+  ].map(([label,value])=>({label,simple:money(value),double:money(2*value)}));
   const simple=sum(marked,'amount')+allocated+excess;
   const pending=results.some(o=>o.pending);
   const lastFees=sum(marked.filter(f=>f.month===latest),'amount');
@@ -334,7 +345,7 @@ export function calculateCardAudit(parsed, selected, rates) {
   const undisputed=!warnings.size && last?.total>0 && last.total>=lastFees && !last.credit &&
     !results.some(o=>o.entries.some(e=>e.month===latest)&&(o.excess||marked.some(f=>f.month===o.month)))
     ? money(last.total-lastFees) : null;
-  return {invoiceCount:months.length,missingMonths:missing,invoices:months.map(month=>{
+  return {items,invoiceCount:months.length,missingMonths:missing,invoices:months.map(month=>{
       const inv=invoices.get(month);
       return {month,due:inv.due,total:money(inv.total),credit:!!inv.credit,available:!!(inv.due && inv.total && !inv.uncertain)};
     }),

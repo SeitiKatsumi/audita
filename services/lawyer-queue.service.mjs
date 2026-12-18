@@ -1,3 +1,4 @@
+import { cardPetition } from "./card-petition.mjs";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { sealIr, openIr } from "./ir-exemption-domain.mjs";
@@ -273,6 +274,14 @@ export function createLawyerQueueService({ getDb }) {
 
   async function document(user, id, name) {
     requireLawyerPanelAccess(user);
+    if (name === "draft") {
+      requireLawyer(user);
+      const {rows} = await db().query(`SELECT claimant FROM audita_lawyer_jobs
+        WHERE id=$1 AND lawyer_id=$2 AND claimant->>'module'='card' AND status='claimed'`, [id,user.id]);
+      const claimant=rows[0]?.claimant;
+      if (!Number.isFinite(claimant?.analysisSummary?.values?.simple)) throw queueError(404, "Minuta indisponível para este atendimento.");
+      return {bytes:cardPetition(claimant),name:"minuta-cartao.rtf",type:"application/rtf"};
+    }
     const params = [...reviewParams(user), id];
     const columns = { report: "report_pdf", powerOfAttorney: "power_of_attorney_pdf", agreement: "agreement_pdf" };
     if (/^source-\d+$/.test(name)) {

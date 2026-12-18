@@ -10,13 +10,17 @@ const charges = ["interest", "fine", "late", "iof"];
 const chargeHeaders = "<th>Juros</th><th>Multa</th><th>Mora</th><th>IOF</th>";
 const chargeCells = row => charges.map(key => `<td>${amount(row[key])}</td>`).join("");
 
-function feeTable(rows, title) {
+function feeTable(rows, title, included=false) {
   if (!rows.length) return "";
   return `<h3>${title} (${rows.length})</h3>
-    <table><thead><tr><th>Lançamento e origem</th><th>Valor</th>${chargeHeaders}</tr></thead>
+    <table><thead><tr><th>Lançamento e origem</th><th>Valor</th>${chargeHeaders}${included ? "<th>Simples</th><th>Dobro</th>" : ""}</tr></thead>
     <tbody>${rows.map(row => `<tr><td>${escape(row.label)}
       <small>Fatura de ${date(row.month)} · ${date(row.date)}<br>${source(row)}</small>${row.pending ? `<small>${escape(row.pending)}</small>` : ''}</td>
-      <td>${amount(row.amount)}</td>${chargeCells(row)}</tr>`).join("")}</tbody></table>`;
+      <td>${amount(row.amount)}</td>${chargeCells(row)}${included ? scenarioCells(["amount",...charges].reduce((s,k)=>s+Math.round(row[k]*100),0)/100) : ""}</tr>`).join("")}</tbody></table>`;
+}
+
+function scenarioCells(value) {
+  return '<td>'+amount(value)+'</td><td>'+amount(Number.isFinite(value) ? 2*value : null)+'</td>';
 }
 
 function operationTable(op, index) {
@@ -28,11 +32,13 @@ function operationTable(op, index) {
     <table><thead><tr><th>Fatura e origem</th>${chargeHeaders}</tr></thead>
       <tbody>${op.entries.map(entry => `<tr><td>${date(entry.month)}${entry.part ? " · " + escape(entry.part) : ""}
         <small>${source(entry)}${entry.iofInferred ? ' · IOF inferido' : ''}${entry.amount ? ' · Parcela ' + money(entry.amount) : ''}</small></td>${chargeCells(entry)}</tr>`).join("")}
+        ${op.deducted ? `<tr><td>Rateio a deduzir</td>${chargeCells(op.deducted)}</tr>` : ""}
         <tr class="total"><td>Encargos líquidos</td>${chargeCells(op)}</tr></tbody>
     </table>
-    <table><thead><tr><th>Valor original líquido</th><th>Excesso pelo teto</th><th>Excesso pela taxa</th><th>Considerado</th></tr></thead>
+    <p>Principal bruto · ${money(op.original)}. Parcela retirada · ${money(op.principal==null ? null : op.original-op.principal)}.<br>Multa acima de 2% já incluída no critério da taxa · ${money(op.fineExcess)}.</p>
+    <table><thead><tr><th>Principal líquido</th><th>Excesso pelo teto</th><th>Excesso pela taxa</th><th>Simples</th><th>Em dobro</th></tr></thead>
       <tbody><tr><td>${amount(op.principal)}</td><td>${amount(op.capExcess)}</td>
-      <td>${amount(op.rateExcess)}</td><td><strong>${amount(op.excess)}</strong></td></tr></tbody>
+      <td>${amount(op.rateExcess)}</td>${scenarioCells(op.excess)}</tr></tbody>
     </table>
     ${op.iofInferred ? '<p class="notice">IOF inferido por comparação com as parcelas de mesmo valor que identificam a coluna e por conciliação com o crédito original. Confirmar no contrato.</p>' : ''}
     ${op.pending ? `<p class="notice">${escape(op.pending)}</p>` : ""}
@@ -49,6 +55,7 @@ export function cardAuditHtml(audit, prepared) {
     for (const k of ['amount',...charges]) row[k] += Math.round(fee[k] * 100);
     byMonth.set(fee.month,row);
   }
+  selected.sort((a,b)=>a.month.localeCompare(b.month) || a.date.localeCompare(b.date));
   const scenario = (label, value, doubled = Number.isFinite(value) ? value * 2 : null) =>
     `<tr><td>${label}</td><td>${amount(value)}</td><td>${amount(doubled)}</td></tr>`;
   const allocated = key => selected.reduce((sum, row) => sum + Math.round(row[key] * 100), 0) / 100;
@@ -77,7 +84,7 @@ export function cardAuditHtml(audit, prepared) {
     a { color:inherit }
   </style></head><body>
   <div class="brand">AUDITA · RELATÓRIO TÉCNICO</div>
-  <h1>Conferência de faturas de cartão</h1>
+  <h1>Relatório de Auditoria · Faturas de cartão</h1>
   ${prepared ? `<p><strong>${escape(prepared.issuer)} · ${escape(prepared.claimant.fullName)}</strong><br>
     ${escape(prepared.claimant.city)} / ${escape(prepared.claimant.uf)} · ${escape(prepared.claimant.judicialDistrict || prepared.claimant.city)}</p>
     <p class="notice">Documento de apoio. O advogado deve conferir os dados, identificar o emissor e finalizar a petição antes do protocolo.</p>` : ""}
@@ -88,16 +95,16 @@ export function cardAuditHtml(audit, prepared) {
   <p>${operations.filter(o=>o.excess!=null).length} de ${operations.length} operações com comparação concluída. Os valores pendentes não compõem a diferença pela taxa ou pelo teto.</p>
   <p>Os cenários simples e em dobro são alternativos. Não some as duas colunas.</p>
   <table><thead><tr><th>Verba</th><th>Simples</th><th>Em dobro</th></tr></thead>
-    <tbody>${scenario("Tarifas e seguros selecionados", totals.fees)}
+    <tbody>${audit.items ? audit.items.map(i=>scenario(escape(i.label),i.simple,i.double)).join("") : scenario("Tarifas e seguros selecionados", totals.fees) + `
     ${scenario("Juros proporcionais", allocated("interest"))}
     ${scenario("Multa proporcional", allocated("fine"))}
     ${scenario("Mora proporcional", allocated("late"))}
     ${scenario("IOF proporcional", allocated("iof"))}
-    ${scenario("Excessos das operações", totals.excess)}</tbody>
-    <tbody class="total">${scenario("Total nominal", totals.simple, totals.double)}</tbody>
+    ${scenario("Excessos das operações", totals.excess)}`}</tbody>
+    <tbody class="total">${scenario(totals.claim==null ? "Total parcial apurado" : "Total geral", totals.simple, totals.double)}</tbody>
   </table>
   <p><strong>Saldo incontroverso · ${money(totals.undisputed)}</strong><br>Saldo da última fatura após deduzir somente os valores contestados naquela fatura.</p>
-  <p><strong>Valor da causa para revisão · ${money(totals.claim)}</strong><br>Simulação pelo cenário em dobro, sem incluir automaticamente dano moral.</p>
+  <p><strong>Valor da causa para revisão · ${money(totals.claim)}</strong><br>O pedido principal usa o total em dobro. O simples é subsidiário. O saldo incontroverso não integra o pedido de restituição. ${totals.claim==null ? "Conferir as pendências antes de fixar o valor da causa." : ""}</p>
   ${warnings.length ? `<h2>Pontos a conferir</h2><ul>${warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>` : ""}
   <h2>Conferência por fatura</h2>
   <p>Valores em reais. Ao lado de cada fatura aparecem as cobranças consideradas e os encargos proporcionais atribuídos a elas. O traço indica dado ausente ou critério não aplicável.</p>
@@ -113,7 +120,7 @@ export function cardAuditHtml(audit, prepared) {
   </table>
   <h2>Tarifas e seguros</h2>
   ${fees.length ? `<p>O rateio usa a proporção de cada lançamento sobre o total positivo da fatura de origem. Só os itens selecionados entram nos cenários. Seus encargos proporcionais somam ${money(totals.allocated)}.</p>` : "<p>Nenhuma tarifa ou seguro identificado.</p>"}
-  ${feeTable(selected, "Considerados no cálculo")}
+  ${feeTable(selected, "Considerados no cálculo", true)}
   ${feeTable(excluded, "Marcados com pendência · fora dos totais")}
   ${feeTable(fees.filter(row => !row.selected), "Não selecionados · fora dos totais")}
   <h2>Operações de crédito</h2>
