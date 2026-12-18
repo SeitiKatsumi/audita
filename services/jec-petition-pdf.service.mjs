@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PDFDocument } from "pdf-lib";
+import { cardAuditHtml } from "./card-audit-html.mjs";
 import { chromium } from "playwright";
 
 export function resolveJecPdfBrowserExecutable({
@@ -677,6 +678,10 @@ export async function createJecPetitionPdf(
 export async function createItauReportPdf(calculationReport, { launch = launchJecPdfBrowser } = {}) {
   if (!calculationReport?.items?.length) throw new Error("itau_report_missing");
   return renderJecPdf(renderJecDocument({ calculationReport }), false, launch);
+}
+
+export function createCardReportPdf(audit, prepared) {
+  return renderJecPdf(cardAuditHtml(audit, prepared), false, launchJecPdfBrowser);
 }
 
 async function renderJecPdf(html, revision, launch) {

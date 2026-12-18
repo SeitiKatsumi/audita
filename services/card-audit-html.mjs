@@ -1,0 +1,108 @@
+const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+})[c]);
+const decimal = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const amount = value => Number.isFinite(value) ? decimal.format(value) : "—";
+const money = value => Number.isFinite(value) ? `R$ ${amount(value)}` : "Pendente";
+const date = iso => iso ? escape(iso).split("-").reverse().join("/") : "—";
+const source = row => `Arquivo ${escape(row.file)} · pág. ${escape(row.page)}`;
+const charges = ["interest", "fine", "late", "iof"];
+const chargeHeaders = "<th>Juros</th><th>Multa</th><th>Mora</th><th>IOF</th>";
+const chargeCells = row => charges.map(key => `<td>${amount(row[key])}</td>`).join("");
+
+function feeTable(rows, title) {
+  if (!rows.length) return "";
+  return `<h3>${title} (${rows.length})</h3>
+    <table><thead><tr><th>Lançamento e origem</th><th>Valor</th>${chargeHeaders}</tr></thead>
+    <tbody>${rows.map(row => `<tr><td>${escape(row.label)}
+      <small>Fatura de ${date(row.month)} · ${date(row.date)}<br>${source(row)}</small></td>
+      <td>${amount(row.amount)}</td>${chargeCells(row)}</tr>`).join("")}</tbody></table>`;
+}
+
+function operationTable(op, index) {
+  const revolving = op.type === "revolving";
+  const rate = Number.isFinite(op.rate) ? `${amount(op.rate)}% ao mês` : "indisponível";
+  return `<section>
+    <h3>${index + 1}. ${revolving ? "Crédito rotativo" : "Parcelamento da fatura"} · ${date(op.month)}</h3>
+    <p>BCB/SGS ${revolving ? 25477 : 25478} · Média de ${date(op.month)} · ${rate}<br>Juros estimados pela média · ${money(op.expected)}</p>
+    <table><thead><tr><th>Fatura e origem</th>${chargeHeaders}</tr></thead>
+      <tbody>${op.entries.map(entry => `<tr><td>${date(entry.month)}${entry.part ? " · " + escape(entry.part) : ""}
+        <small>${source(entry)}${entry.amount ? ' · Parcela ' + money(entry.amount) : ''}</small></td>${chargeCells(entry)}</tr>`).join("")}
+        <tr class="total"><td>Encargos líquidos</td>${chargeCells(op)}</tr></tbody>
+    </table>
+    <table><thead><tr><th>Valor original líquido</th><th>Excesso pelo teto</th><th>Excesso pela taxa</th><th>Considerado</th></tr></thead>
+      <tbody><tr><td>${amount(op.principal)}</td><td>${amount(op.capExcess)}</td>
+      <td>${amount(op.rateExcess)}</td><td><strong>${amount(op.excess)}</strong></td></tr></tbody>
+    </table>
+    ${op.pending ? `<p class="notice">${escape(op.pending)}</p>` : ""}
+  </section>`;
+}
+
+export function cardAuditHtml(audit, prepared) {
+  const { invoices, fees, operations, warnings, totals } = audit;
+  const selected = fees.filter(row => row.selected);
+  const scenario = (label, value, doubled = Number.isFinite(value) ? value * 2 : null) =>
+    `<tr><td>${label}</td><td>${amount(value)}</td><td>${amount(doubled)}</td></tr>`;
+  const allocated = key => selected.reduce((sum, row) => sum + Math.round(row[key] * 100), 0) / 100;
+  return `<!doctype html>
+  <html lang="pt-BR"><head><meta charset="utf-8"><title>Conferência de faturas de cartão</title>
+  <style>
+    @page { size: A4 }
+    body { margin:0; color:#192e3c; font:10.5pt/1.4 Arial,sans-serif; overflow-wrap:anywhere }
+    h1,h2,h3 { line-height:1.2; break-after:avoid; margin:14pt 0 6pt }
+    h1 { font-size:19pt; margin-top:4pt }
+    h2 { font-size:13pt; border-top:1pt solid #8eaaa9; padding-top:8pt }
+    h3 { font-size:11pt; color:#145e56 }
+    p,ul { margin:5pt 0 8pt; widows:2; orphans:2 }
+    ul { padding-left:15pt }
+    table { width:100%; border-collapse:collapse; font:9pt/1.3 Arial,sans-serif; font-variant-numeric:tabular-nums; margin-bottom:8pt }
+    th,td { padding:5pt 3pt; border-bottom:.6pt solid #c8d4d9; text-align:right; vertical-align:top }
+    th { color:#145e56; border-bottom:1pt solid #548884 }
+    td { white-space:nowrap }
+    th:first-child,td:first-child { text-align:left; white-space:normal }
+    small { display:block; color:#445f6c; font-size:8.5pt; margin-top:2pt }
+    thead { break-after:avoid }
+    tr,section { break-inside:avoid }
+    .total, .brand { font-weight:bold; color:#145e56 }
+    .brand { font-size:9pt; letter-spacing:1pt }
+    .notice { border-left:2pt solid #a16b26; padding-left:8pt }
+    a { color:inherit }
+  </style></head><body>
+  <div class="brand">AUDITA · RELATÓRIO TÉCNICO</div>
+  <h1>Conferência de faturas de cartão</h1>
+  ${prepared ? `<p><strong>${escape(prepared.issuer)} · ${escape(prepared.claimant.fullName)}</strong><br>
+    ${escape(prepared.claimant.city)} / ${escape(prepared.claimant.uf)} · ${escape(prepared.claimant.judicialDistrict || prepared.claimant.city)}</p>
+    <p class="notice">Documento de apoio. O advogado deve conferir os dados, identificar o emissor e finalizar a petição antes do protocolo.</p>` : ""}
+  <p>Faturas analisadas (${escape(audit.invoiceCount)}) · Lançamentos selecionados (${selected.length} de ${fees.length}) · Operações (${operations.length})</p>
+  <p>Valores nominais em reais. A seleção do titular e as diferenças calculadas precisam de confirmação documental. Nenhuma delas, por si só, comprova cobrança indevida.</p>
+  <h2>Valores para revisão da petição</h2>
+  <p>${operations.filter(o=>o.excess!=null).length} de ${operations.length} operações com comparação concluída. Os valores pendentes não compõem a diferença pela taxa ou pelo teto.</p>
+  <p>Os cenários simples e em dobro são alternativos. Não some as duas colunas.</p>
+  <table><thead><tr><th>Verba</th><th>Simples</th><th>Em dobro</th></tr></thead>
+    <tbody>${scenario("Tarifas e seguros selecionados", totals.fees)}
+    ${scenario("Juros proporcionais", allocated("interest"))}
+    ${scenario("Multa proporcional", allocated("fine"))}
+    ${scenario("Mora proporcional", allocated("late"))}
+    ${scenario("IOF proporcional", allocated("iof"))}
+    ${scenario("Excessos das operações", totals.excess)}</tbody>
+    <tbody class="total">${scenario("Total nominal", totals.simple, totals.double)}</tbody>
+  </table>
+  <p><strong>Saldo incontroverso · ${money(totals.undisputed)}</strong><br>Saldo da última fatura após deduzir somente os valores contestados naquela fatura.</p>
+  <p><strong>Valor da causa para revisão · ${money(totals.claim)}</strong><br>Simulação pelo cenário em dobro, sem incluir automaticamente dano moral.</p>
+  ${warnings.length ? `<h2>Pontos a conferir</h2><ul>${warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>` : ""}
+  <h2>Faturas de origem</h2>
+  <p>O traço indica dado ausente ou critério não aplicável. Os números dos arquivos seguem a ordem de envio.</p>
+  <table><thead><tr><th>Fatura</th><th>Total da fatura</th></tr></thead>
+    <tbody>${invoices.map(row => `<tr><td>${date(row.month)}</td><td>${amount(row.total)}</td></tr>`).join("")}</tbody>
+  </table>
+  <h2>Tarifas e seguros</h2>
+  ${fees.length ? `<p>O rateio usa a proporção de cada lançamento sobre o total positivo da fatura de origem. Só os itens selecionados entram nos cenários. Seus encargos proporcionais somam ${money(totals.allocated)}.</p>` : "<p>Nenhuma tarifa ou seguro identificado.</p>"}
+  ${feeTable(selected, "Selecionados para análise")}
+  ${feeTable(fees.filter(row => !row.selected), "Não selecionados · fora dos totais")}
+  <h2>Operações de crédito</h2>
+  ${operations.length ? `<p>As linhas de cada fatura mostram valores brutos. O valor original e os encargos líquidos excluem as parcelas já atribuídas aos itens selecionados.</p>
+  <p>A comparação usa a média mensal para pessoas físicas do Banco Central no mês de origem. O <a href="https://www.bcb.gov.br/meubc/faqs/p/limitacao-dos-juros-e-encargos-financeiros-no-saldo-devedor-da-fatura-do-cartao">teto de juros e encargos</a> considera o valor original da dívida para operações iniciadas a partir de 03/01/2024. Por operação, entra apenas o maior excesso apurado entre os dois critérios.</p>
+  <p>A simulação do rotativo parte do saldo no vencimento e abate os pagamentos por data, com taxa equivalente em base de 30 dias. O parcelamento considera o saldo antes da amortização de cada parcela. A comparação inclui a parcela da multa acima de 2% da prestação em atraso. O IOF aparece à parte do teto. A média de mercado serve para triagem.</p>
+  ${operations.map(operationTable).join("")}` : "<p>Nenhuma operação identificada.</p>"}
+  </body></html>`;
+}

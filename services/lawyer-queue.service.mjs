@@ -3,7 +3,7 @@ import { appendJecPetitionAttachments } from "./jec-petition-pdf.service.mjs";
 
 async function completeItauReport(row) {
   // Other modules own their report composition. Legacy Itaú jobs have no module.
-  if (row.claimant?.module && row.claimant.module !== "itau") return Buffer.from(row.pdf);
+  if (row.claimant?.module && !["itau","card"].includes(row.claimant.module)) return Buffer.from(row.pdf);
   if (!row.power_of_attorney_pdf?.length) throw queueError(422, "A procuração não está disponível neste atendimento. Solicite a conferência dos documentos.");
   const sources = row.source_documents || [];
   if (!Array.isArray(sources) || sources.some(source => !source?.base64)) {
@@ -78,9 +78,13 @@ export function createLawyerQueueService({ getDb }) {
       ) INSERT INTO audita_lawyer_jobs
       (tenant_id, user_id, submission_key, claimant, acceptance, report_pdf, power_of_attorney_pdf, agreement_pdf,
        source_documents, lawyer_id, status, claimed_at)
-      SELECT $1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9, destination.id,
-        CASE WHEN destination.id IS NULL THEN 'queued' ELSE 'claimed' END,
-        CASE WHEN destination.id IS NOT NULL THEN NOW() END FROM destination
+      SELECT $1,$2,$3,
+        CASE WHEN needs_claim AND destination.id IS NOT NULL
+          THEN $4::jsonb || jsonb_build_object('lawyerUserId', destination.id) ELSE $4::jsonb END,
+        $5,$6,$7,$8,$9, CASE WHEN NOT needs_claim THEN destination.id END,
+        CASE WHEN destination.id IS NULL OR needs_claim THEN 'queued' ELSE 'claimed' END,
+        CASE WHEN destination.id IS NOT NULL AND NOT needs_claim THEN NOW() END FROM destination
+        CROSS JOIN (SELECT COALESCE($4::jsonb->>'module'='card',false) AS needs_claim) route
       ON CONFLICT (user_id, submission_key) DO UPDATE SET submission_key = EXCLUDED.submission_key
       RETURNING id, status, created_at, claimant->'analysisSummary' AS "analysisSummary"`, [user.tenant_id, user.id,
       createHash("sha256").update(key).digest("hex"), claimant, acceptance,

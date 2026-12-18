@@ -12997,3 +12997,46 @@ body:has(.support-launcher:not([hidden])) .pwa-install { right: max(94px, calc(e
   .support-panel .chat-header .chat-logo-frame { display: none; }
   .support-panel .chat-tools-button { padding-inline: 8px; }
 }
+
+/* Revisão de faturas, sem rolagem lateral mesmo em telas estreitas. */
+#chargeAnalysisFile:focus-visible + .charge-upload-dropzone,
+.charge-card-review :focus-visible { outline: 2px solid var(--aqua); outline-offset: 3px; }
+.charge-card-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-width: 0;
+  padding: 4px;
+  color: var(--text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.charge-card-review [hidden] { display: none !important; }
+.charge-card-review :is(h3, h4, p, ul, dl, dd, fieldset) { margin: 0; }
+.charge-card-review :is(header, section, aside) { padding: clamp(14px, 2vw, 24px); border: 1px solid var(--line); border-radius: 14px; background: #091e30; }
+.charge-card-review :is(header, section, aside, details) > * + * { margin-top: 12px; }
+.charge-card-review h3 { font-size: 1.4rem; }
+.charge-card-review h4 { font-size: 1.08rem; }
+.charge-card-review :is(p:not(.eyebrow), dt, small) { color: #afc5d6; font-size: .9rem; }
+.charge-card-review :is(legend, .charge-card-all, .eyebrow, dd) { color: var(--aqua); font-weight: 700; }
+.charge-card-review fieldset { min-width: 0; padding: 0; border: 0; }
+.charge-card-review legend { padding: 8px 0; }
+.charge-card-review label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.charge-card-review label small { display: block; font-size: .82rem; }
+.charge-card-review input { width: 20px; height: 20px; accent-color: var(--aqua); cursor: pointer; }
+.charge-card-review label:has(:checked) strong { color: var(--aqua); }
+.charge-card-review [data-card-result] { display: grid; gap: 20px; scroll-margin-top: 16px; }
+.charge-card-review aside { background: #26251f; border-color: #947041; color: #ffe2ae; }
+.charge-card-review ul { padding-left: 20px; }
+.charge-card-review details { border-top: 1px solid var(--line); }
+.charge-card-review summary { cursor: pointer; padding: 12px 0; font-weight: 650; }
+.charge-card-review dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr)); gap: 14px; }
+.charge-card-review dd { font-size: 1.08rem; }
+.charge-card-review footer { display: flex; flex-wrap: wrap; gap: 12px; }
+.charge-card-review button:disabled { opacity: .6; cursor: not-allowed; }
+@media (max-width: 560px) {
+  .charge-card-review label { grid-template-columns: auto minmax(0, 1fr); }
+  .charge-card-review label strong { grid-column: 2; }
+  .charge-card-review button { width: 100%; white-space: normal; }
+}

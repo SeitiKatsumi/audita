@@ -14,7 +14,8 @@ function normalized(c,module){
  const status=c.status,assigned=c.assigned_user_id??c.assignedUserId;
  const available=module==='energy'?!assigned:module==='itau'?status==='queued':module==='pis'?status==='queued'&&!assigned:!assigned&&!['triage','closed'].includes(status);
  const serviceLabel = module === 'itau' ? c.module_label || labels.itau : labels[module];
- const service = module === 'itau' && serviceLabel === 'Dívidas Bancárias Abusivas' ? 'bank_debt' : module;
+ const service = module === 'itau' && serviceLabel === 'Dívidas Bancárias Abusivas' ? 'bank_debt'
+   : module === 'itau' && serviceLabel.startsWith('Cobranças indevidas · ') ? 'card' : module;
  return {...c,module,service,serviceLabel,key:module+':'+c.id,title:c.client_name||c.title||'Atendimento '+String(c.id).slice(0,8),updated:c.updatedAt||c.updated_at||c.filed_at||c.claimed_at||c.created_at,
   group:closed.has(status)?'closed':available?'available':'active',pending:pending.has(status),
   statusLabel:module==='itau'?({queued:'Aguardando advogado',claimed:'Em atendimento',filed:'Protocolo registrado'})[status]:(module==='energy'?energyConfig.statuses:module==='pis'?pisConfig.statuses:irConfig.statuses)?.[status]||status};
@@ -344,8 +345,9 @@ function itauDetail(c) {
   }
   if (!canReview) return header + `<section class="lawyer-surface lawyer-step"><h3>Documentos do atendimento</h3><p>Este caso está atribuído a outro advogado. A revisão dos documentos é restrita ao responsável e, para Super Admin, aos casos da própria conta.</p></section>`;
 
+  const card = c.service === 'card';
   const documents = [
-    { key: 'report', name: 'Petição, relatório e anexos', description: 'PDF completo do atendimento', pdf: true },
+    { key: 'report', name: card ? 'Laudo do cartão, faturas e anexos' : 'Petição, relatório e anexos', description: 'PDF completo do atendimento', pdf: true },
     { key: 'powerOfAttorney', name: 'Procuração', description: 'Documento de representação', pdf: true },
     { key: 'agreement', name: 'Contrato', description: 'Contrato do atendimento', pdf: true },
     ...(c.sources || []).map((name, index) => ({ key: `source-${index}`, name, description: 'Arquivo de origem', pdf: /\.pdf$/i.test(name) })),
@@ -363,7 +365,7 @@ function itauDetail(c) {
   }).join('');
   return header + `<section class="lawyer-surface lawyer-step">
     <div class="lawyer-step-heading"><span aria-hidden="true">01</span><div>
-      <h3>Revisar documentos</h3><p>Abra ou baixe a petição e os arquivos do atendimento.</p>
+      <h3>Revisar documentos</h3><p>${card ? 'Confira o laudo, os valores pendentes, os dados da representação e a petição antes de usar o PJe. O laudo é um anexo à peça.' : 'Abra ou baixe a petição e os arquivos do atendimento.'}</p>
     </div></div>
     <ul class="lawyer-documents">${rows}</ul>
     <section id="lawyer-preview" class="lawyer-preview" aria-labelledby="lawyer-previewTitle" hidden>

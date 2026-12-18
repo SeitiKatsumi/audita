@@ -915,6 +915,12 @@ export function createItauRefundService({
 
     const normalizedFileName = safeFileName(fileName);
     const extractedText = await extractDocumentText(buffer, normalizedType);
+    // Uma fatura de outro emissor não pode gerar a petição do acordo Itaú.
+    if (/fatura/i.test(extractedText) && (
+        /pague sua fatura pelo app mercado pago|cart[aã]o de cr[eé]dito mercado pago|acesse o app mercado pago|fatura (?:do )?mercado pago/i.test(extractedText) ||
+        /\d\d\/\d\d(?:\/20\d\d)?\s*(?:tarifa (?:de )?(?:uso do )?cr[eé]dito (?:de )?emerg|juros (?:do )?rotativo|cr[eé]dito por parcelamento da fatura)/i.test(extractedText))) {
+      return { cardReviewRequired: true };
+    }
     const localCandidates = detectItauCandidateCharges(extractedText);
     let aiResult = null;
     let aiError = "";
@@ -1027,10 +1033,37 @@ export function createItauRefundService({
     };
   }
 
+  function saveCardReview({audit, issuer, sources, userId, tenantId}) {
+    purgeExpired();
+    if (!userId || !tenantId || !sources.length || !(audit.totals.simple > 0)) return null;
+    const id = crypto.randomUUID();
+    const stamp = now();
+    const candidates = audit.fees.filter(f=>f.selected).map(f=>createCandidate({
+      label:f.label, date:f.date, amount:f.amount, evidence:'Fatura '+f.month+' • página '+f.page
+    }));
+    for (const op of audit.operations) if (op.excess > 0) candidates.push(createCandidate({
+      label:op.type === 'revolving' ? 'Diferença no rotativo' : 'Diferença no parcelamento',
+      amount:op.excess, evidence:'Operação de '+op.month
+    }));
+    const card = {
+      id, status:'evaluated', createdAt:new Date(stamp).toISOString(),
+      expiresAt:new Date(stamp+CASE_TTL_MS).toISOString(),
+      selection:{mode:'success', group:JSON.stringify([id]), entitled:true},
+      candidates, answers:{historicalDocumentsAvailable:'yes'},
+      document:{fileName:sources[0].name}, cardAudit:audit, issuer,
+      evidenceFiles:sources.map(s=>s.name),
+      sourceHashes:sources.map(s=>crypto.createHash('sha256').update(s.base64,'base64').digest('hex'))
+    };
+    cases.set(id,{id,userId,tenantId,expiresAtMs:stamp+CASE_TTL_MS,card,selection:card.selection});
+    return card;
+  }
+
   function getCase(id, auth = {}) {
     purgeExpired();
     const record = cases.get(String(id || ""));
     if (!record) return { notFound: true };
+    if (record.card) return record.tenantId === auth.tenantId && record.userId === auth.userId
+      ? {case:record.card} : {forbidden:true};
     if (record.tenantId && auth.tenantId && record.tenantId !== auth.tenantId) {
       return { forbidden: true };
     }
@@ -1072,6 +1105,7 @@ export function createItauRefundService({
     const found = getCase(id, auth);
     if (found.notFound || found.forbidden) return found;
     const record = cases.get(String(id));
+    if (record.card) return {forbidden:true};
     applyAnswers(record, input);
     record.status = evaluateItauCase(publicCaseView(record)).reviewComplete
       ? "evaluated"
@@ -1095,6 +1129,7 @@ export function createItauRefundService({
     for (const id of normalizedIds) {
       const found = getCase(id, auth);
       if (found.notFound || found.forbidden) return found;
+      if (found.case.cardAudit) return {forbidden:true};
       records.push(cases.get(id));
     }
 
@@ -1144,6 +1179,7 @@ export function createItauRefundService({
 
   return {
     analyze,
+    saveCardReview,
     getCase,
     selectContract,
     updateCase,

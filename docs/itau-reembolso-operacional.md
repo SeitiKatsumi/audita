@@ -1,5 +1,16 @@
 # Revisao de cobrancas Itau
 
+## Juros e tarifas de cartão
+
+Em `#analise-cobrancas`, escolha **Analisar juros e tarifas do cartão**. Envie um cartão por análise em PDF pesquisável, TXT ou CSV com linhas datadas. O fluxo reconhece faturas do Mercado Pago também pela entrada de extratos. Imagens ou faturas sem texto precisam de uma versão pesquisável. Os quadros de parcelamento automático foram validados no formato do Mercado Pago.
+
+- Confira cada tarifa, seguro e serviço com o titular. Marque apenas os itens contestados e recalcule. O servidor rateia os encargos sobre o total positivo da fatura de origem. Compara por operação o saldo líquido, a média mensal pública do Banco Central (SGS 25477 e 25478) e o teto aplicável. Usa o maior dos dois excessos, sem somá-los. Uma diferença frente à média é um indicador para análise.
+- O laudo mostra simples e dobro como cenários alternativos. O saldo incontroverso se refere à última fatura. Lacunas, abatimentos, médias ausentes e operações incompletas exigem conferência e podem deixar o valor da causa pendente. A consulta ao Banco Central só envia séries e datas.
+- O PDF de conferência direta é restrito à equipe jurídica. Para encaminhar à rede, o cliente envia os documentos pessoais, confere os dados e assina. A submissão exige as mesmas faturas e a mesma ordem da análise, verificadas por SHA-256. Esta revisão segue o contrato de êxito vigente.
+- Em **Área dos Advogados**, filtre **Cobranças no cartão** e assuma o caso. A indicação de advogado continua restringindo a fila. O responsável acessa o laudo com anexos, procuração, contrato e originais. Com a extensão 0.8.0 no mesmo perfil do Chrome, abra **Minhas petições**. Ela consulta o ambiente de produção.
+- O laudo é um documento de apoio. O advogado precisa conferir o emissor, os cálculos, a competência e a petição específica antes de assinar e protocolar. Não aplique o modelo de acordo do Itaú a outro emissor.
+
+
 ## Contratação após a simulação no painel
 
 A simulação mostra primeiro a faixa estimada, os limites dos documentos e o aviso de que não há garantia de recebimento. **Ver opções de contratação** abre a comparação sem criar uma sessão de pagamento nem selecionar uma modalidade. **Voltar à simulação** mantém a análise. Após a escolha, a rede segue para os documentos do titular e o pagamento confirmado libera diretamente o PDF.

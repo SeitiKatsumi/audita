@@ -1168,7 +1168,11 @@ export function prepareJecPetition({
       ? "audited_values"
       : "document_exhibition";
   const baseTemplate = getJecPetitionTemplate(templateId);
-  const template = contractMode ? {
+  const card = caseData.cardAudit;
+  const template = card ? {
+    id:"card_review", label:"Laudo e dados para revisão do advogado", sourceFile:"Faturas do cartão",
+    reviewNotes:["Conferir qualificação, instituição, operações, abatimentos e peça antes do protocolo."]
+  } : contractMode ? {
     ...baseTemplate,
     label: "Petição Itaú com representação por advogado",
     sourceFile: "PETIÇÃO FINALIZADA - ITAU 16.11.2026.pdf",
@@ -1195,18 +1199,18 @@ export function prepareJecPetition({
   if (journey === "undetermined") missingFields.push("historicalDocumentsAvailable");
 
   const calculationReport = buildCalculationReport(calculation);
-  const doubleRefundAmount = calculationReport?.doubleWithAdjustments ??
+  const doubleRefundAmount = card ? card.totals.double : calculationReport?.doubleWithAdjustments ??
     normalizeMoney(claimant.doubleRefundAmount);
   const lostProfitsAmount = normalizeMoney(claimant.lostProfitsAmount);
   const moralDamagesAmount = calculationReport?.damagesAmount ??
     normalizeMoney(claimant.moralDamagesAmount);
-  const caseValue = calculationReport?.estimatedClaimValue ??
+  const caseValue = card ? card.totals.claim : calculationReport?.estimatedClaimValue ??
     normalizeMoney(claimant.caseValue);
   const smallClaimsEligibility = evaluateJecSmallClaims(caseValue);
   if (templateId === "audited_values" && !(doubleRefundAmount > 0)) {
     missingFields.push("doubleRefundAmount");
   }
-  if (!(caseValue > 0)) missingFields.push("caseValue");
+  if (!card && !(caseValue > 0)) missingFields.push("caseValue");
 
   const normalizedClaimant = {
     fullName: cleanText(claimant.fullName, 160),
@@ -1250,6 +1254,15 @@ export function prepareJecPetition({
     }
   }
 
+  if (card) {
+    return {
+      ready:missingFields.length === 0, missingFields, portal, claimant:normalizedClaimant, template,
+      attachments:{evidenceFiles:caseData.evidenceFiles,documentaryCoverage:card.totals.claim==null ? "partial":"complete"},
+      disputedCount:disputed.length, totalDisputed:card.totals.simple,
+      issuer:caseData.issuer, warnings:card.warnings, values:card.totals, journey,
+      generatedAt:new Date(generatedAt).toISOString()
+    };
+  }
   return {
     ready: missingFields.length === 0,
     missingFields,

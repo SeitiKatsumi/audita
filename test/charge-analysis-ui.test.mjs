@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
+  buildChargeCompletionMarkup,
+  buildCardReviewForm,
+  buildCardReviewMarkup,
   buildChargeAuditSnapshot,
   buildChargeCalculationSnapshot,
   buildChargeEstimate,
@@ -167,7 +170,8 @@ test("charge analysis keeps progress internal without rendering the step rail", 
 test("charge analysis exposes a searchable accessible FAQ dialog", () => {
   assert.equal(ITAU_FAQ_ITEMS.length, 34);
   assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("Seguir com advogado") && item.answer.includes("Se não receber nada, não paga nada")));
-  assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("20 salários mínimos") && item.answer.includes("Para recorrer")));
+  assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("Analisar juros e tarifas do cartão")));
+  assert.doesNotMatch(JSON.stringify(ITAU_FAQ_ITEMS), /sem advogado|por conta própria/i);
   assert.doesNotMatch(chargeAnalysisJs, /Assine o Standard para acessar os detalhes/);
   assert.match(ITAU_FAQ_ITEMS[0].question, /ressarcimento/);
   assert.match(ITAU_FAQ_ITEMS.at(-1).question, /indeniza&ccedil;&atilde;o ou restitui&ccedil;&atilde;o/);
@@ -261,7 +265,9 @@ test("charge analysis reuses one avatar and moves it to the latest assistant mes
   assert.match(stylesCss, /\.charge-analysis-floating-avatar\.is-positioning\s*\{[\s\S]*?transition:\s*none/);
 });
 
-test("charge analysis starts with the two self-assessment paths and the lawyer kit", () => {
+test("charge analysis starts with Itaú, card review and lawyer paths", () => {
+  assert.match(chargeAnalysisJs, /data-charge-action="card-upload"/);
+  assert.match(chargeAnalysisJs, /if \(data.cardReviewRequired\) return await requestCardReview\(files\)/);
   assert.match(
     chargeAnalysisJs,
     /Voc&ecirc; possui ou possuiu algum cart&atilde;o dessas bandeiras/,
@@ -444,6 +450,43 @@ test("the no-document path requests evidence without calculation or legal handof
   assert.doesNotMatch(chargeAnalysisJs, /state\.screen = "estimate-result"/);
 });
 
+test("card review keeps one selection across calculation and PDF, with pending figures and escaped evidence", () => {
+  const file = new File(["fatura"], "cartao.txt");
+  const initial = buildCardReviewForm([file]);
+  assert.deepEqual(JSON.parse(initial.get("payload")), { selected: [] });
+  assert.equal(initial.get("sourceDocuments").name, "cartao.txt");
+  const pdf = buildCardReviewForm([file], ["1-1-0"], true);
+  assert.deepEqual(JSON.parse(pdf.get("payload")), { selected: ["1-1-0"], pdf: true });
+  assert.throws(() => buildCardReviewForm(Array(21).fill(file)), /20/);
+  assert.throws(() => buildCardReviewForm([{ name: "x.pdf", size: 13 * 1024 * 1024 }]), /12 MB/);
+  assert.throws(() => buildCardReviewForm(Array(3).fill({ name: "x.pdf", size: 10 * 1024 * 1024 })), /25 MB/);
+  assert.throws(() => buildCardReviewForm([new File(["x"], "x.png")]), /PDF/);
+  const audit = {
+    invoiceCount: 1, warnings: ["<alert>"], totals: { simple: 0, claim: null, undisputed: null },
+    fees: [{ id: "1-1-0", label: "<img>", amount: 19.9, month: "2026-02", date: "2026-01-20", file: 1, page: 1 }],
+    operations: [{ type: "revolving", month: "2026-02", interest: 12.55, pending: "<saldo>" }],
+  };
+  const html = buildCardReviewMarkup({ audit, canExport: false });
+  assert.match(html, /Fatura de 02\/2026/);
+  assert.match(html, /Rotativo · Juros R\$\s*12,55/);
+  assert.match(html, /Saldo incontroverso da última fatura<\/dt><dd>Pendente/);
+  assert.doesNotMatch(html, /checked|value="pdf"|<img>|<alert>|<saldo>|continue-itau|start-recovery/);
+  audit.fees[0].selected = true;
+  const revised = buildCardReviewMarkup({ audit, canExport: true });
+  assert.match(revised, /value="1-1-0" checked/);
+  assert.match(revised, /value="pdf"/);
+  assert.doesNotMatch(revised, /card-recovery/);
+  const id = "00000000-0000-4000-8000-000000000001";
+  const eligible = buildCardReviewMarkup({ audit, canExport: false, case: { id } });
+  assert.match(eligible, /Sem custo inicial.*30%/);
+  assert.match(eligible, /data-charge-action="card-recovery".*Encaminhar para revisão do advogado/);
+  assert.doesNotMatch(eligible, /value="pdf"|continue-itau/);
+  const completion = buildChargeCompletionMarkup({ id, analysisSummary: { values: { simple: 21.5, damagesAmount: 4400 } } }, true);
+  assert.match(completion, /Documentos enviados para revisão/);
+  assert.match(completion, /Cenário simples.*R\$\s*21,50/);
+  assert.doesNotMatch(completion, /Itaú|itau|danos|petição completa|4\.400/i);
+});
+
 test("charge analysis accepts and manages multiple documents in every upload journey", () => {
   assert.match(chargeAnalysisJs, /id="chargeAnalysisFile"[\s\S]*?multiple/);
   assert.doesNotMatch(chargeAnalysisJs, /files\.slice\(0, 1\)/);
@@ -539,8 +582,7 @@ test("automatic analysis precedes the choice between fixed price and success fee
   assert.match(chargeAnalysisJs, /Comprar relatório no cartão/);
   assert.match(chargeAnalysisJs, /A IA Audita prepara o relatório técnico/);
   assert.match(chargeAnalysisJs, /levá-lo ao seu advogado/);
-  assert.match(chargeAnalysisJs, /Juizado Especial Cível.*sem advogado.*20 salários mínimos/);
-  assert.match(chargeAnalysisJs, /Para recorrer, é necessário advogado/);
+  assert.doesNotMatch(chargeAnalysisJs, /sem advogado|Protocolo por conta própria/i);
   assert.match(chargeAnalysisJs, /advogado credenciado pela IA Audita/);
   assert.match(chargeAnalysisJs, /O advogado assume os custos do processo/);
   assert.match(chargeAnalysisJs, /Se não receber nada, não paga nada/);

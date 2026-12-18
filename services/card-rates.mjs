@@ -1,0 +1,37 @@
+// BCB/SGS, pessoas físicas, percentual ao mês. A consulta /ultimos aceita só 20 valores.
+const cache = new WeakMap();
+
+async function series(code, period, fetchImpl) {
+  const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados?formato=json&${period}`;
+  const rates = {};
+  try {
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(4000), redirect: 'error' });
+    if (!response.ok) return rates;
+    const rows = await response.json();
+    if (!Array.isArray(rows)) return rates;
+    for (const row of rows) {
+      if (typeof row?.data !== 'string' || !['number', 'string'].includes(typeof row.valor)) continue;
+      const date = /^01\/(0[1-9]|1[0-2])\/(\d{4})$/.exec(row.data);
+      if (!date || !/^\d+(?:[.,]\d+)?$/.test(row.valor)) continue;
+      const rate = Number(String(row.valor).replace(',', '.'));
+      if (Number.isFinite(rate) && rate > 0) rates[`${date[2]}-${date[1]}`] = rate;
+    }
+  } catch {
+    // Sem referência oficial, os meses ficam ausentes nesta modalidade.
+    return {};
+  }
+  return rates;
+}
+
+export async function fetchCardRates({ fetchImpl = fetch } = {}) {
+  const cached = cache.get(fetchImpl);
+  if (cached?.expires > Date.now()) return cached.result;
+  const [year, month, day] = new Date().toISOString().slice(0, 10).split('-');
+  const period = `dataInicial=01/${month}/${year - 5}&dataFinal=${day}/${month}/${year}`;
+  const result = Promise.all([series(25477, period, fetchImpl), series(25478, period, fetchImpl)])
+    .then(([revolving, installment]) => Object.freeze({
+      revolving: Object.freeze(revolving), installment: Object.freeze(installment),
+    }));
+  cache.set(fetchImpl, { expires: Date.now() + 300_000, result });
+  return result;
+}

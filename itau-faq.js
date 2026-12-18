@@ -48,8 +48,8 @@ export const ITAU_FAQ_ITEMS = Object.freeze([
     answer: `<p>N&atilde;o. A IA AUDITA &eacute; uma ferramenta de auditoria documental, organiza&ccedil;&atilde;o de informa&ccedil;&otilde;es, c&aacute;lculos estimativos e gera&ccedil;&atilde;o de relat&oacute;rios.</p><p>Ela n&atilde;o representa judicialmente o consumidor e n&atilde;o substitui advogado ou Defensoria P&uacute;blica quando essa representa&ccedil;&atilde;o for exigida.</p>`,
   },
   {
-    question: "Posso ingressar com uma a&ccedil;&atilde;o sem advogado?",
-    answer: `<p>Em determinadas situa&ccedil;&otilde;es, sim. Pela Lei n&ordm; 9.099/95, nas causas dos Juizados Especiais C&iacute;veis de at&eacute; 20 sal&aacute;rios m&iacute;nimos, o cidad&atilde;o pode apresentar a a&ccedil;&atilde;o em primeira inst&acirc;ncia sem advogado.</p><p>Acima desse limite, nas hip&oacute;teses previstas em lei ou quando houver recurso, poder&aacute; ser necess&aacute;rio advogado ou Defensoria P&uacute;blica.</p>`,
+    question: "Como conferir os juros e tarifas de outros cartões?",
+    answer: `<p>Escolha <strong>Analisar juros e tarifas do cartão</strong> e anexe faturas do mesmo cartão, inclusive do Mercado Pago. A revisão separa rotativo e parcelamento. Confira os encargos e marque somente as cobranças que não reconhece. Clique em <strong>Recalcular valores</strong> depois de alterar a seleção.</p><p>Essa análise é independente do acordo do Itaú. Os valores estimados dependem dos documentos e não garantem restituição.</p>`,
   },
   {
     question: "Se houver recurso, precisarei contratar advogado?",
@@ -89,7 +89,7 @@ export const ITAU_FAQ_ITEMS = Object.freeze([
   },
   {
     question: "O que recebo se comprar só o relatório?",
-    answer: `<p>A IA Audita prepara o relatório técnico em PDF com os lançamentos identificados e a memória de cálculo. Você pode levá-lo ao seu advogado ou anexá-lo ao seu pedido no Juizado Especial Cível, quando cabível.</p><p>A compra é feita uma única vez. Não inclui representação jurídica nem cobrança sobre o resultado.</p>`,
+    answer: `<p>A IA Audita prepara o relatório técnico em PDF com os lançamentos identificados e a memória de cálculo. Você pode levá-lo ao seu advogado junto com as faturas e os comprovantes.</p><p>A compra é feita uma única vez. Não inclui representação jurídica nem cobrança sobre o resultado.</p>`,
   },
   {
     question: "Vale a pena contratar a auditoria mesmo sem ter certeza da cobran&ccedil;a?",
@@ -101,11 +101,11 @@ export const ITAU_FAQ_ITEMS = Object.freeze([
   },
   {
     question: "Quem entra com a ação e acompanha o processo?",
-    answer: `<p>Se contratar um advogado da rede credenciada, ele avalia a viabilidade da ação e, com sua autorização, faz o protocolo e acompanha o caso.</p><p>Se comprar apenas o relatório, você pode buscar seu próprio advogado ou apresentar o pedido por conta própria quando a lei permitir. A IA Audita não representa o cliente em juízo.</p>`,
+    answer: `<p>Se contratar um advogado da rede credenciada, ele avalia a viabilidade da ação e, com sua autorização, faz o protocolo e acompanha o caso.</p><p>Se comprar apenas o relatório, você pode buscar seu próprio advogado ou consultar a Defensoria Pública. A IA Audita não representa o cliente em juízo.</p>`,
   },
   {
-    question: "Como uso o relatório para dar entrada no Juizado Especial Cível?",
-    answer: `<p>Nas causas de até 20 salários mínimos que o Juizado pode receber, é possível apresentar o pedido inicial sem advogado. Para recorrer, é necessário advogado.</p><p>Consulte o tribunal da sua região para saber se o atendimento é presencial ou eletrônico. Apresente o pedido, os documentos pessoais, os comprovantes das cobranças e o relatório. Guarde o protocolo e acompanhe o andamento.</p>`,
+    question: "Quais documentos devo levar ao advogado?",
+    answer: `<p>Leve o relatório, os documentos pessoais, as faturas originais, os comprovantes de pagamento e os protocolos de atendimento. O profissional poderá avaliar quais cobranças contestar e orientar os próximos passos.</p>`,
   },
   {
     question: "Quais s&atilde;o as vantagens da IA antes da a&ccedil;&atilde;o judicial?",

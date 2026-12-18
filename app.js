@@ -3248,7 +3248,7 @@ function renderJecManualFiling(caseData = {}, state = {}) {
       </div>
       <div class="jec-small-claims-explainer ${aboveLimit ? "is-blocked" : "is-eligible"}" role="note">
         <strong>${aboveLimit ? "Fora do limite de pequenas causas atendido" : "Pequenas causas"}</strong>
-        <p>O Juizado Especial Cível recebe as pequenas causas. A IA AUDITA orienta, por enquanto, somente casos de até 20 salários mínimos, que podem seguir sem advogado. Em 2026, o limite corresponde a ${escapeHtml(limitLabel)}.</p>
+        <p>O Juizado Especial Cível recebe as pequenas causas. A IA AUDITA orienta, por enquanto, somente casos de até 20 salários mínimos. Em 2026, o limite corresponde a ${escapeHtml(limitLabel)}.</p>
         ${eligibility.known ? `<span>Valor da causa nesta simulação: ${escapeHtml(caseValueLabel)}.</span>` : ""}
       </div>
       ${aboveLimit ? `

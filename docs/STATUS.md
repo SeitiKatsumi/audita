@@ -1445,3 +1445,7 @@ Codex — codex/guia-extensao — em andamento. Guia e download no painel, index
 
 Codex — codex/guia-extensao — concluído na main local, porta 3000. Aba Extensão com guia e download protegido. 11 testes passaram. Playwright verificou 1280/390 px, 401 anônimo e ZIP idêntico via superadmin. Sem protocolo real, push ou deploy. Incluir distribuicao/Audita-Peticoes-0.7.0.zip na publicação.
 Codex — codex/guia-extensao — publicação solicitada em produção. Escopo restrito à aba, rota protegida, builds, ZIP 0.7.0 e teste. Validar GitHub, versão HTTPS e download com perfil de advogado.
+
+2026-12-18 — Codex em codex/cartao-dez18. Em andamento. Revisão de tarifas e juros do cartão no fluxo de cobranças, relatório e campos da peça, interface, serviços, testes e builds. Sem protocolo nem cobrança.
+
+2026-12-18 — Revisão de cartão concluída localmente por Codex em codex/cartao-dez18 e integrada ao checkout main na porta 3000. Mercado Pago, seleção e rateio de tarifas, juros por operação, laudo com originais e fila de atribuição restrita. Validados 833 testes com PGlite, interface em 390 e 1366 px, caso fictício na fila e extensão 0.8.0 com abertura simulada do PJe. Publicação autorizada, conferir GitHub e HTTPS após integração. A peça específica e as versões finais dos instrumentos dependem da revisão jurídica. Sem protocolo ou cobrança.

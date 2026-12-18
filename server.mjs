@@ -90,6 +90,9 @@ import {
   updateItauCaseSnapshot,
 } from "./services/itau-refund.service.mjs";
 import { buildChargeCalculationSnapshot } from "./charge-calculation.js";
+import { readCardPages } from "./services/card-pdf-text.mjs";
+import { parseCardStatements, calculateCardAudit } from "./services/card-audit.mjs";
+import { fetchCardRates } from "./services/card-rates.mjs";
 import {
   closeAssistedSession,
   getAssistedSessionView,
@@ -116,6 +119,7 @@ import {
   createLegalServicesAgreementPdf,
   createPowerOfAttorneyPdf,
   createItauReportPdf,
+  createCardReportPdf,
   createJecPetitionPdf,
   validatePowerOfAttorneyAcceptance,
 } from "./services/jec-petition-pdf.service.mjs";
@@ -1359,7 +1363,7 @@ async function readBufferBody(request, maxBytes = 12 * 1024 * 1024) {
   return Buffer.concat(chunks);
 }
 
-async function readJecPetitionPdfRequest(request) {
+async function readJecPetitionPdfRequest(request, {sourcesOnly = false} = {}) {
   const contentType = String(request.headers["content-type"] || "");
   if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
     return { body: await readJsonBody(request), attachments: [] };
@@ -1410,6 +1414,7 @@ async function readJecPetitionPdfRequest(request) {
     sources.push({ name, type: pdf ? "application/pdf" : png ? "image/png" : jpg ? "image/jpeg" : "text/plain", base64: bytes.toString("base64") });
   }
 
+  if (sourcesOnly) return {body, sources};
   const identityDocument = await readPdf(
     "identityDocument",
     "o documento de identidade",
@@ -1435,7 +1440,7 @@ async function resolveItauSubmission(body, authContext, { reportOnly = false } =
   if (body.caseId && !body.caseIds && !body.contractMode) {
     // The standalone chat still sends a single case and its original terms.
     const stored = itauRefundService.getCase(body.caseId, auth);
-    if (stored.forbidden || stored.case?.selection || submitted.cases || String(submitted.id).startsWith("guided-jec-")) invalid();
+    if (stored.forbidden || stored.case?.selection || submitted.cardAudit || submitted.cases || String(submitted.id).startsWith("guided-jec-")) invalid();
     return { caseData: stored.case || submitted };
   }
   const ids = body.caseIds;
@@ -1456,6 +1461,10 @@ async function resolveItauSubmission(body, authContext, { reportOnly = false } =
     const access = await stripeBillingService.itauCaseAccessState(authContext, ids, { verifiedOwner: true });
     if (!access.entitled || (access.mode || access.source) !== mode) invalid();
     if (mode === "fixed") contract = { mode, priceCents: access.paidCents };
+  }
+  if (cases.some(c=>c.cardAudit)) {
+    if (mode !== 'success' || cases.length !== 1) invalid();
+    return {contract,caseData:cases[0]};
   }
   const candidates = cases.flatMap(item => item.candidates.filter(c => c.answer === "not_recognized")
     .map(c => ({ ...c, sourceCaseId: item.id, sourceFileName: item.document.fileName })));
@@ -1674,6 +1683,7 @@ async function loadItauCheckoutIpcaRates() {
 }
 
 async function buildJecPetitionCalculation(caseData = {}) {
+  if (caseData.cardAudit) return null;
   try {
     const calculation = buildChargeCalculationSnapshot(caseData, {
       ipcaRates: await loadItauCheckoutIpcaRates(),
@@ -5192,31 +5202,41 @@ async function handleApi(request, response, pathname) {
         claimant: prepared.claimant,
         powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance,
       });
-      const generated = await jecTestimonyService.generateFromCaseData({
-        caseData: { ...caseData, calculation },
-      });
-      caseData = {
-        ...caseData,
-        calculation,
-        answers: {
-          ...(caseData.answers || {}),
-          consumerTestimony: {
-            original: "",
-            refined: generated.refined,
-            reviewed: true,
-            generated: true,
+      let basePdf;
+      if (caseData.cardAudit) {
+        if (sources.length !== caseData.sourceHashes.length ||
+            sources.some((s,i)=>crypto.createHash("sha256").update(s.base64,"base64").digest("hex") !== caseData.sourceHashes[i])) {
+          sendJson(response,422,{message:"Envie as mesmas faturas utilizadas no laudo, na ordem original."});
+          return true;
+        }
+        basePdf = await createCardReportPdf(caseData.cardAudit, prepared);
+      } else {
+        const generated = await jecTestimonyService.generateFromCaseData({
+          caseData: { ...caseData, calculation },
+        });
+        caseData = {
+          ...caseData,
+          calculation,
+          answers: {
+            ...(caseData.answers || {}),
+            consumerTestimony: {
+              original: "",
+              refined: generated.refined,
+              reviewed: true,
+              generated: true,
+            },
           },
-        },
-      };
-      prepared = prepareJecPetition({
-        caseData,
-        contractMode: contract?.mode ?? "success",
-        calculation,
-        claimant: body.claimant || {},
-        uf: body.uf,
-        city: body.city,
-      });
-      const basePdf = await createJecPetitionPdf(prepared);
+        };
+        prepared = prepareJecPetition({
+          caseData,
+          contractMode: contract?.mode ?? "success",
+          calculation,
+          claimant: body.claimant || {},
+          uf: body.uf,
+          city: body.city,
+        });
+        basePdf = await createJecPetitionPdf(prepared);
+      }
       const pdf = Buffer.from(
         await appendJecPetitionAttachments(basePdf, attachments),
       );
@@ -5240,13 +5260,18 @@ async function handleApi(request, response, pathname) {
             estimatedClaimValue: report.estimatedClaimValue,
           } : null,
         };
+        if (caseData.cardAudit) {
+          analysisSummary.values = caseData.cardAudit.totals;
+          prepared.claimant.module = "card";
+          prepared.claimant.moduleLabel = "Cobranças indevidas · " + caseData.issuer;
+        }
         const job = await lawyerQueue.submit(authContext.user, { key, claimant: { ...prepared.claimant, analysisSummary },
           acceptance, documents: { report: pdf, powerOfAttorney, agreement }, sources });
         sendJson(response, 200, { job });
         return true;
       }
       const modelNumber = Number(prepared.template?.sourceModel || 0) || 1;
-      const fileName = `relatorio-tecnico-auditoria-itau-modelo-${modelNumber}.pdf`;
+      const fileName = caseData.cardAudit ? "laudo-cartao.pdf" : `relatorio-tecnico-auditoria-itau-modelo-${modelNumber}.pdf`;
       response.writeHead(200, {
         "content-type": "application/pdf",
         "content-disposition": `attachment; filename="${fileName}"`,
@@ -6126,6 +6151,63 @@ async function handleApi(request, response, pathname) {
     return true;
   }
 
+  if (pathname === "/api/itau-refund/card-review" && request.method === "POST") {
+    const auth = await getTenantIdForRequest(request);
+    if (!auth.user?.id || !auth.tenantId) {
+      sendJson(response,401,{message:"Entre na Audita para analisar as faturas."});
+      return true;
+    }
+    try {
+      const {body, sources} = await readJecPetitionPdfRequest(request,{sourcesOnly:true});
+      const canExport = ["lawyer","super_admin"].includes(auth.user.role);
+      if (body.pdf && !canExport) {
+        sendJson(response,403,{message:"O PDF para conferência é restrito à equipe jurídica."});
+        return true;
+      }
+      if (!sources?.length || !Array.isArray(body.selected) ||
+          sources.some(s=>!["application/pdf","text/plain"].includes(s.type))) {
+        sendJson(response,422,{message:"Anexe faturas de um único cartão em PDF pesquisável, CSV ou TXT."});
+        return true;
+      }
+      const files = [];
+      for (const source of sources) {
+        const bytes = Buffer.from(source.base64,"base64");
+        const pages = source.type === "application/pdf" ? await readCardPages(bytes) : [bytes.toString("utf8")];
+        if (!pages.some(p=>p.trim())) throw new Error("unreadable");
+        files.push(pages);
+      }
+      const parsed = parseCardStatements(files);
+      if (parsed.fees.length>3000 || parsed.operations.length>500 || parsed.operations.reduce((n,op)=>n+op.entries.length,0)>5000) {
+        sendJson(response,422,{message:"Divida os documentos em períodos menores para conferir as operações."});
+        return true;
+      }
+      const rates = parsed.operations.length ? await fetchCardRates() : {};
+      const audit = calculateCardAudit(parsed,body.selected,rates);
+      if (!audit.fees.length && !audit.operations.length) {
+        sendJson(response,422,{message:"Não localizei tarifas ou encargos datados. Confira o arquivo ou envie as faturas detalhadas em PDF com texto."});
+        return true;
+      }
+      if (body.pdf) {
+        const report = await createCardReportPdf(audit);
+        const bytes = Buffer.from(await appendJecPetitionAttachments(report,
+          sources.map(s=>({name:s.name,label:"Fatura",bytes:Buffer.from(s.base64,"base64"),preserveOriginal:true}))));
+        response.writeHead(200,{"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=laudo-cartao.pdf","Cache-Control":"private, no-store"});
+        response.end(bytes);
+      } else {
+        const issuer = files.some(pages=>pages.some(p=>/app mercado pago|cart[aã]o de cr[eé]dito mercado pago|fatura (?:do )?mercado pago/i.test(p))) ? "Mercado Pago" : "Cartão de crédito";
+        const saved = itauRefundService.saveCardReview({audit,issuer,sources,userId:auth.user.id,tenantId:auth.tenantId});
+        sendJson(response,200,{audit,canExport,case:saved});
+      }
+    } catch (error) {
+      const large = ["BODY_TOO_LARGE","JEC_PDF_ATTACHMENT_TOO_LARGE"].includes(error.code);
+      sendJson(response,large ? 413 : 422,{message:large ? "Envie até 12 MB por arquivo e 25 MB no total." :
+        error.message==="multiple_cards" ? "Há totais diferentes para o mesmo mês. Envie um cartão por vez." :
+        error.message==="stale_selection" ? "Os lançamentos mudaram. Analise novamente os arquivos." :
+        "Não foi possível concluir a leitura. Confira se os PDFs têm texto e estão sem senha."});
+    }
+    return true;
+  }
+
   if (pathname === "/api/itau-refund/analyze" && request.method === "POST") {
     try {
       const authContext = await getTenantIdForRequest(request);
@@ -6145,6 +6227,10 @@ async function handleApi(request, response, pathname) {
         tenantId: authContext.tenantId,
         userId: authContext.user?.id || null,
       });
+      if (result.cardReviewRequired) {
+        sendJson(response, 200, result);
+        return true;
+      }
       if (result.invalid) {
         const statusCode = result.reason === "document_too_large" ? 413 : 400;
         sendJson(response, statusCode, {
