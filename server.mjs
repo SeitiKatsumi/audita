@@ -91,6 +91,7 @@ import {
 } from "./services/itau-refund.service.mjs";
 import { buildChargeCalculationSnapshot } from "./charge-calculation.js";
 import { readCardPages } from "./services/card-pdf-text.mjs";
+import { simulateCardAdjustment, cardReviewResponse, cardCaseReference } from "./services/card-adjustment.mjs";
 import { identifyCardIssuer, cardSummary } from "./services/card-petition.mjs";
 import { parseCardStatements, calculateCardAudit } from "./services/card-audit.mjs";
 import { fetchCardRates } from "./services/card-rates.mjs";
@@ -5066,6 +5067,10 @@ async function handleApi(request, response, pathname) {
         });
         return true;
       }
+      if (caseData.cardAudit && !["lawyer", "super_admin"].includes(authContext.user?.role)) {
+        sendJson(response, 200, { prepared: { ready: prepared.ready, missingFields: prepared.missingFields } });
+        return true;
+      }
       sendJson(response, 200, { prepared });
     } catch (error) {
       sendJson(response, error.code === "JEC_CONTRACT_INVALID" ? 422 : 500, {
@@ -6310,6 +6315,11 @@ async function handleApi(request, response, pathname) {
         sendJson(response,422,{message:"Não localizei tarifas ou encargos datados. Confira o arquivo ou envie as faturas detalhadas em PDF com texto."});
         return true;
       }
+      if (audit.totals.simple > 0) {
+        const ipca = await loadItauCheckoutIpcaRates().catch(() => []);
+        audit.adjustment = simulateCardAdjustment(audit, ipca);
+        if (!audit.adjustment) audit.warnings.push("Atualização pendente. Confira as datas e a série do IPCA. A simulação usa os valores nominais.");
+      }
       if (body.pdf) {
         const report = await createCardReportPdf(audit);
         const bytes = Buffer.from(await appendJecPetitionAttachments(report,
@@ -6318,7 +6328,7 @@ async function handleApi(request, response, pathname) {
         response.end(bytes);
       } else {
         const saved = itauRefundService.saveCardReview({audit,issuer,sources,userId:auth.user.id,tenantId:auth.tenantId});
-        sendJson(response,200,{audit,issuer,canExport,case:saved});
+        sendJson(response,200,cardReviewResponse(audit, saved, canExport));
       }
     } catch (error) {
       const large = ["BODY_TOO_LARGE","JEC_PDF_ATTACHMENT_TOO_LARGE"].includes(error.code);
@@ -6477,6 +6487,11 @@ async function handleApi(request, response, pathname) {
       }
       if (current.forbidden) {
         sendJson(response, 403, { error: "itau_case_forbidden" });
+        return true;
+      }
+      if (current.case.cardAudit) {
+        if (request.method === "POST") sendJson(response, 403, { error: "immutable_card_review" });
+        else sendJson(response, 200, { case: cardCaseReference(current.case), access: current.case.selection });
         return true;
       }
       const access = current.case.selection?.mode === "success" ? current.case.selection

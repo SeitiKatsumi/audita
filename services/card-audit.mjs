@@ -17,10 +17,20 @@ const shiftMonth = (key, by) => {
 const isDate = date => /^20\d{2}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
   new Date(date).toISOString().startsWith(date);
 
-const feePattern = /^(?:tarifas?\b|tar\b|anuidade\b|anu[ií]d\b|servicos? de (?:sms|alertas?)\b|mensalidade (?:de |do )?(?:cartao|alerta|sms|pacote|clube)|(?:emissao|segunda via|2[ªa]? via).*cartao|pacote\b|cesta\b|manutencao (?:de |da )?conta|(?:avaliacao|credito) emerg|aval(?:iacao)? emer|sms\b|alertas?\b|seg(?:uro)?\b|prestamista|prote[cç]ao\b|fatura protegida|(?:cartao|bolsa) protegid|assistencia\b|clube de beneficios|servicos? (?:de )?terceiros|taxa (?:administrativa|de processamento|de cobranca)|inatividade\b|outros servicos|perda e roubo|acidentes pessoais|vida protegida)/;
+const feePatterns = [
+  /^(?:tarifas?|tar|anuidades?|anuid|pacotes?|cestas?|inatividade)\b/,
+  /^(?:emissao|segunda via|2[ªa]? via).*cartao\b/,
+  /^(?:mensalidade (?:de |do )?(?:cartao|alerta|sms|pacote|clube)|manutencao (?:de |da )?conta)\b/,
+  /^(?:aval(?:iacao)? emer|credito emerg|(?:servicos? de )?(?:sms|alertas?)\b)/,
+  /^(?:clubes? de beneficios|servicos? (?:de )?terceiros|outros servicos|outras? cobrancas? sem autorizacao)\b/,
+  /^taxas? (?:administrativas?|(?:de )?(?:processamento|cobranca|saque|transferencia)s?)\b/,
+  /^(?:pagam contrato|itau (?:seg ap pf|vida)|sisdeb itau seguros)\b/,
+  /^(?:seg|seguros?|prestamista|protecao|protecoes|assistencias?|fatura protegida|(?:cartao|bolsa) protegid[ao])\b/,
+  /^(?:cartao\/bolsa protegida|perda(?: e |\/)roubo|perda de renda|acidentes pessoais|vida protegida)\b/,
+];
 export function isCardFee(description) {
   const label = normalize(description).trim();
-  return feePattern.test(label) && !/\b(?:estorno|estornad[ao]|devolucao|cancelamento|desconto|reembolso|credito concedido)\b/.test(label);
+  return !refund.test(label) && !/\bcancelamento\b/.test(label) && feePatterns.some(pattern => pattern.test(label));
 }
 
 export function parseCardStatements(files) {
@@ -37,6 +47,9 @@ export function parseCardStatements(files) {
   const pageSet = new Set(), billed = [], seen = new Set(), cardIds = new Set();
   const unknownColumns = new Map(), credits = [];
   for (const [f, pages] of files.entries()) {
+    // Em extratos da conta, o sinal negativo indica saída. Na fatura, indica crédito.
+    const bankStatement = pages.some(p => /(?:^|\n)\s*extrato\b/im.test(p)) &&
+      !pages.some(p => /resumo da fatura|^\s*fatura\b|vencimento\s*:?\s*\d\d\//im.test(p));
     let due = '';
     const dueDate = text => {
       const match = /vencimento\s*:?\s*(\d{2})\/(\d{2})\/(\d{4})\b/i.exec(text);
@@ -73,7 +86,14 @@ export function parseCardStatements(files) {
       const hasIof = /encargos\s*iof/i.test(page);
       const planRows = [];
       for (const raw of page.split(/\r?\n/)) {
-        const line = raw.trim().replace(/\s+/g,' ');
+        let line = raw.trim().replace(/\s+/g,' ');
+        if (/^\d{1,2}[-/]\d{1,2}[-/]20\d{2}/.test(line)) {
+          line = line.replace(/^(\d{1,2})[-/](\d{1,2})[-/](20\d{2})/, (_, d, m, y) =>
+            d.padStart(2,'0') + '/' + m.padStart(2,'0') + '/' + y);
+        }
+        if (bankStatement && /^\d\d\/\d\d/.test(line)) {
+          line = line.replace(/(?:R\$\s*)?[-–−]\s*(?:R\$\s*)?([\d.]+,\d\d)(?:\s*D)?$/i, ' R$ $1');
+        }
         if (line.length > 420) continue;
         const plan = active && cycle && /^([a-z]+)\/(20\d\d)\s*(\d{1,3}) de (\d{1,3})\s*R\$/i.exec(normalize(line));
         if (plan) {
@@ -232,6 +252,48 @@ function installmentPeriods(op) {
   return Math.abs(balance)<=entries.length ? periods : [];
 }
 
+function compareCharges(net, principal, expected) {
+  const fineExcess = principal == null ? null : Math.max(0, net.fine - Math.round(principal * .02));
+  const rateExcess = expected == null ? null : Math.max(0, net.interest - expected) + fineExcess;
+  const capExcess = principal == null ? null : Math.max(0, net.interest + net.late + net.fine - principal);
+  return {fineExcess, rateExcess, capExcess};
+}
+
+// Distribuir a diferença acumulada evita antecipar o excesso e perder centavos no rateio.
+function monthlyAdjustments(entries, invoices, {origin, disputed, principal, expected, criterion, excess}) {
+  const byMonth = new Map();
+  for (const entry of entries) {
+    const charges = byMonth.get(entry.month) ?? blank();
+    for (const field of fields) charges[field] += entry[field] ?? 0;
+    byMonth.set(entry.month, charges);
+  }
+  const gross = blank();
+  const net = blank();
+  let previousAllocation = 0;
+  let previousExcess = 0;
+  const adjustments = [];
+  for (const [month, charges] of byMonth) {
+    let allocated = 0;
+    for (const field of fields) {
+      gross[field] += charges[field];
+      const deduction = disputed ? Math.round(gross[field] * disputed / origin.total) : 0;
+      net[field] = gross[field] - deduction;
+      allocated += deduction;
+    }
+    const {rateExcess, capExcess} = compareCharges(net, principal, expected);
+    // Manter o mesmo critério em todas as parcelas. No empate, usar o teto uma só vez.
+    const accrued = criterion === 'rate' ? rateExcess : criterion ? capExcess : 0;
+    adjustments.push({
+      month, due: invoices.get(month)?.due ?? null,
+      allocated: money(allocated - previousAllocation),
+      excess: excess == null ? null : money(accrued - previousExcess),
+    });
+    previousAllocation = allocated;
+    previousExcess = accrued;
+  }
+  return adjustments;
+}
+
 export function calculateCardAudit(parsed, selected, rates) {
   const {invoices,operations,credits=[]} = parsed;
   const warnings = new Set(parsed.warnings);
@@ -312,26 +374,28 @@ export function calculateCardAudit(parsed, selected, rates) {
     const rate=rates[type]?.[month]??null;
     if(!rate) issues.add('Média BCB indisponível');
     if(!periods.length) issues.add(revolving?'Conferir período':'Conciliar parcelas e amortizações');
-    const capApplicable=date>='2024-01-03';
-    const capExcess=capApplicable && principal!=null && !noBase && entries.length && !entries.some(e=>e.interest==null)
-      ? Math.max(0,net.interest+net.late+net.fine-principal) : null;
     const expected=rate && periods.length && principal!=null && !noBase
       ? periods.reduce((s,[balance,days])=>s+Math.round(balance*(1-share)*((1+rate/100)**(days/30)-1)),0) : null;
-    const fineExcess=principal==null || noBase ? null : Math.max(0,net.fine-Math.round(principal*.02));
-    const rateExcess=expected==null ? null : Math.max(0,net.interest-expected)+fineExcess;
+    const comparison = compareCharges(net, noBase ? null : principal, expected);
+    const {fineExcess, rateExcess} = comparison;
+    const capExcess = date >= '2024-01-03' && entries.length && entries.every(e => e.interest != null)
+      ? comparison.capExcess : null;
     const excess=issues.size ? null : Math.max(capExcess??0,rateExcess??0);
     const criterion=!excess ? null : capExcess===rateExcess ? 'tie' : capExcess===excess ? 'cap' : 'rate';
-    return {type,month,criterion,original:money(base),deducted:amounts(Object.fromEntries(fields.map(k=>[k,raw[k]-net[k]]))),
+    return {type,month,date:date ?? null,criterion,original:money(base),deducted:amounts(Object.fromEntries(fields.map(k=>[k,raw[k]-net[k]]))),
       fineExcess:money(fineExcess),principal:money(principal),...amounts(net),rate,expected:money(expected),iofInferred:entries.some(e=>e.iofInferred),
       capExcess:money(capExcess),rateExcess:money(rateExcess),excess:money(excess),pending:[...issues].join('. '),
-      entries:entries.map(e=>({...e,...amounts(e),amount:money(e.amount)}))};
+      adjustments:monthlyAdjustments(entries, invoices, {
+        origin, disputed:share ? disputed : 0, principal, expected, criterion, excess,
+      }),
+      entries:entries.map(e=>({...e,due:invoices.get(e.month)?.due ?? null,...amounts(e),amount:money(e.amount)}))};
   }).sort((a,b)=>a.month.localeCompare(b.month));
   const latest=months.at(-1), last=invoices.get(latest);
   const allocated=fields.reduce((s,k)=>s+sum(marked,k),0);
   const byType=type=>results.filter(o=>o.type===type).reduce((total,o)=>total+Math.round((o.excess??0)*100),0);
   const revolving=byType('revolving'), installment=byType('installment');
   const excess=revolving+installment;
-  const insurance=sum(marked.filter(f=>/\b(seg|seguros?|prestamista|protecao|protegida?|protegido|assistencia|perda e roubo|acidentes pessoais)\b/.test(normalize(f.label))),'amount');
+  const insurance=sum(marked.filter(f=>/\b(pagam contrato|itau vida|seg|seguros?|prestamista|protecao|protecoes|protegid[ao]|assistencias?|perda(?: e |\/)roubo|perda de renda|acidentes pessoais)\b/.test(normalize(f.label))),'amount');
   const iof=sum(marked,'iof');
   const items=[
     ['Seguros e proteções',insurance],['Tarifas e serviços',sum(marked,'amount')-insurance],

@@ -170,7 +170,7 @@ test("charge analysis keeps progress internal without rendering the step rail", 
 test("charge analysis exposes a searchable accessible FAQ dialog", () => {
   assert.equal(ITAU_FAQ_ITEMS.length, 34);
   assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("Seguir com advogado") && item.answer.includes("Despesas autorizadas e comprovadas")));
-  assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("Analisar juros e tarifas do cartão")));
+  assert.ok(ITAU_FAQ_ITEMS.some(item => item.answer.includes("Analisar outros bancos")));
   assert.doesNotMatch(JSON.stringify(ITAU_FAQ_ITEMS), /sem advogado|por conta própria/i);
   assert.doesNotMatch(chargeAnalysisJs, /Assine o Standard para acessar os detalhes/);
   assert.match(ITAU_FAQ_ITEMS[0].question, /ressarcimento/);
@@ -305,7 +305,7 @@ test("the first card question offers the packaged tutorial on demand", () => {
 test("charge analysis introduction links the historical card scope to the searchable references", () => {
   assert.match(chargeAnalysisJs, /function chargeAnalysisIntroMarkup\(\)/);
   assert.equal(
-    (chargeAnalysisJs.match(/Entenda as cobranças de seguros e serviços no seu cartão/g) || []).length,
+    (chargeAnalysisJs.match(/Confira seguros, tarifas e juros no seu cartão/g) || []).length,
     1,
   );
   assert.match(chargeAnalysisJs, /133 parceiras/);
@@ -479,19 +479,24 @@ test("card review keeps one selection across calculation and PDF, with pending f
   };
   const html = buildCardReviewMarkup({ audit, canExport: false });
   assert.match(html, /Fatura de 02\/2026/);
-  assert.match(html, /Rotativo · Juros R\$\s*12,55/);
-  assert.match(html, /Saldo incontroverso da última fatura<\/dt><dd>Pendente/);
+  assert.doesNotMatch(html, /Rotativo · Juros|Saldo incontroverso da última fatura|Excesso estimado/);
   assert.doesNotMatch(html, /checked|value="pdf"|<img>|<alert>|<saldo>|continue-itau|start-recovery/);
   audit.fees[0].selected = true;
   const revised = buildCardReviewMarkup({ audit, canExport: true });
   assert.match(revised, /value="1-1-0" checked/);
+  assert.match(revised, /Rotativo · Juros R\$\s*12,55/);
+  assert.match(revised, /Saldo incontroverso da última fatura<\/dt><dd>Pendente/);
   assert.match(revised, /value="pdf"/);
   const gap = buildCardReviewMarkup({audit:{...audit,missingMonths:['2025-11','2026-04']}});
   assert.match(gap,/Solicito a segunda via das faturas de 11\/2025, 04\/2026/);
   assert.match(gap,/data-charge-action="edit-card-files"/);
   assert.doesNotMatch(revised, /card-recovery/);
   const id = "00000000-0000-4000-8000-000000000001";
-  const eligible = buildCardReviewMarkup({ audit, canExport: false, case: { id } });
+  const eligible = buildCardReviewMarkup({ audit:{ ...audit, operations:undefined, totals:undefined, completed:0, operationCount:1 },
+    canExport: false, case: { id }, tier: {id:"itau-cobrancas-faixa-1"}, partial:true, adjusted:true });
+  assert.match(eligible,/R\$ 2\.999 e R\$ 10 mil/);
+  assert.match(eligible,/Simulação parcial/);
+  assert.match(eligible,/comparar 1 de 1/);
   assert.match(eligible, /Sem entrada.*30%.*Despesas autorizadas e comprovadas/);
   assert.match(eligible, /data-charge-action="card-recovery".*Encaminhar para revisão do advogado/);
   assert.doesNotMatch(eligible, /value="pdf"|continue-itau/);

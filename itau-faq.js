@@ -49,7 +49,7 @@ export const ITAU_FAQ_ITEMS = Object.freeze([
   },
   {
     question: "Como conferir os juros e tarifas de outros cartões?",
-    answer: `<p>Escolha <strong>Analisar juros e tarifas do cartão</strong> e anexe faturas do mesmo cartão, inclusive do Mercado Pago. A revisão separa rotativo e parcelamento. Confira os encargos e marque somente as cobranças que não reconhece. Clique em <strong>Recalcular valores</strong> depois de alterar a seleção.</p><p>Essa análise é independente do acordo do Itaú. Os valores estimados dependem dos documentos e não garantem restituição.</p>`,
+    answer: `<p>Escolha <strong>Analisar outros bancos</strong> e anexe faturas do mesmo cartão, inclusive do Mercado Pago. A revisão separa rotativo e parcelamento. Confira os encargos e marque somente as cobranças que não reconhece. Clique em <strong>Recalcular valores</strong> depois de alterar a seleção.</p><p>Essa análise é independente do acordo do Itaú. Os valores estimados dependem dos documentos e não garantem restituição.</p>`,
   },
   {
     question: "Se houver recurso, precisarei contratar advogado?",
