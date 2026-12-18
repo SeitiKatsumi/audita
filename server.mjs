@@ -1400,7 +1400,11 @@ async function readJecPetitionPdfRequest(request, {sourcesOnly = false} = {}) {
 
   const sources = [];
   const sourceFiles = form.getAll("sourceDocuments").filter(file => file?.size);
-  if (sourceFiles.length > 20) throw Object.assign(new Error("Envie no máximo 20 documentos de origem."), { code: "JEC_PDF_ATTACHMENT_TOO_LARGE" });
+  const cardUpload = sourcesOnly || (request.url?.endsWith("/petitions/submit") && body.contractMode === "success" && body.caseIds?.length === 1);
+  const sourceLimit = cardUpload ? 60 : 20;
+  if (sourceFiles.length > sourceLimit || (sourcesOnly && sourceFiles.reduce((total,file)=>total+file.size,0)>25*1024*1024)) {
+    throw Object.assign(new Error(`Envie no máximo ${sourceLimit} documentos de origem.`),{code:"JEC_PDF_ATTACHMENT_TOO_LARGE"});
+  }
   for (const file of sourceFiles) {
     if (file.size > 12 * 1024 * 1024) throw Object.assign(new Error("Cada documento deve ter no máximo 12 MB."), { code: "JEC_PDF_ATTACHMENT_TOO_LARGE" });
     const bytes = Buffer.from(await file.arrayBuffer());
@@ -3281,7 +3285,7 @@ async function runChatConversation(request, body, authContext, options) {
   return generalChatService.run(authContext,body,options);
 }
 
-const lawyerQueue = createLawyerQueueService({ getDb: () => ({ pool, dbReady }) });
+const lawyerQueue = createLawyerQueueService({ getDb: () => ({ pool, dbReady, profileEncryptionKey }) });
 
 async function handleApi(request, response, pathname) {
   if (pathname === '/api/chat/cancel' || pathname === '/api/chat/threads' || pathname.startsWith('/api/chat/threads/') || pathname.startsWith('/api/chat/artifacts/')) {
@@ -3455,11 +3459,24 @@ async function handleApi(request, response, pathname) {
         sendJson(response, 200, { fields: await lawyerQueue.filingFields(user, filing[1]) });
         return true;
       }
-      const match = pathname.match(/^\/api\/advogados\/jobs\/([0-9a-f-]{36})\/(claim|complete|documents\/(report|powerOfAttorney|agreement|source-\d+))$/i);
-      if (match && request.method === "POST" && ["claim", "complete"].includes(match[2])) {
+      const match = pathname.match(/^\/api\/advogados\/jobs\/([0-9a-f-]{36})\/(claim|complete|card-petition|documents\/(report|powerOfAttorney|agreement|petition|audit|source-\d+))$/i);
+      if (match && request.method === "POST" && ["claim", "complete", "card-petition"].includes(match[2])) {
         const origin = request.headers.origin;
         if (origin && new URL(origin).host !== request.headers.host) {
           sendJson(response, 403, { message: "Origem não autorizada." });
+          return true;
+        }
+        if (match[2] === "card-petition") {
+          requireLawyer(user);
+          if (request.headers["content-type"] !== "application/pdf") {
+            sendJson(response, 415, {message:"Envie a petição em PDF."});
+            return true;
+          }
+          const bytes = await readBufferBody(request);
+          const saved = await lawyerQueue.saveCardPetition(user,match[1],{
+            bytes, value:request.headers["x-case-value"], revision:Number(request.headers["x-petition-revision"])
+          });
+          sendJson(response,200,saved);
           return true;
         }
         const job = match[2] === "claim" ? await lawyerQueue.claim(user, match[1])
@@ -3476,7 +3493,8 @@ async function handleApi(request, response, pathname) {
       }
       sendJson(response, 404, { message: "Recurso não encontrado." });
     } catch (error) {
-      sendJson(response, error.status || 500, { message: error.status ? error.message : "Não foi possível acessar a fila agora." });
+      if (error.code === "BODY_TOO_LARGE") sendJson(response, 413, {message:"O PDF deve ter até 12 MB."});
+      else sendJson(response, error.status || 500, { message: error.status ? error.message : "Não foi possível acessar a fila agora." });
     }
     return true;
   }
@@ -5170,6 +5188,10 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       let { contract, caseData } = await resolveItauSubmission(body, authContext);
+      if (!caseData.cardAudit && sources.length > 20) {
+        sendJson(response,413,{message:"Envie no máximo 20 documentos de origem."});
+        return true;
+      }
       const calculation = await buildJecPetitionCalculation(caseData);
       let prepared = prepareJecPetition({
         caseData,
@@ -5261,7 +5283,12 @@ async function handleApi(request, response, pathname) {
           } : null,
         };
         if (caseData.cardAudit) {
-          analysisSummary.values = caseData.cardAudit.totals;
+          const audit = caseData.cardAudit;
+          analysisSummary.values = audit.totals;
+          analysisSummary.invoiceCount = audit.invoiceCount;
+          analysisSummary.missingMonths = audit.missingMonths || [];
+          analysisSummary.pendingCount = audit.operations.filter(op => op.pending).length;
+          analysisSummary.disputedCount = audit.fees.filter(f => f.included).length;
           prepared.claimant.module = "card";
           prepared.claimant.moduleLabel = "Cobranças indevidas · " + caseData.issuer;
         }
@@ -6182,7 +6209,9 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       const rates = parsed.operations.length ? await fetchCardRates() : {};
+      const issuer = files.some(pages=>pages.some(p=>/app mercado pago|cart[aã]o de cr[eé]dito mercado pago|fatura (?:do )?mercado pago/i.test(p))) ? "Mercado Pago" : "Cartão de crédito";
       const audit = calculateCardAudit(parsed,body.selected,rates);
+      audit.issuer = issuer;
       if (!audit.fees.length && !audit.operations.length) {
         sendJson(response,422,{message:"Não localizei tarifas ou encargos datados. Confira o arquivo ou envie as faturas detalhadas em PDF com texto."});
         return true;
@@ -6194,9 +6223,8 @@ async function handleApi(request, response, pathname) {
         response.writeHead(200,{"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=laudo-cartao.pdf","Cache-Control":"private, no-store"});
         response.end(bytes);
       } else {
-        const issuer = files.some(pages=>pages.some(p=>/app mercado pago|cart[aã]o de cr[eé]dito mercado pago|fatura (?:do )?mercado pago/i.test(p))) ? "Mercado Pago" : "Cartão de crédito";
         const saved = itauRefundService.saveCardReview({audit,issuer,sources,userId:auth.user.id,tenantId:auth.tenantId});
-        sendJson(response,200,{audit,canExport,case:saved});
+        sendJson(response,200,{audit,issuer,canExport,case:saved});
       }
     } catch (error) {
       const large = ["BODY_TOO_LARGE","JEC_PDF_ATTACHMENT_TOO_LARGE"].includes(error.code);

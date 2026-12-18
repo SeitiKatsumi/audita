@@ -15,7 +15,7 @@ function feeTable(rows, title) {
   return `<h3>${title} (${rows.length})</h3>
     <table><thead><tr><th>Lançamento e origem</th><th>Valor</th>${chargeHeaders}</tr></thead>
     <tbody>${rows.map(row => `<tr><td>${escape(row.label)}
-      <small>Fatura de ${date(row.month)} · ${date(row.date)}<br>${source(row)}</small></td>
+      <small>Fatura de ${date(row.month)} · ${date(row.date)}<br>${source(row)}</small>${row.pending ? `<small>${escape(row.pending)}</small>` : ''}</td>
       <td>${amount(row.amount)}</td>${chargeCells(row)}</tr>`).join("")}</tbody></table>`;
 }
 
@@ -27,20 +27,28 @@ function operationTable(op, index) {
     <p>BCB/SGS ${revolving ? 25477 : 25478} · Média de ${date(op.month)} · ${rate}<br>Juros estimados pela média · ${money(op.expected)}</p>
     <table><thead><tr><th>Fatura e origem</th>${chargeHeaders}</tr></thead>
       <tbody>${op.entries.map(entry => `<tr><td>${date(entry.month)}${entry.part ? " · " + escape(entry.part) : ""}
-        <small>${source(entry)}${entry.amount ? ' · Parcela ' + money(entry.amount) : ''}</small></td>${chargeCells(entry)}</tr>`).join("")}
+        <small>${source(entry)}${entry.iofInferred ? ' · IOF inferido' : ''}${entry.amount ? ' · Parcela ' + money(entry.amount) : ''}</small></td>${chargeCells(entry)}</tr>`).join("")}
         <tr class="total"><td>Encargos líquidos</td>${chargeCells(op)}</tr></tbody>
     </table>
     <table><thead><tr><th>Valor original líquido</th><th>Excesso pelo teto</th><th>Excesso pela taxa</th><th>Considerado</th></tr></thead>
       <tbody><tr><td>${amount(op.principal)}</td><td>${amount(op.capExcess)}</td>
       <td>${amount(op.rateExcess)}</td><td><strong>${amount(op.excess)}</strong></td></tr></tbody>
     </table>
+    ${op.iofInferred ? '<p class="notice">IOF inferido por comparação com as parcelas de mesmo valor que identificam a coluna e por conciliação com o crédito original. Confirmar no contrato.</p>' : ''}
     ${op.pending ? `<p class="notice">${escape(op.pending)}</p>` : ""}
   </section>`;
 }
 
 export function cardAuditHtml(audit, prepared) {
   const { invoices, fees, operations, warnings, totals } = audit;
-  const selected = fees.filter(row => row.selected);
+  const selected = fees.filter(row => row.selected && row.included !== false);
+  const excluded = fees.filter(row => row.selected && row.included === false);
+  const byMonth = new Map();
+  for (const fee of selected) {
+    const row = byMonth.get(fee.month) || {amount:0,interest:0,fine:0,late:0,iof:0};
+    for (const k of ['amount',...charges]) row[k] += Math.round(fee[k] * 100);
+    byMonth.set(fee.month,row);
+  }
   const scenario = (label, value, doubled = Number.isFinite(value) ? value * 2 : null) =>
     `<tr><td>${label}</td><td>${amount(value)}</td><td>${amount(doubled)}</td></tr>`;
   const allocated = key => selected.reduce((sum, row) => sum + Math.round(row[key] * 100), 0) / 100;
@@ -73,7 +81,8 @@ export function cardAuditHtml(audit, prepared) {
   ${prepared ? `<p><strong>${escape(prepared.issuer)} · ${escape(prepared.claimant.fullName)}</strong><br>
     ${escape(prepared.claimant.city)} / ${escape(prepared.claimant.uf)} · ${escape(prepared.claimant.judicialDistrict || prepared.claimant.city)}</p>
     <p class="notice">Documento de apoio. O advogado deve conferir os dados, identificar o emissor e finalizar a petição antes do protocolo.</p>` : ""}
-  <p>Faturas analisadas (${escape(audit.invoiceCount)}) · Lançamentos selecionados (${selected.length} de ${fees.length}) · Operações (${operations.length})</p>
+  ${!prepared && audit.issuer ? `<p><strong>${escape(audit.issuer)}</strong></p>` : ''}
+  <p>Faturas analisadas (${escape(audit.invoiceCount)}) · Lançamentos considerados (${selected.length} de ${fees.length}) · Operações (${operations.length})</p>
   <p>Valores nominais em reais. A seleção do titular e as diferenças calculadas precisam de confirmação documental. Nenhuma delas, por si só, comprova cobrança indevida.</p>
   <h2>Valores para revisão da petição</h2>
   <p>${operations.filter(o=>o.excess!=null).length} de ${operations.length} operações com comparação concluída. Os valores pendentes não compõem a diferença pela taxa ou pelo teto.</p>
@@ -90,14 +99,22 @@ export function cardAuditHtml(audit, prepared) {
   <p><strong>Saldo incontroverso · ${money(totals.undisputed)}</strong><br>Saldo da última fatura após deduzir somente os valores contestados naquela fatura.</p>
   <p><strong>Valor da causa para revisão · ${money(totals.claim)}</strong><br>Simulação pelo cenário em dobro, sem incluir automaticamente dano moral.</p>
   ${warnings.length ? `<h2>Pontos a conferir</h2><ul>${warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>` : ""}
-  <h2>Faturas de origem</h2>
-  <p>O traço indica dado ausente ou critério não aplicável. Os números dos arquivos seguem a ordem de envio.</p>
-  <table><thead><tr><th>Fatura</th><th>Total da fatura</th></tr></thead>
-    <tbody>${invoices.map(row => `<tr><td>${date(row.month)}</td><td>${amount(row.total)}</td></tr>`).join("")}</tbody>
+  <h2>Conferência por fatura</h2>
+  <p>Valores em reais. Ao lado de cada fatura aparecem as cobranças consideradas e os encargos proporcionais atribuídos a elas. O traço indica dado ausente ou critério não aplicável.</p>
+  ${audit.missingMonths?.length ? `<p class="notice">Faturas a solicitar · ${audit.missingMonths.map(date).join(', ')}</p>` : ''}
+  <table><thead><tr><th>Vencimento</th><th>Fatura</th><th>Cobranças</th>${chargeHeaders}</tr></thead>
+    <tbody>${invoices.map(row => {
+      const sums = byMonth.get(row.month);
+      return `<tr><td>${date(row.due || row.month)}${row.credit ? '<small>Conferir abatimento</small>' : ''}</td>
+        <td>${amount(row.total)}</td>${['amount',...charges].map(k=>`<td>${amount((sums?.[k] ?? 0)/100)}</td>`).join('')}</tr>`;
+    }).join("")}
+      <tr class="total"><td colspan="2">Total considerado</td><td>${amount(totals.fees)}</td>${charges.map(k=>`<td>${amount(allocated(k))}</td>`).join('')}</tr>
+    </tbody>
   </table>
   <h2>Tarifas e seguros</h2>
   ${fees.length ? `<p>O rateio usa a proporção de cada lançamento sobre o total positivo da fatura de origem. Só os itens selecionados entram nos cenários. Seus encargos proporcionais somam ${money(totals.allocated)}.</p>` : "<p>Nenhuma tarifa ou seguro identificado.</p>"}
-  ${feeTable(selected, "Selecionados para análise")}
+  ${feeTable(selected, "Considerados no cálculo")}
+  ${feeTable(excluded, "Marcados com pendência · fora dos totais")}
   ${feeTable(fees.filter(row => !row.selected), "Não selecionados · fora dos totais")}
   <h2>Operações de crédito</h2>
   ${operations.length ? `<p>As linhas de cada fatura mostram valores brutos. O valor original e os encargos líquidos excluem as parcelas já atribuídas aos itens selecionados.</p>

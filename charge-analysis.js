@@ -474,7 +474,7 @@ function formatChargeCurrency(value) {
 }
 
 export function buildCardReviewForm(files, selected = [], pdf = false) {
-  if (!files.length || files.length > 20) throw new Error("Escolha de 1 a 20 faturas de um único cartão.");
+  if (!files.length || files.length > 60) throw new Error("Escolha de 1 a 60 arquivos de um único cartão.");
   if (files.some(file => !/\.(pdf|txt|csv)$/i.test(file.name))) throw new Error("Use faturas em PDF com texto, TXT ou CSV. Retire imagens e outros formatos da seleção.");
   if (files.some(file => !file.size || file.size > 12 * 1024 * 1024)) throw new Error("Cada arquivo deve ter conteúdo e no máximo 12 MB.");
   if (files.reduce((total, file) => total + file.size, 0) > 25 * 1024 * 1024) throw new Error("A soma dos arquivos excede 25 MB. Retire uma ou mais faturas.");
@@ -484,8 +484,11 @@ export function buildCardReviewForm(files, selected = [], pdf = false) {
   return form;
 }
 
-export function buildCardReviewMarkup({ audit, canExport, case: cardCase }) {
-  const { fees, operations, totals, warnings, invoiceCount } = audit;
+export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer }) {
+  const { fees, operations, totals, warnings, invoiceCount, missingMonths = [] } = audit;
+  const completed = operations.filter(op => !op.pending && op.excess != null).length;
+  const picked = fees.filter(fee => fee.selected);
+  const excluded = picked.filter(fee => fee.included === false).length;
   const money = value => value == null ? "Pendente" : formatChargeCurrency(value);
   const date = value => escapeChargeHtml(value?.split("-").reverse().join("/"));
   const metrics = entries => `<dl>${entries.map(([title, value]) => `<div><dt>${title}</dt><dd>${money(value)}</dd></div>`).join("")}</dl>`;
@@ -498,7 +501,19 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase }) {
     <form id="chargeCardReview" class="charge-card-review">
       <header>
         <p class="eyebrow">${escapeChargeHtml(invoiceCount)} ${invoiceCount === 1 ? "fatura analisada" : "faturas analisadas"}</p>
-        <h3 tabindex="-1">Juros e tarifas do cartão</h3>
+        <h3 tabindex="-1">Juros e tarifas do cartão${issuer ? " · " + escapeChargeHtml(issuer) : ""}</h3>
+        <dl class="charge-card-overview">
+          <div><dt>Cobranças para conferir</dt><dd>${fees.length}</dd></div>
+          <div><dt>Operações comparadas</dt><dd>${completed} de ${operations.length}</dd></div>
+          <div><dt>Faturas ausentes</dt><dd>${missingMonths.length ? missingMonths.map(date).join(", ") : "Nenhuma lacuna detectada"}</dd></div>
+        </dl>
+        ${missingMonths.length ? `<button class="secondary-action" type="button" data-charge-action="edit-card-files">Adicionar faturas que faltam</button>
+          <details><summary>Como pedir os documentos ao emissor</summary>
+            <p>Use o atendimento oficial da instituição e guarde o protocolo. Você pode enviar este texto.</p>
+            <p data-card-request>Solicito a segunda via das faturas de ${missingMonths.map(date).join(', ')} em PDF com texto pesquisável e o demonstrativo de evolução das operações de crédito do cartão. Preciso dos valores originais financiados, datas, taxas contratadas, parcelas, juros, multas, mora, IOF, pagamentos e abatimentos. Por favor, informe o protocolo e o prazo de resposta.</p>
+            <button type="button" class="secondary-action" data-charge-action="copy-card-request">Copiar pedido</button>
+            <span role="status"></span>
+          </details>` : ''}
         <p>Confira os lançamentos com as faturas e o contrato. Os valores são estimativas e dependem dos documentos enviados. A análise não confirma irregularidade nem garante restituição.</p>
       </header>
       <section>
@@ -514,7 +529,8 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase }) {
                   <input type="checkbox" name="fee" value="${escapeChargeHtml(fee.id)}" ${fee.selected ? "checked" : ""}>
                   <span>${escapeChargeHtml(fee.label)}
                     <small>${date(fee.date)} · Arquivo ${escapeChargeHtml(fee.file)} · Pág. ${escapeChargeHtml(fee.page)}</small>
-                    ${fee.selected ? `<small data-card-share>Juros ${money(fee.interest)} · Multa ${money(fee.fine)} · Mora ${money(fee.late)} · IOF ${money(fee.iof)}</small>` : ""}
+                    ${fee.pending ? `<small class="charge-card-pending">${escapeChargeHtml(fee.pending)}</small>` : ""}
+                    ${fee.selected && fee.included !== false ? `<small data-card-share>Juros ${money(fee.interest)} · Multa ${money(fee.fine)} · Mora ${money(fee.late)} · IOF ${money(fee.iof)}</small>` : ""}
                   </span>
                   <strong>${money(fee.amount)}</strong>
                 </label>`).join("")}
@@ -524,20 +540,12 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase }) {
         <p role="status" data-card-status></p>
       </section>
       <div data-card-result tabindex="-1">
-        ${warnings.length ? `<aside><h4>Pontos de atenção</h4><ul>${warnings.map(item => `<li>${escapeChargeHtml(item)}</li>`).join("")}</ul></aside>` : ""}
-        <section>
-          <h4>Encargos por operação</h4>
-          ${operations.length ? "<p>Abra uma operação para conferir os valores após o rateio dos encargos. O excesso estimado considera os critérios aplicáveis sem somar os dois resultados.</p>" : ""}
-          ${operations.length ? operations.map(op => `
-            <details>
-              <summary>${date(op.month)} · ${op.type === "revolving" ? "Rotativo" : "Parcelamento"} · Juros ${money(op.interest)}</summary>
-              <p>Taxa média mensal de referência do Banco Central ${op.rate == null ? "não identificada" : Number(op.rate).toLocaleString("pt-BR", {maximumFractionDigits: 4}) + "%"}</p>
-              ${metrics([["Principal", op.principal], ["Juros", op.interest], ["Multa", op.fine], ["Mora", op.late], ["IOF", op.iof], ["Juros de referência", op.expected], ["Excesso pelo limite", op.capExcess], ["Excesso pela taxa", op.rateExcess], ["Excesso estimado", op.excess]])}
-              ${op.pending ? `<p>${escapeChargeHtml(op.pending)}</p>` : ""}
-            </details>`).join("") : "<p>Não identificamos operações de rotativo ou parcelamento nos arquivos lidos.</p>"}
-        </section>
+        ${warnings.length ? `<aside><details><summary>Pontos de atenção (${warnings.length})</summary><ul>${warnings.map(item => `<li>${escapeChargeHtml(item)}</li>`).join("")}</ul></details>
+          <p>Os valores estão sujeitos à conferência das faturas e dos comprovantes de pagamento.</p></aside>` : ""}
         <section>
           <h4>Resumo da revisão</h4>
+          ${excluded ? `<p class="charge-card-pending">Fora dos totais por possível duplicidade ou abatimento · ${excluded} de ${picked.length} cobranças marcadas.</p>` : ""}
+          ${completed < operations.length ? `<p>Faltam dados para comparar ${operations.length - completed} de ${operations.length} operações. Os respectivos excessos ficam fora do cálculo.</p>` : ""}
           ${metrics([["Cobranças marcadas", totals.fees], ["Encargos atribuídos a elas", totals.allocated], ["Excesso estimado", totals.excess], ["Cenário simples", totals.simple], ["Cenário em dobro", totals.double], ["Valor estimado da causa", totals.claim], ["Saldo incontroverso da última fatura", totals.undisputed]])}
           <p>O saldo incontroverso considera apenas a última fatura após as contestações. Os cenários são alternativos. Confira os valores com um profissional antes de tomar decisões.</p>
           ${totals.claim == null ? "<p>Os dados disponíveis não permitem estimar o valor da causa.</p>" : ""}
@@ -549,6 +557,20 @@ export function buildCardReviewMarkup({ audit, canExport, case: cardCase }) {
           <p>Depois de conferir o cadastro e assinar, você envia os documentos para avaliação do advogado. Ele precisa verificar as pendências e a viabilidade do caso antes de qualquer protocolo. A revisão não garante que haverá ação ou pagamento.</p>
           <button type="button" class="primary-action" data-charge-action="card-recovery">Encaminhar para revisão do advogado</button>
         </section>` : ""}
+        <section>
+          <h4>Encargos por operação</h4>
+          ${operations.length ? `<p>Comparações concluídas · ${completed} de ${operations.length}</p>` : ""}
+          ${operations.length ? "<p>Abra uma operação para conferir os valores após o rateio dos encargos. O excesso estimado considera os critérios aplicáveis sem somar os dois resultados.</p>" : ""}
+          ${operations.length ? operations.map(op => `
+            <details>
+              <summary>${date(op.month)} · ${op.type === "revolving" ? "Rotativo" : "Parcelamento"} · Juros ${money(op.interest)}<small class="${op.pending ? 'charge-card-pending' : ''}">${op.pending ? 'Revisão pendente' : 'Diferença estimada · ' + money(op.excess)}</small></summary>
+              <p>Taxa média mensal de referência do Banco Central ${op.rate == null ? "não identificada" : Number(op.rate).toLocaleString("pt-BR", {maximumFractionDigits: 4}) + "%"}</p>
+              ${metrics([["Principal", op.principal], ["Juros", op.interest], ["Multa", op.fine], ["Mora", op.late], ["IOF", op.iof], ["Juros de referência", op.expected], ["Excesso pelo limite", op.capExcess], ["Excesso pela taxa", op.rateExcess], ["Excesso estimado", op.excess]])}
+              ${op.pending ? `<p>${escapeChargeHtml(op.pending)}</p>` : ""}
+              ${op.iofInferred ? '<p>IOF estimado por conciliação com as demais parcelas. Confira o valor no contrato.</p>' : ''}
+              ${op.entries?.length ? `<ul>${op.entries.map(item=>`<li>${date(item.month)} · ${escapeChargeHtml(item.part || 'Encargo')} · Arquivo ${escapeChargeHtml(item.file)}, pág. ${escapeChargeHtml(item.page)}</li>`).join('')}</ul>` : ''}
+            </details>`).join("") : "<p>Não identificamos operações de rotativo ou parcelamento nos arquivos lidos.</p>"}
+        </section>
       </div>
       <footer>
         <button type="button" class="secondary-action" data-charge-action="edit-card-files">Revisar faturas</button>
@@ -968,6 +990,7 @@ if (stage) {
     selectedFile: null,
     selectedFiles: [],
     cardReview: null,
+    cardSelections: [],
     caseData: null,
     caseBatches: [],
     access: null,
@@ -1038,6 +1061,7 @@ if (stage) {
         state.access = null;
         state.route = "consumer";
         state.cardReview = null;
+        state.cardSelections = [];
         state.screen = 'triage';
         state.caseData = null;
         state.caseBatches = [];
@@ -1490,7 +1514,7 @@ if (stage) {
       <div class="charge-analysis-conversation compact" data-charge-conversation>
         ${assistantMessage(`
           <p><strong>Envie as faturas de um único cartão</strong></p>
-          <p>Inclua os meses anteriores e posteriores ao parcelamento. Use PDF com texto selecionável, TXT ou CSV. Até 20 arquivos de 12 MB cada, com limite total de 25 MB.</p>
+          <p>Inclua os meses anteriores e posteriores ao parcelamento. Use PDF com texto selecionável, TXT ou CSV. Até 60 arquivos de 12 MB cada, com limite total de 25 MB.</p>
           <p>Esta revisão é separada do acordo do Itaú. A análise não contrata serviços nem inicia um processo.</p>
         `, "IA AUDITA · Juros e tarifas")}
       </div>`;
@@ -1690,7 +1714,7 @@ if (stage) {
             : ""
         }
 
-        <p class="charge-upload-privacy">Os arquivos são processados para esta análise e não ficam armazenados por este módulo. Dados sensíveis são mascarados antes da leitura automatizada quando aplicável.</p>
+        <p class="charge-upload-privacy">${card ? "Envie faturas do mesmo cartão. Se você concluir o encaminhamento, a equipe jurídica receberá o laudo e os arquivos originais. Acrescentar arquivos mantém suas marcações. Remover um arquivo reinicia a seleção." : "Os arquivos são processados para esta análise e não ficam armazenados por este módulo. Dados sensíveis são mascarados antes da leitura automatizada quando aplicável."}</p>
 
         <div class="charge-upload-actions">
           <button type="button" class="secondary-action" data-charge-action="${card ? "back-triage" : "back-documents"}">Voltar</button>
@@ -2404,7 +2428,7 @@ if (stage) {
         <div class="charge-power-of-attorney">
           <strong>Procuração e contrato</strong>
           ${fixed ? `<p><strong>Preço fixo de ${escapeChargeHtml(formatChargeCurrency(state.access.paidCents / 100))}, sem percentual sobre o resultado.</strong></p>`
-            : card ? "<p><strong>Sem custo inicial. Os honorários são de 30% do valor que você receber.</strong> O advogado revisará as faturas e os cálculos antes de avaliar qualquer protocolo.</p>"
+            : card ? "<p><strong>Sem custo inicial. Os honorários são de 30% do valor que você receber.</strong> O advogado revisará as faturas e os cálculos antes de avaliar qualquer protocolo.</p><p>Confira os dados de quem vai representar você. A identificação do advogado ainda precisa ser completada nos modelos. O envio é para revisão.</p>"
             : state.access?.mode === "success" ? `<p><strong>O advogado cobre os custos do processo. Você paga ${Number(state.billingCatalog.itauChargeService.successFeePercent)}% do que receber. Se não receber nada, não paga nada.</strong></p>` : ""}
           <p><a href="/assets/documents/procuracao-ad-judicia-et-extra.pdf" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview${contractQuery}" target="_blank" rel="noopener noreferrer">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
           <label class="jec-confirmation">
@@ -2903,7 +2927,7 @@ if (stage) {
     render();
 
     try {
-      if (state.route === "card") return await requestCardReview(files);
+      if (state.route === "card") return await requestCardReview(files,state.cardSelections);
       const analyzedCases = [];
       for (const file of files) {
         const params = new URLSearchParams({ filename: file.name });
@@ -2953,12 +2977,28 @@ if (stage) {
   bindRecoveryFileDrop(stage);
   bindRecoveryForm(stage, readRegistration);
 
-  stage.addEventListener("click", (event) => {
+  stage.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-charge-action]");
     if (!button) return;
     const action = button.dataset.chargeAction;
     state.error = "";
 
+    if (action === "copy-card-request") {
+      const message = button.parentElement.querySelector("[data-card-request]");
+      const status = button.nextElementSibling;
+      try {
+        await navigator.clipboard.writeText(message.textContent);
+        status.textContent = "Pedido copiado.";
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(message);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        status.textContent = "Use Copiar no texto selecionado.";
+      }
+      return;
+    }
     if (action === "open-brand-references") {
       event.preventDefault();
       state.route = "consumer";
@@ -2974,6 +3014,8 @@ if (stage) {
       startRecoveryFlow();
       return;
     } else if (action === "card-upload" || action === "edit-card-files") {
+      if (state.busy) return;
+      state.cardSelections = action === "edit-card-files" ? new FormData(button.form).getAll("fee") : [];
       state.route = "card";
       state.cardReview = null;
       state.screen = "upload";
@@ -3009,6 +3051,7 @@ if (stage) {
     } else if (action === "back-triage" || action === "restart") {
       if (state.route === "card") state.access = null;
       state.cardReview = null;
+      state.cardSelections = [];
       state.screen = "triage";
       state.route = "consumer";
       state.authorizationAnswer = "";
@@ -3073,6 +3116,7 @@ if (stage) {
     } else if (action === "remove-upload-file") {
       const fileIndex = Number(button.dataset.chargeFileIndex);
       if (Number.isInteger(fileIndex) && fileIndex >= 0) {
+        state.cardSelections = [];
         state.selectedFiles.splice(fileIndex, 1);
         state.selectedFile = state.selectedFiles[0] || null;
       }

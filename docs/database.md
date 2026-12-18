@@ -1,5 +1,9 @@
 # Banco De Dados
 
+## Petição revisada do cartão
+
+A migração aditiva em `db/schema.sql` cria `audita_card_petitions` para o PDF original da peça, valor da causa confirmado, advogado, data e número da versão por atendimento. O PDF fica cifrado com a chave de perfil e vinculado ao atendimento, advogado, versão e valor. Inclua a tabela nos mesmos backups protegidos da fila e preserve a chave separadamente. Com migração automática desativada, aplique a criação da tabela antes da atualização. Os anexos recebidos do titular, valores estimados, contratos e aceites anteriores permanecem intactos.
+
 O esquema base inclui a fila de conversas `audita_support_chats`, criada de forma aditiva e idempotente. A restrição por conta, usuário e conversa impede encaminhamentos duplicados. Consulte [Painel de advogados](lawyer-panel.md) para acesso e backup.
 
 Antes de ativar **Gestão diária**, aplique `db/schema.sql`. A migração idempotente inclui `claimed_at`, `first_reply_at` e `closed_at` em `audita_support_chats`. Cada horário é gravado junto à ação correspondente. O histórico anterior permanece intacto. Conversas já encerradas usam a última atualização como data de encerramento. A consulta usa os horários existentes de `audita_lawyer_jobs` e os eventos de cada módulo habilitado, sem abrir conteúdo cifrado.

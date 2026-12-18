@@ -13018,6 +13018,12 @@ body:has(.support-launcher:not([hidden])) .pwa-install { right: max(94px, calc(e
 .charge-card-review :is(header, section, aside, details) > * + * { margin-top: 12px; }
 .charge-card-review h3 { font-size: 1.4rem; }
 .charge-card-review h4 { font-size: 1.08rem; }
+.charge-card-review .charge-card-overview { padding: 14px; border-radius: 10px; background: #0d2b3d; }
+.charge-card-review .charge-card-pending, .charge-card-review aside p { color:#ffda9e; }
+.charge-card-review aside details { border:0; }
+.charge-card-review summary small { display:block; margin:4px 0 0 1.2rem; }
+.charge-card-review [data-card-result] section:first-of-type dd { color:var(--aqua); }
+.charge-card-review [data-card-result] section:first-of-type dl { padding-block:8px; }
 .charge-card-review :is(p:not(.eyebrow), dt, small) { color: #afc5d6; font-size: .9rem; }
 .charge-card-review :is(legend, .charge-card-all, .eyebrow, dd) { color: var(--aqua); font-weight: 700; }
 .charge-card-review fieldset { min-width: 0; padding: 0; border: 0; }

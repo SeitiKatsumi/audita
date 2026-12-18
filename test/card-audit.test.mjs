@@ -40,8 +40,8 @@ test('rateia uma vez, compara juros, multa e teto por operação, sem somar os e
 
 test('parcelas com quadro ativo, sem confundir proposta, abatimento ou parcela faltante',()=>{
   const files=[['Vencimento: 10/01/2025\nTotal a pagar R$ 120,00',
-    'Vencimento: 10/02/2025\n10/01Crédito por parcelamento da faturaR$ 100,00\nSeus parcelamentos de fatura ativos\nJuros e encargosIOF\nJaneiro/20251 de 2R$ 20,00R$ 1,00R$ 71,00',
-    'Vencimento: 10/03/2025\nSeus parcelamentos de fatura ativos\nJuros e encargosIOF\nJaneiro/20252 de 2R$ 10,00R$ 1,00R$ 61,00',
+    'Vencimento: 10/02/2025\nTotal a pagar R$ 71,00\n10/01Crédito por parcelamento da faturaR$ 100,00\nSeus parcelamentos de fatura ativos\nJuros e encargosIOF\nJaneiro/20251 de 2R$ 20,00R$ 1,00R$ 71,00',
+    'Vencimento: 10/03/2025\nTotal a pagar R$ 61,00\nSeus parcelamentos de fatura ativos\nJuros e encargosIOF\nJaneiro/20252 de 2R$ 10,00R$ 1,00R$ 61,00',
     'Vencimento: 10/04/2025\nTotal a pagar R$ 85,00\nAté - R$ 367,71 de ajuste por teto de juros.']];
   const rates={installment:{'2025-01':10}};
   const a=calculateCardAudit(parseCardStatements(files),[],rates);
@@ -54,6 +54,71 @@ test('parcelas com quadro ativo, sem confundir proposta, abatimento ou parcela f
   const partial=calculateCardAudit(parseCardStatements(files),[],rates);
   assert.equal(partial.operations[0].excess,null);
   assert.equal(partial.totals.claim,null);
+  assert.equal(partial.totals.undisputed,null);
+  assert.deepEqual(partial.missingMonths,['2025-03']);
+});
+
+test('IOF sem título exige confirmação em parcela posterior, total dos juros e amortização integral',()=>{
+  const files=[
+    'Vencimento: 10/01/2025\nTotal a pagar R$ 120,00',
+    'Vencimento: 10/02/2025\nTotal a pagar R$ 61,00\n10/01Crédito por parcelamento da faturaR$ 100,00\n10/01Parcela da fatura de janeiro/2025Parcela 1 de 2R$ 61,00\nSeus parcelamentos de fatura ativos\nFatura Parcela Juros e encargos Valor da parcela\nJaneiro/20251 de 2R$ 15,00R$ 1,00R$ 61,00\nValor total de juros e encargos de operações de crédito: R$ 15,00',
+    'Vencimento: 10/03/2025\nTotal a pagar R$ 61,00\nSeus parcelamentos de fatura ativos\nJuros e encargosIOF\nJaneiro/20252 de 2R$ 5,00R$ 1,00R$ 61,00',
+  ];
+  const audit=pages=>calculateCardAudit(parseCardStatements([pages]),[],{installment:{'2025-01':5}});
+  const a=audit(files),op=a.operations[0];
+  assert.equal(op.entries.length,2);
+  assert.ok(op.iofInferred && op.entries[0].iofInferred && !op.entries[1].iofInferred);
+  assert.equal(op.iof,2);
+  assert.equal(op.excess,12.25);
+  assert.equal(a.totals.claim,null);
+  assert.equal(a.totals.undisputed,null);
+  for (const tweak of [['100,00','105,00'],[': R$ 15,00',': R$ 11,00'],['1,00R$','1,07R$'],['IOF','']]) {
+    const b=audit(files.map(s=>s.replace(...tweak)));
+    assert.equal(b.operations[0].excess,null);
+    assert.equal(b.operations[0].iofInferred,false);
+  }
+});
+
+test('créditos, estornos e descontos sinalizados não se tornam tarifas nem liberam os totais finais',()=>{
+  const start='Vencimento: 10/03/2025\nTotal a pagar R$ 90,00\n02/03Seguro R$ 10,00\n';
+  for(const line of ['03/03Estorno de seguroR$ 10,00','03/03Seguro R$ -10,00','03/03Tarifa −R$ 10,00','03/03Seguro R$ 10,00 C','03/03Seguro R$ (10,00)','03/03Abatimento de seguro R$ 10,00']){
+    const parsed=parseCardStatements([[start+line]]);
+    const a=calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{});
+    assert.equal(a.fees.length,1,line);
+    assert.equal(a.fees[0].included,false,line);
+    assert.ok(a.invoices[0].credit);
+    assert.equal(a.totals.simple,0);
+    assert.equal(a.totals.undisputed,null);
+    assert.equal(a.totals.claim,null);
+  }
+});
+
+test('páginas e lançamentos repetidos não multiplicam a cobrança. Faturas de cartões diferentes são rejeitadas',()=>{
+  const page='Cartão final 1234\nVencimento: 10/01/2025\nTotal a pagar R$ 50,00\n01/01Tarifa R$ 5,00';
+  const p=parseCardStatements([[page,page],[page+'\n01/01TARIFA R$ 5,00']]);
+  const a=calculateCardAudit(p,p.fees.map(f=>f.id),{});
+  assert.equal(a.fees.filter(f=>f.included).length,1);
+  const html=cardAuditHtml(a);
+  assert.match(html,/Conferência por fatura/);
+  assert.match(html,/Marcados com pendência · fora dos totais/);
+  assert.match(html,/Total considerado<\/td><td>5,00/);
+  assert.equal(a.totals.simple,5);
+  assert.equal(a.totals.claim,null);
+  assert.equal(a.totals.undisputed,null);
+  assert.throws(()=>parseCardStatements([[page],[page.replace('final 1234','**** 9876')]]),/multiple_cards/);
+  assert.throws(()=>parseCardStatements([[page,page.replace('10/01','11/01')]]),/multiple_cards/);
+});
+
+test('datas impossíveis, lançamentos fora do ciclo e totais ausentes exigem conferência',()=>{
+  const page='Vencimento: 10/03/2025\nTotal a pagar R$ 100,00\n01/03Seguro R$ 5,00';
+  for(const change of [['10/03','31/02'],['01/03','31/02'],['01/03','15/03'],['01/03','01/04'],['Total a pagar','Simulação']]){
+    const p=parseCardStatements([[page.replace(...change)]]);
+    const a=calculateCardAudit(p,p.fees.map(f=>f.id),{});
+    assert.ok(a.warnings.length);
+    assert.equal(a.totals.claim,null);
+    assert.equal(a.totals.undisputed,null);
+    if(change[0]==='01/03') assert.equal(a.fees[0].included,false);
+  }
 });
 
 test('uma fatura do Mercado Pago não segue para a petição do Itaú',async()=>{

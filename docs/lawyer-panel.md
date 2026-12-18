@@ -6,6 +6,16 @@ Com a migração de `db/schema.sql` aplicada, o superadministrador consulta a re
 
 A atribuição ocorre na criação do pedido. Reenvios e casos existentes mantêm o responsável. Em Dívidas Bancárias, a revisão apresenta o advogado configurado antes da assinatura. Procurações anteriores com outro advogado mantêm o acesso restrito ao indicado. Se o responsável configurado estiver inativo ou perder o perfil, os novos pedidos voltam à fila manual. A regra não altera conversas nem envia documentos aos tribunais.
 
+## Cobranças no cartão
+
+Após assumir o atendimento, o responsável pode conferir o laudo por fatura e os documentos recebidos. Antes de protocolar, confira os poderes de representação, a qualificação profissional e os instrumentos assinados. A inclusão da peça não corrige nem altera os documentos recebidos do titular.
+
+1. Em **Atendimentos**, abra o caso e consulte **Conferência das faturas**. Confira os documentos ausentes e o cálculo com o cliente.
+2. Em **Anexar a petição inicial**, escolha a peça revisada em PDF de até 12 MB e digite o valor da causa conforme a petição. Selecione **Salvar para a extensão**. Somente o advogado responsável pode salvar enquanto o caso estiver em atendimento. Se a versão tiver mudado, atualize a fila antes de repetir.
+3. Confira o PDF combinado, que começa pela peça e inclui laudo, identificação, comprovante, procuração e faturas. A petição original permanece disponível separadamente. Para documentos com assinatura digital, preserve sempre o arquivo original. O contrato permanece separado.
+4. Na extensão, atualize **Minhas petições** e reabra o caso. Enquanto a peça não for salva, o título indica **Petição pendente** e o valor da causa fica vazio. Após a revisão, a extensão usa o valor informado pelo advogado. O arquivo do cliente continua sem a peça privada do advogado.
+5. Confira o processo e os anexos no tribunal. A assinatura e o protocolo são atos do advogado. Registre o número no painel somente depois de receber o comprovante.
+
 ## Audita Advocacia para Chrome no Windows
 
 A aba **Extensão** na Área do advogado oferece o ZIP 0.8.0 para advogados e superadministradores em `/api/advogados/extensao`. A fila e os campos de cada caso continuam restritos ao advogado responsável. A distribuição inclui a pasta Chrome, o instalador da ponte para Windows e as instruções de uso. Os ensaios automatizados ficam separados da extensão.

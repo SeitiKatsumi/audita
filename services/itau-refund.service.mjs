@@ -1038,7 +1038,7 @@ export function createItauRefundService({
     if (!userId || !tenantId || !sources.length || !(audit.totals.simple > 0)) return null;
     const id = crypto.randomUUID();
     const stamp = now();
-    const candidates = audit.fees.filter(f=>f.selected).map(f=>createCandidate({
+    const candidates = audit.fees.filter(f=>f.included).map(f=>createCandidate({
       label:f.label, date:f.date, amount:f.amount, evidence:'Fatura '+f.month+' • página '+f.page
     }));
     for (const op of audit.operations) if (op.excess > 0) candidates.push(createCandidate({

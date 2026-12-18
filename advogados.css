@@ -140,6 +140,13 @@
 .lawyer-kicker { color: var(--muted); font-size: .82rem; }
 .lawyer-step { padding: 20px; margin-bottom: 16px; }
 .lawyer-step h3 { font-size: 1.12rem; }
+.lawyer-card-review dl { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); margin:16px 0; }
+.lawyer-card-review dl div { background:rgb(125 204 220 / 6%); padding:12px; border-radius:10px; }
+.lawyer-card-review dt { color:var(--muted); font-size:.82rem; }
+.lawyer-card-review dd { margin:4px 0 0; font-weight:650; overflow-wrap:anywhere; }
+.lawyer-card-review summary { cursor:pointer; color:var(--lawyer-accent); font-weight:650; padding:16px 0 6px; }
+.lawyer-card-review .protocol :is(label,input) { min-width:0; max-width:100%; }
+.lawyer-card-review .protocol span { flex-basis:100%; font-size:.9rem; }
 .lawyer-step p { font-size: .9rem; }
 .lawyer-step > .lawyer-primary { margin-top: 16px; }
 .lawyer-step-heading { display: flex; align-items: start; gap: 12px; }

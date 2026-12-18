@@ -4,6 +4,8 @@ const sum = (rows, key) => rows.reduce((s, row) => s + (row[key] ?? 0), 0);
 const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const cents = s => Number(s.replace(/[.\s]/g, '').replace(',', ''));
 const fields = ['interest', 'fine', 'late', 'iof'];
+const refund = /\b(?:desconto|estorno|estornad[ao]|abatimento|devolucao|reembolso|ajuste|credito concedido)\b/;
+const negative = /(?:[-–−(]\s*(?:R\$\s*)?|R\$\s*[-–−(]\s*)[\d.]+,\d\d|[\d.]+,\d\d\s*(?:C|CR|[-–−)])$/i;
 const blank = () => ({interest:0, fine:0, late:0, iof:0});
 const amounts = o => Object.fromEntries(fields.map(k => [k, money(o[k])]));
 const months = 'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
@@ -11,7 +13,7 @@ const shiftMonth = (key, by) => {
   const [year, month] = key.split('-').map(Number);
   return new Date(Date.UTC(year, month - 1 + by, 1)).toISOString().slice(0, 7);
 };
-const isDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
+const isDate = date => /^20\d{2}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
   new Date(date).toISOString().startsWith(date);
 
 const feePattern = /^(?:tarifas?\b|tar\b|anuidade\b|anu[ií]d\b|servicos? de (?:sms|alertas?)\b|mensalidade (?:de |do )?(?:cartao|alerta|sms|pacote|clube)|(?:emissao|segunda via|2[ªa]? via).*cartao|pacote\b|cesta\b|manutencao (?:de |da )?conta|(?:avaliacao|credito) emerg|aval(?:iacao)? emer|sms\b|alertas?\b|seg(?:uro)?\b|prestamista|prote[cç]ao\b|fatura protegida|(?:cartao|bolsa) protegid|assistencia\b|clube de beneficios|servicos? (?:de )?terceiros|taxa (?:administrativa|de processamento|de cobranca)|inatividade\b|outros servicos|perda e roubo|acidentes pessoais|vida protegida)/;
@@ -31,32 +33,44 @@ export function parseCardStatements(files) {
     if (!operations.has(key)) operations.set(key, {type, month, principal:null, entries:[], issues:new Set()});
     return operations.get(key);
   }
-  const pageSet = new Set(), billed = [];
+  const pageSet = new Set(), billed = [], seen = new Set(), cardIds = new Set();
+  const unknownColumns = new Map(), credits = [];
   for (const [f, pages] of files.entries()) {
     let due = '';
     const dueDate = text => {
-      const match = /vencimento\s*:?\s*(\d{2})\/(\d{2})\/(20\d{2})/i.exec(text);
-      return match && isDate(match[3]+'-'+match[2]+'-'+match[1]) ? match[3]+'-'+match[2]+'-'+match[1] : '';
+      const match = /vencimento\s*:?\s*(\d{2})\/(\d{2})\/(\d{4})\b/i.exec(text);
+      if (!match) return undefined;
+      const date = match[3]+'-'+match[2]+'-'+match[1];
+      if (isDate(date)) return date;
+      warnings.add('Vencimento inválido. Confira o mês da fatura.');
+      return '';
     };
     for (const [i, page] of pages.entries()) {
       const ref = {file:f+1, page:i+1};
       if (!page.trim()) { warnings.add('Há página sem texto. Confira o original e envie uma versão pesquisável.'); continue; }
       const header = /resumo da fatura|^total a pagar\s*:?\s*R\$/im.test(page) && /(?:^|\n)\s*Total(?: a pagar)?\s*:?\s*R\$\s*([\d.]+,\d\d)\s*(?:$|\n)/i.exec(page);
-      due = dueDate(page) || (header ? dueDate(pages[i+1] || '') : due);
+      due = dueDate(page) ?? (header ? dueDate(pages[i+1] || '') ?? '' : due);
       const cycle = due.slice(0,7);
+      // Apenas o identificador da fatura. Um único extrato pode conter compras de cartões adicionais.
+      for (const id of page.matchAll(/^[ \t]*(?:fatura (?:do )?)?cart[aã]o(?: de cr[eé]dito)?[ :#-]*(?:(?:final|terminado em)[ :#*-]*|\[?[*•x][*•x ]{2,})(\d{4})\b/gim)) {
+        cardIds.add(id[1]);
+      }
+      if (cardIds.size>1) throw new Error('multiple_cards');
       const pageKey = cycle + '\n' + page;
       if (pageSet.has(pageKey)) { warnings.add('Página repetida ignorada. Confira se há faturas em duplicidade.'); continue; }
       pageSet.add(pageKey);
       if (cycle) {
         const inv = invoice(cycle);
+        if (inv.due && inv.due!==due) throw new Error('multiple_cards');
         inv.due = due;
         if (header) {
           if (inv.total != null && inv.total !== cents(header[1])) throw new Error('multiple_cards');
           inv.total = cents(header[1]);
         }
-      }
+      } else if (header) warnings.add('Fatura sem vencimento identificado.');
       const active = /parcelamentos de fatura ativos/i.test(page);
       const hasIof = /encargos\s*iof/i.test(page);
+      const planRows = [];
       for (const raw of page.split(/\r?\n/)) {
         const line = raw.trim().replace(/\s+/g,' ');
         if (line.length > 420) continue;
@@ -64,29 +78,68 @@ export function parseCardStatements(files) {
         if (plan) {
           const m = months.indexOf(plan[1])+1;
           const values = [...line.matchAll(/R\$\s*([\d.]+,\d\d)/g)].map(v=>cents(v[1]));
-          if (!m || !values.length) {warnings.add('Quadro de parcelas não reconhecido integralmente.'); continue;}
+          if (!m || !values.length || values.length>3 || negative.test(line) ||
+              values.length!==line.match(/R\$/g)?.length || !values.every(v=>Number.isSafeInteger(v) && v<=1e11)) {
+            invoice(cycle).uncertain=true;
+            warnings.add('Quadro de parcelas não reconhecido integralmente em '+cycle+'.');
+            continue;
+          }
           const op = operation('installment',plan[2]+'-'+String(m).padStart(2,'0'));
           if (op.entries.some(e=>e.number===+plan[3])) { op.issues.add('Parcela repetida'); continue; }
-          if (values.length===3 && !hasIof) op.issues.add('Coluna sem identificação');
-          op.entries.push({...ref,...blank(),month:cycle,number:+plan[3],count:+plan[4],part:plan[3]+'/'+plan[4],
+          const entry = {...ref,...blank(),month:cycle,number:+plan[3],count:+plan[4],part:plan[3]+'/'+plan[4],
             amount:values.at(-1), interest:values.length>=2 ? values[0] : null,
-            iof:values.length===3 && hasIof ? values[1] : null});
+            iof:values.length===3 && hasIof ? values[1] : null};
+          op.entries.push(entry);
+          planRows.push(entry);
+          if (values.length===3 && !hasIof) unknownColumns.set(entry,{value:values[1],verified:false});
+          if (op.month > cycle || !entry.number || entry.number > entry.count)
+            op.issues.add('Conferir data ou numeração do parcelamento');
+          continue;
+        }
+        const dated = /^\d\d\/\d\d/.test(line);
+        const creditLine = normalize(line).replace(/^\d\d\/\d\d(?:\/\d{4})?[\s;,]*/,'');
+        const creditValue = line.match(/([\d.]+,\d\d)/);
+        if (creditValue && (dated && (negative.test(line) || refund.test(creditLine)) ||
+            /^(?:estorno|abatimento|devolucao|reembolso)\b/.test(creditLine))) {
+          if (cycle) invoice(cycle).credit = true;
+          if (!/antecipacao do parcelamento|rotativo|juros/.test(creditLine)) {
+            credits.push({month:cycle, amount:cents(creditValue[1])});
+          }
+          warnings.add('Crédito ou antecipação em '+(cycle || 'fatura sem data')+'. Concilie o abatimento antes de fechar o pedido.');
           continue;
         }
         const tx = /^(\d\d)\/(\d\d)(?:\/(20\d\d))?[\s;,]*([^;]{2,160}?)[\s;]*(?:R\$\s*|\s+|;)([\d.]+,\d{2})(?:\s*D)?$/i.exec(line);
         if (!tx) continue;
         const [,day,mo,year,rawLabel,amount] = tx;
         const date = (year || (cycle && Number(cycle.slice(0,4)) - (mo>cycle.slice(5)?1:0)))+'-'+mo+'-'+day;
-        if (!isDate(date)) continue;
-        const month = cycle || date.slice(0,7), value = cents(amount);
+        const month = cycle || (isDate(date) && date.slice(0,7)), value = cents(amount);
         const label = rawLabel.trim(), key = normalize(label);
         if (!Number.isSafeInteger(value) || value<=0 || value>1e11 || /[-–]$/.test(key)) continue;
-        const inv = invoice(month);
         const part = /^parcela da fatura de .+?parcela (\d{1,3}) de (\d{1,3})$/i.exec(key);
+        const fee = isCardFee(label);
+        if (!month || !isDate(date) || /^\/\d/.test(rawLabel) || (due && date>due) ||
+            (!part && cycle && date.slice(0,7)<shiftMonth(cycle,-1) &&
+            (fee || /rotativo|credito por parcelamento da fatura/.test(key)))) {
+          const pending = 'Data inválida ou incompatível com a fatura. Confira a página '+ref.page+' do arquivo '+ref.file+'.';
+          warnings.add(pending);
+          if (month) invoice(month).uncertain = true;
+          if (fee && month) fees.push({...ref,...blank(),id:[f+1,i+1,fees.length].join('-'),month,date,label,amount:value,pending});
+          continue;
+        }
+        const inv = invoice(month);
+        const signature = [month,date,key,value].join('|');
+        if (!fee && (part || /^(?:credito por parcelamento|pagamento da fatura|juros|iof|multa|mora)|rotativo/.test(key))) {
+          if (seen.has(signature)) {
+            inv.uncertain = true;
+            warnings.add('Lançamento repetido em '+month+'. Confira a duplicidade no extrato.');
+            continue;
+          }
+          seen.add(signature);
+        }
         if (part) {
           billed.push({...ref,...blank(),month,origin:date.slice(0,7),amount:value,number:+part[1],count:+part[2],
             part:part[1]+'/'+part[2],interest:null,iof:null});
-        } else if (isCardFee(label)) {
+        } else if (fee) {
           fees.push({...ref,...blank(),id:[f+1,i+1,fees.length].join('-'),month,date,label,amount:value});
         } else if (/^credito por parcelamento da fatura/.test(key)) {
           const op = operation('installment',date.slice(0,7));
@@ -95,9 +148,6 @@ export function parseCardStatements(files) {
           op.date = date;
         } else if (/^pagamento da fatura/.test(key)) {
           inv.payments.push({date,value});
-        } else if (/^(?:desconto|estorno|ajuste).*(?:teto|parcelamento|rotativo|juros|seguro|tarifa)/.test(key)) {
-          inv.credit = true;
-          warnings.add('Crédito ou antecipação em '+month+'. Concilie o abatimento antes de fechar o pedido.');
         } else if (/^(?:saldo financiado|principal|saldo devedor|valor original).*rotativo/.test(key)) {
           const op = operation('revolving',shiftMonth(month,-1));
           if (op.principal) op.issues.add('Mais de um saldo informado');
@@ -111,20 +161,41 @@ export function parseCardStatements(files) {
           op.entries.push({...ref,...blank(),month,date,part:label,[field]:value});
         }
       }
+      const gross = /valor total de juros e encargos de opera[çc][õo]es de cr[eé]dito\s*:\s*R\$\s*([\d.]+,\d\d)/i.exec(page);
+      if (gross && /juros e encargos\s*valor da parcela/i.test(page) &&
+          planRows.every(e=>e.interest!=null) && sum(planRows,'interest')===cents(gross[1])) {
+        for (const row of planRows) if (unknownColumns.has(row)) unknownColumns.get(row).verified = true;
+      }
     }
   }
   // As parcelas que aparecem no extrato e no quadro de contratos representam o mesmo débito.
   for (const row of billed) {
     const op=operation('installment',row.origin);
-    if (op.entries.some(e=>e.month===row.month && e.amount===row.amount && e.number===row.number)) continue;
-    if (op.entries.some(e=>e.month===row.month && e.amount===row.amount && e.count!==row.count)) {
-      op.issues.add('Numeração divergente no quadro de parcelas');
+    const match = op.entries.find(e=>e.number===row.number);
+    if (match) {
+      if (match.month!==row.month || match.amount!==row.amount || match.count!==row.count)
+        op.issues.add('Parcela divergente entre extrato e quadro');
       continue;
     }
     op.entries.push(row);
   }
-  for (const op of operations.values()) op.entries.sort((a,b)=>a.month.localeCompare(b.month));
-  return {invoices,fees,operations:[...operations.values()],warnings};
+  for (const op of operations.values()) {
+    op.entries.sort((a,b)=>a.month.localeCompare(b.month));
+    const unknown = op.entries.filter(e=>unknownColumns.has(e));
+    if (!unknown.length) continue;
+    // O quadro antigo omite o título do IOF. Só reconciliar a série completa com
+    // a coluna explícita posterior, juros fechados no quadro e principal amortizado.
+    const confirmed = op.entries.filter(e=>e.iof!=null);
+    const agreed = !op.issues.size && op.entries.every((e,i)=>e.month===shiftMonth(op.month,i+1)) && unknown.every(e=>{
+      const {value,verified}=unknownColumns.get(e);
+      return verified && value>0 && confirmed.some(c=>c.number>e.number) &&
+        confirmed.every(c=>c.iof===value && c.amount===e.amount);
+    });
+    const entries = op.entries.map(e=>unknownColumns.has(e) ? {...e,iof:unknownColumns.get(e).value,iofInferred:true} : e);
+    if (agreed && installmentPeriods({...op,entries}).length) op.entries=entries;
+    else op.issues.add('Coluna sem identificação');
+  }
+  return {invoices,fees,operations:[...operations.values()],warnings,credits};
 }
 
 // O valor em aberto é reconstruído só quando existem vencimento, total e pagamentos.
@@ -161,16 +232,39 @@ function installmentPeriods(op) {
 }
 
 export function calculateCardAudit(parsed, selected, rates) {
-  const {invoices,operations} = parsed;
+  const {invoices,operations,credits=[]} = parsed;
   const warnings = new Set(parsed.warnings);
   const months = [...invoices.keys()].sort();
   const picked = new Set(selected);
-  const fees = parsed.fees.map(f=>({...f,selected:picked.has(f.id)}));
-  const marked = fees.filter(f=>f.selected);
-  if (picked.size!==marked.length) throw new Error('stale_selection');
+  const fees = parsed.fees.map(f=>({...f,selected:picked.has(f.id),included:false}));
+  if (picked.size!==fees.filter(f=>f.selected).length) throw new Error('stale_selection');
+  const marked = [], labels = new Map();
+  for (const fee of fees) {
+    if (fee.pending) continue;
+    const key = [fee.month,fee.date,normalize(fee.label),fee.amount].join('|');
+    if (credits.some(c=>c.month===fee.month || c.amount===fee.amount)) {
+      fee.pending='Possível abatimento. Lançamento fora dos totais.';
+      continue;
+    }
+    const prior = labels.get(key);
+    if (prior) {
+      prior.pending=fee.pending='Possível duplicidade. Apenas uma ocorrência entra nos totais.';
+      warnings.add('Lançamentos de mesma data, descrição e valor em '+fee.month+'. Confira possíveis duplicidades.');
+      if (prior.selected) continue;
+    }
+    labels.set(key,fee);
+    if (fee.selected) {
+      fee.included = true;
+      marked.push(fee);
+    }
+  }
   const missing = [];
   for (let m=months[0]; m<months.at(-1); m=shiftMonth(m,1)) if (!invoices.has(m)) missing.push(m);
   if (missing.length) warnings.add('Sem fatura identificada em '+missing.join(', ')+'.');
+  const incomplete=months.filter(m=>!invoices.get(m).due || !invoices.get(m).total);
+  if (incomplete.length) warnings.add('Confira vencimento e total da fatura em '+incomplete.join(', ')+'.');
+  if (months.some(m=>invoices.get(m).total && sum(marked.filter(f=>f.month===m),'amount')>invoices.get(m).total))
+    warnings.add('As cobranças marcadas ultrapassam o total de uma fatura. Confira pagamentos e créditos.');
   if (months.some(m=>operations.filter(o=>o.entries.some(e=>e.month===m)).length>1))
     warnings.add('Operações simultâneas. Confirme se têm a mesma origem antes de alegar duplicidade.');
   const overlap = new Set(operations.filter(o=>o.type==='installment').map(o=>o.month));
@@ -190,11 +284,13 @@ export function calculateCardAudit(parsed, selected, rates) {
     }
     if (!base) issues.add('Confirmar valor original');
     if (entries.some(e=>e.interest==null) || !entries.length) issues.add('Juros sem discriminação completa');
-    if (entries.some(e=>invoices.get(e.month)?.credit)) issues.add('Conferir abatimentos');
+    const affected = [origin,...entries.map(e=>invoices.get(e.month))];
+    const credit=affected.some(i=>i?.credit || i?.uncertain);
+    if (credit) issues.add('Conferir abatimentos ou lançamentos ambíguos');
     const disputed=sum(allocation,'amount');
     const noBase=disputed>0 && (!origin?.total || disputed>origin.total);
     if (noBase) issues.add('Sem base para rateio');
-    const share=noBase || !disputed ? 0 : disputed/origin.total;
+    const share=credit || noBase || !disputed ? 0 : disputed/origin.total;
     const principal=base ? base-Math.round(base*share) : null;
     const net={...raw};
     for(const k of fields) {
@@ -222,7 +318,7 @@ export function calculateCardAudit(parsed, selected, rates) {
       ? periods.reduce((s,[balance,days])=>s+Math.round(balance*(1-share)*((1+rate/100)**(days/30)-1)),0) : null;
     const rateExcess=expected==null ? null : Math.max(0,net.interest-expected)+Math.max(0,net.fine-Math.round(principal*.02));
     const excess=issues.size ? null : Math.max(capExcess??0,rateExcess??0);
-    return {type,month,principal:money(principal),...amounts(net),rate,expected:money(expected),
+    return {type,month,principal:money(principal),...amounts(net),rate,expected:money(expected),iofInferred:entries.some(e=>e.iofInferred),
       capExcess:money(capExcess),rateExcess:money(rateExcess),excess:money(excess),pending:[...issues].join('. '),
       entries:entries.map(e=>({...e,...amounts(e),amount:money(e.amount)}))};
   }).sort((a,b)=>a.month.localeCompare(b.month));
@@ -231,21 +327,18 @@ export function calculateCardAudit(parsed, selected, rates) {
   const excess=Math.round(sum(results,'excess')*100);
   const simple=sum(marked,'amount')+allocated+excess;
   const pending=results.some(o=>o.pending);
-  const partial=pending||missing.length||parsed.warnings.size>0||!last?.total;
-  const labelKeys = new Set();
-  for (const f of fees) {
-    const key = [f.date, normalize(f.label),f.amount].join('|');
-    if (labelKeys.has(key)) warnings.add('Lançamentos de mesma data, descrição e valor. Confira possíveis duplicidades.');
-    labelKeys.add(key);
-  }
   const lastFees=sum(marked.filter(f=>f.month===latest),'amount');
-  const undisputed=last?.total>0 && last.total>=lastFees && !last.credit &&
-    !results.some(o=>o.entries.some(e=>e.month===latest)&&(o.pending||o.excess||marked.some(f=>f.month===o.month)))
-    ? money(last.total-lastFees) : null;
   if (pending) warnings.add('Há operações incompletas. Os excessos pendentes não entram na soma. Solicite o demonstrativo de crédito e os comprovantes de pagamento.');
+  if (results.some(o=>o.iofInferred)) warnings.add('IOF inferido por conciliação com parcelas identificadas e principal. Confirme no contrato.');
   if (!fees.length && !results.length) warnings.add('Nenhum lançamento compatível identificado. Confira a leitura do arquivo.');
-  return {invoiceCount:months.length,invoices:months.map(month=>({month,total:money(invoices.get(month).total)})),
+  const undisputed=!warnings.size && last?.total>0 && last.total>=lastFees && !last.credit &&
+    !results.some(o=>o.entries.some(e=>e.month===latest)&&(o.excess||marked.some(f=>f.month===o.month)))
+    ? money(last.total-lastFees) : null;
+  return {invoiceCount:months.length,missingMonths:missing,invoices:months.map(month=>{
+      const inv=invoices.get(month);
+      return {month,due:inv.due,total:money(inv.total),credit:!!inv.credit,available:!!(inv.due && inv.total && !inv.uncertain)};
+    }),
     fees:fees.map(f=>({...f,amount:money(f.amount),...amounts(f)})),operations:results,warnings:[...warnings],
     totals:{fees:money(sum(marked,'amount')),allocated:money(allocated),excess:money(excess),simple:money(simple),
-      double:money(simple*2),undisputed,claim:partial||undisputed==null||!simple ? null : money(simple*2)}};
+      double:money(simple*2),undisputed,claim:undisputed==null||!simple ? null : money(simple*2)}};
 }

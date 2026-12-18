@@ -325,6 +325,36 @@ function detail(html, key = detailKey) {
   $('#lawyer-closeDetails').focus();
 }
 
+function cardReview(c, canRegister) {
+  const summary = c.card_summary;
+  const saved = c.card_petition;
+  const money = v => Number.isFinite(v) ? v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) : 'Pendente';
+  const missing = (summary?.missingMonths || []).map(m=>m.split('-').reverse().join('/')).join(', ');
+  const totals = summary?.values || {};
+  const values = [['Tarifas e seguros',totals.fees],['Encargos proporcionais',totals.allocated],['Excesso estimado',totals.excess],
+    ['Cenário simples',totals.simple],['Cenário em dobro',totals.double],['Saldo incontroverso',totals.undisputed]];
+  return `<section class="lawyer-surface lawyer-step lawyer-card-review">
+    <h3>Conferência das faturas</h3>
+    ${summary?.invoiceCount ? `<p>Faturas analisadas · ${escape(summary.invoiceCount)} &nbsp; | &nbsp; Cobranças consideradas · ${escape(summary.disputedCount)}</p>` : ''}
+    <dl>${values.map(([label,value])=>`<div><dt>${label}</dt><dd>${money(value)}</dd></div>`).join('')}</dl>
+    ${missing ? `<p><strong>Faturas ausentes</strong> · ${escape(missing)}</p>` : ''}
+    ${summary?.pendingCount ? `<p>Operações a conciliar · ${escape(summary.pendingCount)}. O laudo detalha as pendências por operação.</p>` : ''}
+    <p>Os cenários são alternativos. O valor da causa depende da revisão do advogado.</p>
+    ${saved ? `<p class="lawyer-protocol-number" role="status">Petição v${escape(saved.revision)} · Valor confirmado de ${money(saved.caseValue)}</p>` : ''}
+    ${canRegister ? `<details ${saved ? '' : 'open'}>
+      <summary>${saved ? 'Adicionar versão revisada' : 'Anexar a petição inicial'}</summary>
+      <p>Confira a instituição, a representação, os cálculos e os pedidos. Anexe a peça deste caso. A extensão usará o valor informado abaixo e a versão mais recente.</p>
+      <form class="protocol" data-card-petition="${escape(c.id)}" data-revision="${escape(saved?.revision || 0)}">
+        <label>Petição revisada em PDF · até 12 MB<input name="petition" type="file" required accept=".pdf,application/pdf"></label>
+        <label>Valor da causa na petição (R$)<input name="value" type="text" inputmode="decimal" required maxlength="19" placeholder="Ex. 1.234,56" autocomplete="off"></label>
+        <button type="submit" class="lawyer-button lawyer-primary">Salvar para a extensão</button>
+        <span role="status"></span>
+      </form>
+      <p>Salvar não protocola a ação. Para preservar a assinatura de um PDF já assinado, use o arquivo original separado.</p>
+    </details>` : ''}
+  </section>`;
+}
+
 function itauDetail(c) {
   const location = [c.city, c.uf].filter(Boolean).join(' / ');
   const portal = statePortals.find(([uf]) => uf === String(c.uf || '').trim().toUpperCase());
@@ -347,7 +377,11 @@ function itauDetail(c) {
 
   const card = c.service === 'card';
   const documents = [
-    { key: 'report', name: card ? 'Laudo do cartão, faturas e anexos' : 'Petição, relatório e anexos', description: 'PDF completo do atendimento', pdf: true },
+    ...(card && c.card_petition ? [
+      { key:'petition', name:'Petição inicial revisada', description:'PDF original do advogado', pdf:true },
+      { key:'audit', name:'Laudo do cartão, faturas e anexos', description:'Documentos do titular', pdf:true },
+    ] : []),
+    { key: 'report', name: card ? (c.card_petition ? 'Petição, laudo e anexos' : 'Laudo do cartão, faturas e anexos') : 'Petição, relatório e anexos', description: card && !c.card_petition ? 'Documentos do titular · sem petição' : 'PDF completo do atendimento', pdf: true },
     { key: 'powerOfAttorney', name: 'Procuração', description: 'Documento de representação', pdf: true },
     { key: 'agreement', name: 'Contrato', description: 'Contrato do atendimento', pdf: true },
     ...(c.sources || []).map((name, index) => ({ key: `source-${index}`, name, description: 'Arquivo de origem', pdf: /\.pdf$/i.test(name) })),
@@ -365,7 +399,7 @@ function itauDetail(c) {
   }).join('');
   return header + `<section class="lawyer-surface lawyer-step">
     <div class="lawyer-step-heading"><span aria-hidden="true">01</span><div>
-      <h3>Revisar documentos</h3><p>${card ? 'Confira o laudo, os valores pendentes, os dados da representação e a petição antes de usar o PJe. O laudo é um anexo à peça.' : 'Abra ou baixe a petição e os arquivos do atendimento.'}</p>
+      <h3>Revisar documentos</h3><p>${card ? 'Confira o laudo e a petição. Os modelos de procuração e contrato exigem a qualificação do advogado. Providencie os instrumentos completos e as assinaturas antes de protocolar.' : 'Abra ou baixe a petição e os arquivos do atendimento.'}</p>
     </div></div>
     <ul class="lawyer-documents">${rows}</ul>
     <section id="lawyer-preview" class="lawyer-preview" aria-labelledby="lawyer-previewTitle" hidden>
@@ -373,10 +407,11 @@ function itauDetail(c) {
       <p id="lawyer-previewStatus" role="status"></p>
       <iframe id="lawyer-previewFrame" title="Visualização do PDF" hidden></iframe>
     </section>
-  </section>` + (canRegister ? `
+  </section>` + (card ? cardReview(c,canRegister) : '') + (canRegister ? `
   <section class="lawyer-surface lawyer-step">
     <div class="lawyer-step-heading"><span aria-hidden="true">02</span><div>
       <h3>Preparar com o agente</h3>
+      ${card ? (c.card_petition ? '<p>Atualize a lista da extensão e confira se o PDF começa com a petição correta. Se já tiver iniciado o atendimento, reabra-o antes de preencher o valor.</p>' : '<p><strong>Petição pendente.</strong> O PDF contém apenas o laudo e os anexos. Adicione a peça acima para disponibilizar o conjunto e o valor da causa à extensão.</p>') : ''}
       <p>Abra a Audita na barra do Chrome e selecione <strong>Minhas petições</strong>. Localize <strong>#${escape(c.id.slice(0, 8))}</strong>${location ? ' em ' + escape(location) : ''} e confira o tribunal.</p>
       <p>${portal?.[0] === 'DF'
         ? 'Clique em <strong>Iniciar no PJe</strong>. Revise os dados e, após o login no TJDFT, use <kbd>Alt + Shift + V</kbd> para conferir a prévia antes de compartilhar.'
@@ -547,14 +582,45 @@ $('#lawyer-detailBody').addEventListener('click', event => {
 
 $('#lawyer-detailBody').addEventListener('submit', event => {
   const form = event.target;
-  if (!form.matches('[data-complete],[data-pis-form]')) return;
+  if (!form.matches('[data-complete],[data-pis-form],[data-card-petition]')) return;
   event.preventDefault();
   if (saving) return;
   saving = true;
   const key = detailKey;
   void run(async () => {
     try {
-      if (form.dataset.complete) {
+      if (form.dataset.cardPetition) {
+        const status = form.querySelector('[role="status"]');
+        const file = form.elements.petition.files[0];
+        const amount = form.elements.value.value.trim();
+        if (!file?.size || file.size > 12 * 1024 * 1024) {
+          status.textContent = 'Selecione um PDF de até 12 MB.';
+          return;
+        }
+        if (!/^(?:\d{1,12}|\d{1,3}(?:\.\d{3}){1,3})(?:,\d{1,2})?$/.test(amount)) {
+          status.textContent = 'Use vírgula para os centavos, como em 1.234,56.';
+          return;
+        }
+        status.textContent = 'Salvando petição…';
+        try {
+          const value = Number(amount.replaceAll('.','').replace(',','.')).toFixed(2);
+          const response = await fetch('/api/advogados/jobs/' + form.dataset.cardPetition + '/card-petition',{
+            method:'POST',body:file,headers:{'content-type':'application/pdf','x-case-value':value,'x-petition-revision':form.dataset.revision}
+          });
+          const result = await response.json();
+          if (!response.ok) throw Object.assign(new Error(result.message || 'Não foi possível salvar a peça.'),{status:response.status});
+          status.textContent = 'Petição salva. Atualizando o atendimento…';
+          await load();
+          if (detailKey !== key) return;
+          const next = cases.find(c => c.key === key);
+          if (!next) return closeDetail();
+          detail(itauDetail(next));
+          $('#lawyer-detailMessage').textContent = 'Petição salva. Confira o conjunto antes de iniciar no tribunal.';
+        } catch (error) {
+          status.textContent = error.message;
+          throw error;
+        }
+      } else if (form.dataset.complete) {
         await api('/api/advogados/jobs/' + form.dataset.complete + '/complete', { protocolNumber: new FormData(form).get('protocol') });
         filter = 'closed';
         await load();

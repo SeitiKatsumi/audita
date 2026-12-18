@@ -24,7 +24,7 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
     (101,1,'client@example.test','Cliente','member','test'),
     (102,1,'lawyer@example.test','Advogado','lawyer','test'),
     (103,1,'other@example.test','Outro advogado','lawyer','test');`);
-  const queue = createLawyerQueueService({ getDb: () => ({ pool: db, dbReady: true }) });
+  const queue = createLawyerQueueService({ getDb: () => ({ pool: db, dbReady: true, profileEncryptionKey:Buffer.alloc(32,7) }) });
   const client = { id: 101, tenant_id: 1, role: "member" };
   const lawyer = { id: 102, role: "lawyer" }, other = { id: 103, role: "lawyer" };
   const fixture = await PDFDocument.create();
@@ -163,6 +163,43 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
     number: addressNumber, complement: addressComplement, neighborhood: district } });
   await queue.claim(winner, debt.id);
   assert.deepEqual(await queue.filingFields(winner, debt.id), { ...fields, caseValue: null });
+
+  const card = await queue.submit(client, { ...input, key: "card", claimant: { ...input.claimant, module: "card" } });
+  const piece = await PDFDocument.create();
+  piece.addPage([400, 500]);
+  const initial = { bytes:Buffer.from(await piece.save()), revision:0, value:"325.20" };
+  const save = (who, changes = {}) => queue.saveCardPetition(who, card.id, {...initial,...changes});
+  await assert.rejects(save(winner), {status:409});
+  await queue.claim(winner,card.id);
+  await assert.rejects(save(client), {status:403});
+  await assert.rejects(save(loser), {status:409});
+  await assert.rejects(save(winner,{bytes:Buffer.from("%PDF-not-valid")}), {status:422});
+  await assert.rejects(save(winner,{value:"0.00"}), {status:422});
+  await assert.rejects(queue.saveCardPetition(winner,debt.id,initial), {status:409});
+  assert.equal((await queue.filingFields(winner,card.id)).caseValue,null);
+  assert.match((await queue.list(winner)).find(item=>item.id===card.id).module_label,/Petição pendente/);
+  assert.deepEqual(await save(winner),{revision:1});
+  const stored = (await db.query("SELECT petition_pdf FROM audita_card_petitions WHERE job_id=$1",[card.id])).rows[0];
+  assert.equal(Buffer.from(stored.petition_pdf).includes(Buffer.from("%PDF-")),false);
+  await assert.rejects(save(winner), {status:409});
+  assert.equal((await queue.filingFields(winner,card.id)).caseValue,325.2);
+  const cardListing = (await queue.list(winner)).find(item=>item.id===card.id);
+  assert.equal(cardListing.card_petition.revision,1);
+  assert.equal(cardListing.card_petition.caseValue,325.2);
+  assert.deepEqual(cardListing.card_summary,analysisSummary);
+  const packet=await PDFDocument.load((await queue.document(winner,card.id,"report")).bytes);
+  assert.equal(packet.getPageCount(),4);
+  assert.equal(packet.getPage(0).getWidth(),400);
+  assert.equal((await PDFDocument.load((await queue.document(winner,card.id,"audit")).bytes)).getPageCount(),3);
+  assert.equal((await PDFDocument.load(await queue.customerReport(client,card.id))).getPageCount(),3);
+  assert.deepEqual((await queue.document(winner,card.id,"petition")).bytes,initial.bytes);
+  await assert.rejects(queue.document(loser,card.id,"petition"),{status:404});
+  await assert.rejects(queue.document(supervisor,card.id,"petition"),{status:403});
+  assert.deepEqual(await save(winner,{revision:1,value:"410.57"}),{revision:2});
+  assert.equal((await queue.filingFields(winner,card.id)).caseValue,410.57);
+  await queue.complete(winner,card.id,"TESTE-123");
+  await assert.rejects(save(winner,{revision:2}),{status:409});
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM audita_card_petitions WHERE job_id=$1',[card.id])).rows[0].n,2);
   await db.close();
 });
 

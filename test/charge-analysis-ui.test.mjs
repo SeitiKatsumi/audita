@@ -457,7 +457,8 @@ test("card review keeps one selection across calculation and PDF, with pending f
   assert.equal(initial.get("sourceDocuments").name, "cartao.txt");
   const pdf = buildCardReviewForm([file], ["1-1-0"], true);
   assert.deepEqual(JSON.parse(pdf.get("payload")), { selected: ["1-1-0"], pdf: true });
-  assert.throws(() => buildCardReviewForm(Array(21).fill(file)), /20/);
+  assert.equal(buildCardReviewForm(Array(60).fill(file)).getAll("sourceDocuments").length,60);
+  assert.throws(() => buildCardReviewForm(Array(61).fill(file)), /60/);
   assert.throws(() => buildCardReviewForm([{ name: "x.pdf", size: 13 * 1024 * 1024 }]), /12 MB/);
   assert.throws(() => buildCardReviewForm(Array(3).fill({ name: "x.pdf", size: 10 * 1024 * 1024 })), /25 MB/);
   assert.throws(() => buildCardReviewForm([new File(["x"], "x.png")]), /PDF/);
@@ -475,6 +476,9 @@ test("card review keeps one selection across calculation and PDF, with pending f
   const revised = buildCardReviewMarkup({ audit, canExport: true });
   assert.match(revised, /value="1-1-0" checked/);
   assert.match(revised, /value="pdf"/);
+  const gap = buildCardReviewMarkup({audit:{...audit,missingMonths:['2025-11','2026-04']}});
+  assert.match(gap,/Solicito a segunda via das faturas de 11\/2025, 04\/2026/);
+  assert.match(gap,/data-charge-action="edit-card-files"/);
   assert.doesNotMatch(revised, /card-recovery/);
   const id = "00000000-0000-4000-8000-000000000001";
   const eligible = buildCardReviewMarkup({ audit, canExport: false, case: { id } });

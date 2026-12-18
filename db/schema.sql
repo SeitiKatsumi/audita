@@ -75,6 +75,16 @@ CREATE TABLE IF NOT EXISTS audita_lawyer_jobs (
 CREATE INDEX IF NOT EXISTS audita_lawyer_jobs_queue_idx ON audita_lawyer_jobs (created_at) WHERE status = 'queued';
 CREATE INDEX IF NOT EXISTS audita_lawyer_jobs_assignee_idx ON audita_lawyer_jobs (lawyer_id);
 
+CREATE TABLE IF NOT EXISTS audita_card_petitions (
+  job_id UUID NOT NULL REFERENCES audita_lawyer_jobs(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL CHECK (revision > 0),
+  lawyer_id BIGINT NOT NULL REFERENCES audita_users(id),
+  case_value NUMERIC(14,2) NOT NULL CHECK (case_value > 0),
+  petition_pdf BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (job_id, revision)
+);
+
 CREATE TABLE IF NOT EXISTS audita_user_profiles (
   id BIGSERIAL PRIMARY KEY,
   tenant_id BIGINT NOT NULL REFERENCES audita_tenants(id) ON DELETE CASCADE,

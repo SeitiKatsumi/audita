@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
+import { sealIr, openIr } from "./ir-exemption-domain.mjs";
 import { appendJecPetitionAttachments } from "./jec-petition-pdf.service.mjs";
 
 async function completeItauReport(row) {
@@ -13,6 +15,8 @@ async function completeItauReport(row) {
     throw queueError(422, "Faltam extratos originais neste atendimento. Solicite a conferência dos documentos.");
   }
   return Buffer.from(await appendJecPetitionAttachments(row.pdf, [
+    ...(row.petition?.length ? [{ label: "Petição revisada", name: "peticao.pdf", bytes: row.petition,
+      prepend: true, preserveOriginal: true }] : []),
     { label: "Procuração", name: "procuracao.pdf", bytes: row.power_of_attorney_pdf, preserveOriginal: true },
     ...sources.map((source, index) => ({
       label: "Extrato ou fatura original", name: `extrato-${index + 1}-${source.name || "documento"}`,
@@ -169,9 +173,15 @@ export function createLawyerQueueService({ getDb }) {
     requireLawyerPanelAccess(user);
     // ponytail: listagem integral; paginar quando o volume de atendimentos exigir.
     // A fila central mostra apenas localização até o advogado assumir o atendimento.
-    return (await db().query(`SELECT id, status, created_at, claimed_at, filed_at, protocol_number,
+    const { rows } = await db().query(`SELECT id, status, created_at, claimed_at, filed_at, protocol_number,
       claimant->>'uf' AS uf, claimant->>'city' AS city,
       claimant->>'moduleLabel' AS module_label,
+      CASE WHEN access.can_review AND claimant->>'module'='card' THEN claimant->'analysisSummary' END AS card_summary,
+      CASE WHEN lawyer_id = $1 AND claimant->>'module'='card' THEN (
+        SELECT jsonb_build_object('revision', p.revision, 'caseValue', p.case_value, 'createdAt', p.created_at)
+        FROM audita_card_petitions p WHERE p.job_id=audita_lawyer_jobs.id AND p.lawyer_id=$1
+        ORDER BY p.revision DESC LIMIT 1
+      ) END AS card_petition,
       CASE WHEN access.can_review THEN claimant->>'fullName' END AS client_name,
       CASE WHEN access.can_review THEN (SELECT jsonb_agg(item->>'name' ORDER BY position)
         FROM jsonb_array_elements(source_documents) WITH ORDINALITY AS source(item, position)) END AS sources,
@@ -179,7 +189,13 @@ export function createLawyerQueueService({ getDb }) {
       FROM audita_lawyer_jobs
       CROSS JOIN LATERAL (SELECT ${canReviewJob} AS can_review) access
       WHERE $2::boolean OR (status = 'queued' AND (claimant->>'lawyerUserId' IS NULL OR claimant->>'lawyerUserId' = ($1::bigint)::text)) OR lawyer_id = $1
-      ORDER BY created_at DESC`, reviewParams(user))).rows;
+      ORDER BY created_at DESC`, reviewParams(user));
+    // O agente 0.8 lê o título do caso diretamente desta lista.
+    for (const job of rows) {
+      if (job.mine && job.status === 'claimed' && job.card_summary && !job.card_petition)
+        job.module_label = (job.module_label || 'Cobranças indevidas · Cartão') + ' · Petição pendente';
+    }
+    return rows;
   }
 
   async function claim(user, id) {
@@ -202,9 +218,56 @@ export function createLawyerQueueService({ getDb }) {
       COALESCE(claimant->>'addressNumber', claimant->>'number') AS "addressNumber",
       COALESCE(claimant->>'addressComplement', claimant->>'complement') AS "addressComplement",
       COALESCE(claimant->>'district', claimant->>'neighborhood') AS district,
-      claimant->>'city' AS city, claimant->>'uf' AS uf, claimant->'caseValue' AS "caseValue"
+      claimant->>'city' AS city, claimant->>'uf' AS uf,
+      CASE WHEN claimant->>'module'='card' THEN (
+        SELECT to_jsonb(p.case_value) FROM audita_card_petitions p
+        WHERE p.job_id=$1 AND p.lawyer_id=$2 ORDER BY p.revision DESC LIMIT 1
+      ) ELSE claimant->'caseValue' END AS "caseValue"
       FROM audita_lawyer_jobs WHERE id = $1 AND lawyer_id = $2 AND status = 'claimed'`, [id, user.id]);
     if (!result.rows[0]) throw queueError(404, "Petição não encontrada entre seus atendimentos em aberto.");
+    return result.rows[0];
+  }
+
+  function petitionKey() {
+    const key = getDb().profileEncryptionKey;
+    if (!key) throw queueError(503, "Armazenamento de petições indisponível.");
+    return key;
+  }
+
+  const petitionContext = (id, lawyer, revision, value) =>
+    `card-petition:${id.toLowerCase()}:${lawyer}:${revision}:${Number(value).toFixed(2)}`;
+
+  async function currentPetition(user, id) {
+    requireLawyer(user);
+    const { rows:[piece] } = await db().query(`SELECT p.revision,p.case_value,p.petition_pdf
+      FROM audita_card_petitions p JOIN audita_lawyer_jobs j ON j.id=p.job_id AND j.lawyer_id=p.lawyer_id
+      WHERE p.job_id=$1 AND p.lawyer_id=$2 ORDER BY p.revision DESC LIMIT 1`, [id,user.id]);
+    if (!piece) return null;
+    return openIr(Buffer.from(piece.petition_pdf).toString('base64'), petitionKey(),
+      petitionContext(id,user.id,piece.revision,piece.case_value),true);
+  }
+
+  async function saveCardPetition(user, id, { bytes, value, revision }) {
+    requireLawyer(user);
+    if (!Number.isSafeInteger(revision) || revision < 0 || revision >= 2147483647 ||
+        typeof value !== "string" || !/^\d{1,12}\.\d{2}$/.test(value) || Number(value) <= 0) {
+      throw queueError(422, "Confira o valor da causa e a versão da petição.");
+    }
+    if (!Buffer.isBuffer(bytes) || bytes.length > 12 * 1024 * 1024 || !bytes.subarray(0,5).equals(Buffer.from("%PDF-"))) {
+      throw queueError(422, "Envie uma petição em PDF de até 12 MB.");
+    }
+    const pdf = await PDFDocument.load(bytes, {updateMetadata:false}).catch(() => null);
+    if (!pdf?.getPageCount()) throw queueError(422, "Confira se a petição abre corretamente e se está sem senha.");
+    const encrypted = sealIr(bytes,petitionKey(),petitionContext(id,user.id,revision+1,value));
+    const result = await db().query(`WITH assigned AS (
+        SELECT id FROM audita_lawyer_jobs WHERE id=$1 AND lawyer_id=$2 AND status='claimed'
+          AND claimant->>'module'='card' FOR UPDATE
+      )
+      INSERT INTO audita_card_petitions (job_id, lawyer_id, revision, case_value, petition_pdf)
+      SELECT id,$2,$3::integer+1,$4,$5 FROM assigned WHERE $3 = COALESCE((
+        SELECT MAX(revision) FROM audita_card_petitions WHERE job_id=$1),0)
+      ON CONFLICT DO NOTHING RETURNING revision`, [id, user.id, revision, value, Buffer.from(encrypted,"base64")]);
+    if (!result.rows.length) throw queueError(409, "O atendimento ou a petição mudou. Atualize a fila antes de salvar.");
     return result.rows[0];
   }
 
@@ -219,11 +282,23 @@ export function createLawyerQueueService({ getDb }) {
       if (!source) throw queueError(404, "Documento não encontrado.");
       return { bytes: Buffer.from(source.base64, "base64"), name: source.name, type: source.type };
     }
+    if (name === "petition") {
+      const bytes = await currentPetition(user,id);
+      if (!bytes) throw queueError(404, "Petição não encontrada.");
+      return {bytes,name:"peticao.pdf",type:"application/pdf"};
+    }
+    if (name === "audit") columns.audit = "report_pdf";
     if (!Object.hasOwn(columns, name)) throw queueError(404, "Documento não encontrado.");
     const result = await db().query(`SELECT ${columns[name]} AS pdf, power_of_attorney_pdf, source_documents, claimant FROM audita_lawyer_jobs
       WHERE id = $4 AND ${canReviewJob}`, params);
     if (!result.rows[0]) throw queueError(404, "Documento não encontrado entre seus casos.");
-    return { bytes: name === "report" ? await completeItauReport(result.rows[0]) : result.rows[0].pdf, name: `${name}.pdf`, type: "application/pdf" };
+    const row = result.rows[0];
+    if (name === "audit" && row.claimant?.module !== "card") throw queueError(404, "Laudo não encontrado.");
+    if (name === "report" && row.claimant?.module === "card" && user.role === "lawyer") {
+      row.petition = await currentPetition(user,id);
+    }
+    const bytes = name === "report" || name === "audit" ? await completeItauReport(row) : row.pdf;
+    return { bytes, name: `${name}.pdf`, type: "application/pdf" };
   }
 
   async function customerReport(user, id) {
@@ -245,5 +320,5 @@ export function createLawyerQueueService({ getDb }) {
     if (!result.rows[0]) throw queueError(409, "O caso não está disponível para conclusão por sua conta.");
     return result.rows[0];
   }
-  return { routing, submit, list, daily, claim, filingFields, document, customerReport, complete };
+  return { routing, submit, list, daily, claim, filingFields, saveCardPetition, document, customerReport, complete };
 }
