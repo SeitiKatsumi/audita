@@ -7,7 +7,7 @@ const base = process.env.AUDITA_BASE_URL || 'http://localhost:3000';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
 const services = [
   ['dividas-bancarias', 'Entenda como sua dívida bancária chegou ao valor atual', '#debtStage input[type=file]'],
-  ['analise-cobrancas', 'Entenda as cobranças de seguros e serviços no seu cartão', '[data-charge-action=not-authorized]'],
+  ['analise-cobrancas', 'Confira seguros, tarifas e juros no seu cartão', '[data-charge-action=not-authorized]'],
   ['pis-pasep', 'Saiba como consultar possíveis cotas antigas do PIS/PASEP', '[data-pis-start]'],
   ['isencao-ir', 'Entenda se o seu caso pode seguir para análise de isenção e restituição de IR', '[data-start-role=self]'],
   ['contas-de-luz', 'Entenda os valores cobrados na sua conta de luz', '#energyApp button'],
