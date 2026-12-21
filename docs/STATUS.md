@@ -1,5 +1,21 @@
+# 2026-12-21 - Publicação dos cenários de cartões
+- Codex em codex/publicar-cenarios-cartoes sobre origin/main c18751b. Escopo em charge-analysis.js, referência de versão em index.html, services/card-audit.mjs, services/card-scenarios.mjs, services/card-adjustment.mjs, services/card-audit-html.mjs, testes e documentação operacional. Não altera banco, ambiente, contratos ou petição. Acompanhar CI e conferir a versão pública após a integração.
+
+# 2026-12-21 - Faixa condicional na análise de outros cartões
+- Codex em codex/cenarios-cartao. Integrado ao main local em http://localhost:3000. A prévia compara as simulações do laudo, exibe as condições da faixa mais favorável e mantém a inicial como referência. O valor exato permanece restrito. Sem alteração da elegibilidade, da contratação ou da petição. Arquivos em services/card-adjustment.mjs, charge-analysis.js, testes e documentação operacional. Em index.html somente a versão do módulo, preservando a home.
+- 210 testes aprovados, git diff --check, comparação com o PDF e telas sintéticas em 320, 375 e 1030 px. Porta 3000 com módulo atualizado, saúde 200 e rota protegida 401 sem sessão. Sem pagamento, protocolo, push ou implantação.
+
+# 2026-12-21 - Simulação condicional dos parcelamentos pendentes
+- Codex em codex/cenarios-cartao. Integrado ao main local e disponível na porta 3000. services/card-adjustment.mjs e services/card-audit-html.mjs calculam e exibem a hipótese máxima no laudo, com rateio por vencimento, IPCA, juros simples e dedução de valores já computados. Testes e documentação operacional atualizados. Mantidos os totais da petição e da contratação.
+- 194 testes aprovados, conferência decimal independente, PDF inspecionado e git diff --check. Saúde 200, banco pronto, revisão sem sessão 401. Sem push ou deploy. Exige comprovação de pagamento, separação de impostos, conciliação de créditos e revisão dos critérios antes de qualquer uso jurídico.
+
+# 2026-12-21 - Comparação de parcelamentos pendentes
+- Codex em codex/cenarios-cartao. Integrado ao main local e disponível em http://localhost:3000. O laudo de cartões discrimina o fluxo de parcelas pendentes, saldos informados e estimados e divergências de datas e numeração. Não altera os totais da petição e do checkout. Atualizados services/card-audit.mjs, services/card-scenarios.mjs, services/card-audit-html.mjs, testes de cenários e orientação operacional.
+- 191 testes aprovados. PDF conferido, saúde 200 com banco pronto e autenticação obrigatória, revisão sem sessão 401. Sem push ou deploy. Conferir DDC, IOF e pagamentos antes de incorporar diferenças aos pedidos.
+
 # 2026-12-21 - Cenários de revisão financeira dos cartões
-- Codex em codex/cenarios-cartao. Em andamento. Memória por hipótese e conferência de tarifas no laudo de todos os emissores em services/card-audit-html.mjs, módulo de cenários e testes. Sem mudanças no checkout, nas assinaturas ou no protocolo.
+- Codex em codex/cenarios-cartao. Integrado ao main local e disponível em http://localhost:3000. Leitura de créditos e antecipações em services/card-audit.mjs, hipóteses adicionais em services/card-scenarios.mjs, atualização em services/card-adjustment.mjs e quadros no PDF em services/card-audit-html.mjs. O cenário alternativo não alimenta contratação, valor da causa ou protocolo. Documentação operacional e testes de cenários incluídos.
+- Validação local com 188 testes aprovados, git diff --check, conferência do PDF e saúde HTTP 200 com banco pronto e autenticação obrigatória. Revisão sem sessão retornou 401. Sem envio ao GitHub ou implantação. Antes de usar projeções em petições, conferir créditos, pagamentos, contratos e o DDC.
 
 # 2026-12-21 - Contratação direta em Outros bancos
 - Codex em codex/outros-contratacao. Removidos os avisos expansíveis da simulação do cliente em charge-analysis.js e atualizada a versão no index.html. Alertas preservados na memória da equipe. Integrado na main local. 183 testes passaram e a interface da porta 3000 foi conferida no celular com seis alertas e envio simulados. Sem push ou publicação.

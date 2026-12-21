@@ -99,3 +99,67 @@ export function cardScenarios(audit) {
     projection:money(expanded+cents(totals.moralDamages))
   };
 }
+
+// Compara os fluxos brutos de contratos incompletos. Não reconstrói uma
+// cobrança indevida nem integra o cálculo de restituição ou o valor da causa.
+export function pendingInstallmentReview(parsed, audit) {
+  const {invoices} = parsed;
+  const plans = new Map(parsed.operations.filter(o => o.type === 'installment').map(o => [o.month,o]));
+  const unresolved = new Set(audit.creditReview?.rows.map(r=>r.month));
+  const excluded = new Set([...(audit.prepayments || []), ...(audit.creditReview?.prepayments || [])].map(r=>r.month));
+  const rows = [];
+  for (const [index,op] of audit.operations.entries()) {
+    if (op.type !== 'installment' || !op.pending || op.excess != null || excluded.has(op.month) ||
+        audit.creditReview?.operations[index]?.excess != null || !(op.rate > 0 && Number.isFinite(op.rate))) continue;
+    const plan = plans.get(op.month);
+    const entries = op.entries;
+    if (!plan?.billed || plan.billed.length !== entries.length || entries.length < 2 ||
+        [...plan.issues].some(reason=>reason !== 'Coluna sem identificação') ||
+        !entries.some(e=>e.interest == null || e.iof == null)) continue;
+    const origin = invoices.get(op.month);
+    const first = entries[0];
+    const next = invoices.get(first.month);
+    if (!origin?.total || !origin.due || next?.payments.length !== 1) continue;
+    const payment = next.payments[0];
+    const billed = [...plan.billed].sort((a,b)=>a.month.localeCompare(b.month));
+    const start = op.date || billed[0].date;
+    const principal = origin.total - payment.value;
+    if (start?.slice(0,7) !== op.month || start > origin.due || payment.date.slice(0,7) !== op.month ||
+        payment.date > origin.due || principal <= 0 || (plan.principal != null && plan.principal !== principal)) continue;
+    const affected = [op.month,...entries.map(e=>e.month)];
+    if (affected.some(m=>{
+      const inv = invoices.get(m);
+      return !inv || inv.uncertain || inv.otherCredit || inv.advancePayments?.length || inv.advanceDiscounts?.length ||
+        (inv.credit && !unresolved.has(m));
+    })) continue;
+    const offset = first.number - 1;
+    if (![0,1].includes(offset) || first.count !== entries.length + offset ||
+        (offset === 1 && payment.value !== cents(first.amount))) continue;
+    let changed = false, factor = 0;
+    for (const [i,e] of entries.entries()) {
+      const month = new Date(op.month + '-01');
+      month.setUTCMonth(month.getUTCMonth()+i+1);
+      const b = billed[i];
+      // Algumas faturas passam a numerar a entrada no decorrer do contrato.
+      if (!offset && i && e.count === first.count+1 && payment.value === cents(first.amount)) changed = true;
+      const n = changed ? 1 : 0;
+      if (!e.due || e.month !== month.toISOString().slice(0,7) || e.month !== b.month ||
+          e.count !== first.count+n || e.number !== first.number+i+n || e.number !== b.number ||
+          e.count !== b.count || e.amount !== first.amount || cents(e.amount) !== b.amount) {
+        factor = 0;
+        break;
+      }
+      factor += (1 + op.rate/100) ** (-(Date.parse(e.due)-Date.parse(start))/86400000/30);
+    }
+    if (!(factor > 0)) continue;
+    const reference = Math.round(principal * entries.length / factor);
+    const total = sum(entries,'amount');
+    if (!Number.isSafeInteger(reference)) continue;
+    rows.push({index,month:op.month,start,rate:op.rate,principal:money(principal),inferred:plan.principal == null,
+      invoice:money(origin.total),payment:money(payment.value),paymentDate:payment.date,
+      file:billed[0].file,page:billed[0].page,count:entries.length,installment:first.amount,
+      changed,offset,otherDates:[...new Set(billed.map(b=>b.date).filter(d=>d!==start))],
+      credits:affected.filter(m=>unresolved.has(m)),total:money(total),reference:money(reference),difference:money(total-reference)});
+  }
+  return rows;
+}
