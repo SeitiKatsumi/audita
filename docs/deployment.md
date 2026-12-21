@@ -1,8 +1,8 @@
-## Instalação da extensão do advogado 0.8.1
+## Instalação da extensão do advogado 0.8.2
 
-O comando `python scripts/package-lawyer-extension.py` gera `distribuicao/Audita-Peticoes-0.8.1.zip` a partir de `extensao-advogado`. Use `--check` para conferir os arquivos sem escrever. O pacote traz o conteúdo de chrome na raiz, ao lado do instalador para Windows. O ID e a origem da ponte permanecem os mesmos. Extraia o pacote antes de testar. Na pasta extraída, `node codex/instalar.mjs --verificar` valida os requisitos sem instalar. Confira no Chrome o carregamento da pasta que contém manifest.json e a conexão com o Codex.
+O comando `python scripts/package-lawyer-extension.py` gera `distribuicao/Audita-Peticoes-0.8.2.zip` a partir de `extensao-advogado`. Use `--check` para conferir os arquivos sem escrever. O pacote traz o conteúdo de chrome na raiz, ao lado do instalador para Windows. O ID e a origem da ponte permanecem os mesmos. Extraia o pacote antes de testar. Na pasta extraída, `node codex/instalar.mjs --verificar` valida os requisitos sem instalar. Confira no Chrome o carregamento da pasta que contém manifest.json e a conexão com o Codex. A 0.8.2 localiza o executável atualizado sem depender do PowerShell. Conferir também um cartão com e sem a petição revisada.
 
-O painel, a rota autenticada e os dois builds devem referenciar o mesmo ZIP. Conferir o download com perfil de advogado, bloqueio anônimo e ausência de acesso estático. Sem mudança de banco ou ambiente. Para reverter, restaurar o painel e o pacote 0.8.0 juntos. Se já atualizou o conector local, reinstalar também a ponte da versão anterior.
+O painel, a rota autenticada e os dois builds devem referenciar o mesmo ZIP. Conferir o download com perfil de advogado, bloqueio anônimo e ausência de acesso estático. Sem mudança de banco ou ambiente. Para reverter, restaurar o painel e o pacote 0.8.1 juntos. Se já atualizou o conector local, reinstalar também a ponte da versão anterior.
 
 ## Revisão de 18/12 e conferência da entrega de cartão
 

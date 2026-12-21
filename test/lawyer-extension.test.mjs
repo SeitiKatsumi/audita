@@ -86,7 +86,7 @@ test("o painel do advogado separa os serviços e liga apenas petições própria
   assert.equal(await page.isVisible("#lawyer-petitions"), false);
 });
 
-test("o chat separa respostas de ações, informa a pausa e esquece conversas encerradas", async t => {
+async function openExtension(t) {
   const browser = await openBrowser(t);
   if (!browser) return;
   const page = await browser.newPage({ viewport: { width: 280, height: 640 } });
@@ -104,11 +104,11 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
     window.chrome.permissions = { request:async()=>true, contains:async()=>true };
     const event = { addListener() {} };
     window.chrome.runtime = {
-      getManifest: () => ({ version:"0.8.1" }),
+      getManifest: () => ({ version:"0.8.2" }),
       onMessage: { addListener(fn) { window.signalAgent=fn; } },
       async sendNativeMessage(_, data) {
         window.requests.push(data);
-        if (data.ping) return window.bridge || { ok:true, visual:true, version:"0.8.1" };
+        if (data.ping) return window.bridge || { ok:true, visual:true, version:"0.8.2" };
         return { answer:"/pje <b>teste</b>" };
       }
     };
@@ -129,6 +129,70 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
     } };
   });
   await page.goto("https://audita.example.test/painel.html");
+  return page;
+}
+
+test("cartão exige a petição e a mesma revisão ao iniciar e ao retomar o agente", async t => {
+  const page = await openExtension(t);
+  if (!page) return;
+  const job = { id:"11111111-1111-4111-8111-111111111111", mine:true, status:"claimed", uf:"DF",
+    created_at:"2026-12-21", module_label:"Cobranças indevidas · Cartão", card_summary:{}, card_petition:null };
+  const api = "https://app.auditainteligente.com.br/api/advogados/jobs";
+  const docs = api + "/" + job.id + "/documents/";
+  await page.route(api, route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin":"https://audita.example.test", "Access-Control-Allow-Credentials":"true" },
+    json: { jobs:[job], user:{role:"lawyer"} }
+  }));
+  await page.click("#petitions");
+  const pending = page.getByText("Laudo e anexos (sem petição) ↓");
+  assert.equal(await pending.getAttribute("href"), docs + "audit");
+  assert.equal(await page.locator("#cards button").isDisabled(), true);
+  assert.equal(await page.locator("#cards .note a").getAttribute("href"), "https://app.auditainteligente.com.br/#advogados");
+  assert.equal(await page.locator("#cards [href$='/petition'], #cards [href$='/report']").count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  job.card_petition = { revision:1, caseValue:123.45 };
+  await page.click("#refresh");
+  assert.equal(await page.getByText("PDF completo ↓").getAttribute("href"), docs + "report");
+  assert.equal(await page.getByText("Petição original ↓").getAttribute("href"), docs + "petition");
+  assert.equal(await page.locator("#cards button").isEnabled(), true);
+  job.card_petition.revision++;
+  await page.click("#cards button");
+  const refreshNotice = page.locator(".answer p").filter({ hasText:/atualize Minhas petições/ });
+  await refreshNotice.waitFor();
+  assert.deepEqual(await page.evaluate(() => window.opened), []);
+  assert.ok(await page.locator("#resume").isHidden());
+  await page.click("#new");
+  await page.click("#petitions");
+  await page.click("#cards button");
+  await page.waitForSelector("#dfCase");
+  assert.equal(await page.locator("#dfLinks [href$='/petition']").getAttribute("href"), docs + "petition");
+  assert.deepEqual(await page.evaluate(() => window.opened), [portals.DF.pje]);
+  job.card_petition = null;
+  await page.click("#resume");
+  await refreshNotice.waitFor();
+  assert.equal(await page.locator("#dfLinks a").count(), 0);
+  assert.ok(await page.locator("#resume").isHidden());
+  assert.equal(await page.evaluate(() => window.requests.filter(r => !r.ping).length), 0);
+
+  // A escolha de outro sistema também não pode liberar um cartão pendente.
+  await page.click("#new");
+  job.uf = "MG";
+  await page.click("#petitions");
+  await pending.waitFor();
+  assert.ok(await page.locator("#cards select").isHidden());
+  assert.ok(await page.locator("#cards button").isDisabled());
+  job.card_petition = { revision:3, caseValue:456.78 };
+  await page.click("#refresh");
+  await page.selectOption("#cards select", "eproc");
+  job.card_petition.revision++;
+  await page.click("#cards button");
+  await refreshNotice.waitFor();
+  assert.deepEqual(await page.evaluate(() => window.opened), [portals.DF.pje]);
+});
+
+test("o chat separa respostas de ações, informa a pausa e esquece conversas encerradas", async t => {
+  const page = await openExtension(t);
+  if (!page) return;
   const ask = async text => {
     await page.fill("#prompt", text);
     await page.press("#prompt", "Enter");
@@ -189,7 +253,7 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
   assert.equal(await page.locator(".answer p").innerText(), "/pje <b>teste</b>");
   assert.equal(await page.locator(".answer b").count(), 0);
   assert.equal(await page.locator("#session").isVisible(), false);
-  await page.evaluate(()=>{ window.bridge={ok:true, visual:true, version:"0.8.0"}; });
+  await page.evaluate(()=>{ window.bridge={ok:true, visual:true, version:"0.8.1"}; });
   await page.click("#engine");
   await page.getByText(/1-INSTALAR-AUDITA\.cmd/).first().waitFor({ timeout:3000 });
   await page.evaluate(()=>{ window.bridge={error:"codex_login_required"}; });

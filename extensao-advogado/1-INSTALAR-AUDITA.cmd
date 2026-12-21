@@ -1,11 +1,13 @@
 @echo off
 setlocal DisableDelayedExpansion
+chcp 65001 >nul 2>&1
 title Instalacao da Audita para Chrome
 echo Audita Advocacia - Conexao com o Codex
 echo.
 if not exist "%~dp0manifest.json" goto incompleto
 if not exist "%~dp0codex\instalar.mjs" goto incompleto
 if not exist "%~dp0codex\host.mjs" goto incompleto
+if not exist "%~dp0codex\localizar.mjs" goto incompleto
 for %%I in (node.exe) do set "AUDITA_NODE=%%~$PATH:I"
 if not defined AUDITA_NODE goto semnode
 "%AUDITA_NODE%" -e "process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)"

@@ -1,9 +1,11 @@
+import { findCodex } from "./localizar.mjs";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
-const [, , origin, codex] = process.argv;
+const [, , origin] = process.argv;
+let codex = process.argv[3];
 const allowed = new Set(["menuProcesso", "menuPeticionamento", "novaInicial", "novoProcesso", "dadosProcesso",
   "autores", "preencherAutor", "preencherValor", "documentos", "proxima"]);
 const unavailable = { error: "codex_unavailable" };
@@ -34,10 +36,19 @@ function run(args, input, cwd = tmpdir()) {
   for (const key of ["SystemRoot", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PATH", "TEMP", "TMP", "CODEX_HOME"]) {
     if (process.env[key]) env[key] = process.env[key];
   }
-  return execFileSync(codex, args, {
+  const call = () => execFileSync(codex, args, {
     cwd, env, input, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"],
     windowsHide: true, maxBuffer: 8192, timeout: input ? 45000 : 5000,
   }).trim();
+  try {
+    return call();
+  } catch (error) {
+    // A Store pode trocar o caminho entre a instalação e o uso.
+    // Só repetir se o executável nem iniciou.
+    if (error.code !== "ENOENT") throw error;
+    codex = findCodex();
+    return call();
+  }
 }
 
 const execArgs = [
@@ -97,7 +108,13 @@ function visualReply({ mode, fields, history, image }) {
       || ![x, y].every(n => Number.isInteger(n) && n >= 0 && n <= 1000) || !validValue) return invalid;
     return { action, x, y, value };
   } finally {
-    if (dirname(dir) === root) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    if (dirname(dir) === root) {
+      for (const file of ["tela.png", "acao.json"]) {
+        try { unlinkSync(join(dir, file)); }
+        catch (error) { if (error.code !== "ENOENT") throw error; }
+      }
+      rmdirSync(dir);
+    }
   }
 }
 
@@ -143,7 +160,7 @@ function choose(request) {
     if (!run(["--version"]).startsWith("codex-cli ")) return unavailable;
     try {
       run(["login", "status"]);
-      return { ok: true, visual: true, version: "0.8.1" };
+      return { ok: true, visual: true, version: "0.8.2" };
     } catch (error) {
       return error.status === 1 ? { error: "codex_login_required" } : unavailable;
     }

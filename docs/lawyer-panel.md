@@ -18,13 +18,17 @@ Após assumir o atendimento, o responsável pode conferir o laudo por fatura e o
 
 ## Audita Advocacia para Chrome no Windows
 
-A aba **Extensão** na Área do advogado oferece o ZIP 0.8.0 para advogados e superadministradores em `/api/advogados/extensao`. A fila e os campos de cada caso continuam restritos ao advogado responsável. A distribuição inclui a pasta Chrome, o instalador da ponte para Windows e as instruções de uso. Os ensaios automatizados ficam separados da extensão.
+A aba **Extensão** na Área do advogado oferece o ZIP 0.8.2 para advogados e superadministradores em `/api/advogados/extensao`. A fila e os campos de cada caso continuam restritos ao advogado responsável. A distribuição inclui os arquivos da extensão na raiz, o instalador da ponte para Windows e as instruções de uso. Os ensaios automatizados ficam separados da extensão.
 
 O endereço `/?aba=extensao#advogados` abre a guia depois da autenticação. A contagem considera somente as petições em aberto do próprio advogado. O botão leva aos casos atribuídos ou aos disponíveis quando a fila está vazia. Se a consulta falhar, a guia exibe o erro. O superadministrador pode baixar o ZIP, mas a fila da extensão exige o perfil de advogado.
 
 No atendimento, **Preparar com o agente** mostra o código de oito caracteres usado em **Minhas petições** na extensão. O guia abre em outra aba para preservar a revisão. A navegação começa no painel lateral do Chrome. O filtro **Petições com documentos** reúne Itaú e Dívidas Bancárias. O nome do serviço vem de `module_label` e os casos antigos continuam identificados como Itaú / JEC.
 
-Use o Chrome 120+, o Node.js 20+ e o aplicativo Codex atualizado com sessão iniciada. Extraia o ZIP em uma pasta vazia e execute `.\instalar.ps1` dentro de `codex`. Em `chrome://extensions`, ative o modo do desenvolvedor e carregue a pasta `chrome` sem compactação. Para atualizar, substitua a pasta inteira, recarregue a extensão e execute o instalador novamente. A ponte usa [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) somente com o ID da Audita. Para removê-la, execute `.\instalar.ps1 -Remover`.
+Use Chrome 120+, Node.js 20+ e o aplicativo Codex atualizado com sessão iniciada. Extraia todo o ZIP em uma pasta vazia e permanente. Execute `1-INSTALAR-AUDITA.cmd`. Em `chrome://extensions`, ative o modo do desenvolvedor e clique em **Carregar sem compactação**. Selecione a mesma pasta do instalador e do `manifest.json`. É normal o seletor exibir apenas pastas. Em uma atualização, extraia em outra pasta, execute o instalador e remova a versão anterior no Chrome antes de carregar a nova.
+
+A ponte usa [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) somente com o ID da Audita. O instalador identifica o Codex da Store pelo registro do usuário ou busca o executável no PATH. Se a Store mover o executável, a ponte tenta localizá-lo novamente. Na pasta extraída, use `node .\codex\instalar.mjs --verificar` para conferir os pré-requisitos sem instalar ou `node .\codex\instalar.mjs --remover` para remover a ponte.
+
+Nos casos de cartão com petição pendente, o advogado pode consultar o laudo e os anexos. Para iniciar, revise a minuta no atendimento, anexe a petição inicial em PDF e informe o valor da causa em **Salvar para a extensão**. Atualize **Minhas petições**. Se a revisão mudar durante a sessão, reabra o caso e confira o novo documento.
 
 ### Operação pelo agente
 

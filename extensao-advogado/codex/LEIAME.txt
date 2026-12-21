@@ -1,4 +1,4 @@
-Audita Advocacia 0.8.1 | Conexão com o Codex no Windows
+Audita Advocacia 0.8.2 | Conexão com o Codex no Windows
 
 Instale Node.js 20 ou superior e entre na sua própria conta no Codex atualizado.
 Na pasta extraída, dê dois cliques em 1-INSTALAR-AUDITA.cmd.
