@@ -281,7 +281,7 @@ test("lawyer panel download uses a packaged ZIP and restricted roles", async () 
   }
   assert.deepEqual(entries.filter(name => name.endsWith("manifest.json")), ["manifest.json"]);
   for (const name of [manifest.background.service_worker, manifest.side_panel.default_path, manifest.action.default_icon,
-    "1-INSTALAR-AUDITA.cmd", "codex/instalar.mjs", "codex/host.mjs"]) assert.ok(entries.includes(name), name);
+    "1-INSTALAR-AUDITA.cmd", "ponte/instalar.mjs", "ponte/host.mjs"]) assert.ok(entries.includes(name), name);
   assert.equal(entries.some(name => name.endsWith(".ps1")), false);
   for (const build of ["Dockerfile", "captain-definition"]) {
     assert.ok((await readFile(new URL("../" + build, import.meta.url), "utf8")).includes("COPY distribuicao/" + file));

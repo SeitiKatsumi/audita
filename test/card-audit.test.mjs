@@ -5,6 +5,7 @@ import {createItauRefundService, ITAU_CANDIDATE_CATALOG} from '../services/itau-
 import {cardReviewResponse, simulateCardAdjustment} from '../services/card-adjustment.mjs';
 import {identifyCardIssuer, cardSummary} from '../services/card-petition.mjs';
 import {cardAuditHtml} from '../services/card-audit-html.mjs';
+import {prepareJecPetition} from '../services/jec-petition.service.mjs';
 
 test('reconhece o catálogo Itaú e as famílias de tarifas sem incluir compras e transferências', () => {
   for (const item of ITAU_CANDIDATE_CATALOG) {
@@ -245,6 +246,28 @@ test('uma fatura do Mercado Pago não segue para a petição do Itaú',async()=>
   assert.ok(service.getCase(saved.id,{...auth,tenantId:2}).forbidden);
   assert.ok(service.updateCase(saved.id,{},auth).forbidden);
   assert.equal(service.getCase(saved.id,auth).case.cardAudit.totals.simple,14.9);
+  const automatic = {...audit,automatic:true};
+  const makeCase = () => service.saveCardReview({audit:automatic,issuer:'Mercado Pago',
+    sources:[{name:'fatura.txt',base64:Buffer.from(text).toString('base64')}],...auth});
+  const first = makeCase(), second = makeCase();
+  assert.equal(first.selection,undefined);
+  assert.equal(first.candidates[0].answer,'pending');
+  assert.match(cardAuditHtml(automatic),/Simulação automática/);
+  assert.equal(cardSummary(automatic).automatic,true);
+  const prepared = prepareJecPetition({caseData:first,claimant:{},uf:'SP',city:'São Paulo',contractMode:'success'});
+  assert.ok(!prepared.missingFields.includes('disputedCharge'));
+  assert.ok(prepared.missingFields.includes('fullName'));
+  assert.deepEqual(cardReviewResponse(automatic,first,false).audit.fees,[]);
+  assert.ok((await service.selectContract([first.id,second.id],auth,'success')).invalid);
+  assert.ok((await service.selectContract([first.id],{...auth,userId:20},'success')).invalid);
+  assert.ok((await service.selectContract([first.id],auth,'success')).access.entitled);
+  assert.equal(service.getCase(first.id,auth).case.selection.mode,'success');
+  assert.ok((await service.selectContract([first.id],auth,'fixed')).invalid);
+  await service.selectContract([second.id],auth,'fixed',async()=>({unavailable:true}));
+  assert.equal(service.getCase(second.id,auth).case.selection,undefined);
+  await service.selectContract([second.id],auth,'fixed',async()=>({url:'https://example.test/'}));
+  assert.equal(service.getCase(second.id,auth).case.selection.entitled,false);
+  assert.ok((await service.selectContract([second.id],auth,'success')).invalid);
 });
 
 test('Itaú reúne seguros e tarifas para revisão. Extrato e fatura respeitam o sinal de débito', async()=>{

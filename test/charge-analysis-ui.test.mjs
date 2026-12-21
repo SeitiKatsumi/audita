@@ -292,9 +292,11 @@ test("charge analysis keeps identification, attachments and analysis in one cont
   assert.doesNotMatch(chargeAnalysisJs, /state\.screen = "review"/);
 });
 
-test("the first card question offers the packaged tutorial on demand", () => {
+test("the first card question offers the explanatory video on demand", () => {
   const intro = chargeAnalysisJs.split("function chargeAnalysisIntroMarkup()")[1].split("function renderTriage()")[0];
   assert.match(intro, /data-charge-action="watch-tutorial"[^>]*aria-controls="chargeTutorial"/);
+  assert.match(intro, /Assistir ao vídeo explicativo/);
+  assert.match(indexHtml, /aria-label="Fechar vídeo explicativo"/);
   const video = indexHtml.match(/<dialog[^>]*id="chargeTutorial"[^>]*>[\s\S]*?<video ([^>]+)>/)?.[1];
   assert.match(video, /controls playsinline preload="none"/);
   assert.doesNotMatch(video, /autoplay/);
@@ -460,13 +462,13 @@ test("the no-document path requests evidence without calculation or legal handof
   assert.doesNotMatch(chargeAnalysisJs, /state\.screen = "estimate-result"/);
 });
 
-test("card review keeps one selection across calculation and PDF, with pending figures and escaped evidence", () => {
+test("card results lead directly to contracting without a selection or a review step", () => {
   const file = new File(["fatura"], "cartao.txt");
   const initial = buildCardReviewForm([file]);
-  assert.deepEqual(JSON.parse(initial.get("payload")), { selected: [] });
+  assert.deepEqual(JSON.parse(initial.get("payload")), { selected: [], automatic:true, pdf:false });
   assert.equal(initial.get("sourceDocuments").name, "cartao.txt");
   const pdf = buildCardReviewForm([file], ["1-1-0"], true);
-  assert.deepEqual(JSON.parse(pdf.get("payload")), { selected: ["1-1-0"], pdf: true });
+  assert.deepEqual(JSON.parse(pdf.get("payload")), { selected: ["1-1-0"], automatic:false, pdf: true });
   assert.equal(buildCardReviewForm(Array(60).fill(file)).getAll("sourceDocuments").length,60);
   assert.throws(() => buildCardReviewForm(Array(61).fill(file)), /60/);
   assert.throws(() => buildCardReviewForm([{ name: "x.pdf", size: 13 * 1024 * 1024 }]), /12 MB/);
@@ -478,15 +480,13 @@ test("card review keeps one selection across calculation and PDF, with pending f
     operations: [{ type: "revolving", month: "2026-02", interest: 12.55, pending: "<saldo>" }],
   };
   const html = buildCardReviewMarkup({ audit, canExport: false });
-  assert.match(html, /Fatura de 02\/2026/);
-  assert.doesNotMatch(html, /Rotativo · Juros|Saldo incontroverso da última fatura|Excesso estimado/);
-  assert.doesNotMatch(html, /checked|value="pdf"|<img>|<alert>|<saldo>|continue-itau|start-recovery/);
-  audit.fees[0].selected = true;
+  assert.match(html, /Ainda não foi possível estimar/);
+  assert.doesNotMatch(html, /name="fee"|card-pdf|<img>|<alert>|<saldo>|view-itau-options/);
   const revised = buildCardReviewMarkup({ audit, canExport: true });
-  assert.match(revised, /value="1-1-0" checked/);
+  assert.doesNotMatch(revised, /type="checkbox"|Recalcular valores/);
   assert.match(revised, /Rotativo · Juros R\$\s*12,55/);
   assert.match(revised, /Saldo incontroverso da última fatura<\/dt><dd>Pendente/);
-  assert.match(revised, /value="pdf"/);
+  assert.match(revised, /data-charge-action="card-pdf"/);
   const gap = buildCardReviewMarkup({audit:{...audit,missingMonths:['2025-11','2026-04']}});
   assert.match(gap,/Solicito a segunda via das faturas de 11\/2025, 04\/2026/);
   assert.match(gap,/data-charge-action="edit-card-files"/);
@@ -496,12 +496,16 @@ test("card review keeps one selection across calculation and PDF, with pending f
     canExport: false, case: { id }, tier: {id:"itau-cobrancas-faixa-1"}, partial:true, adjusted:true });
   assert.match(eligible,/R\$ 2\.999 e R\$ 10 mil/);
   assert.match(eligible,/Simulação parcial/);
-  assert.match(eligible,/comparar 1 de 1/);
-  assert.match(eligible, /Sem entrada.*30%.*Despesas autorizadas e comprovadas/);
-  assert.match(eligible, /data-charge-action="card-recovery".*Encaminhar para revisão do advogado/);
-  assert.doesNotMatch(eligible, /value="pdf"|continue-itau/);
+  assert.doesNotMatch(eligible, /Pontos de atenção|Sobre a estimativa|sujeitos à conferência|Faltam dados para comparar|&lt;alert&gt;|<details|charge-card-review/i);
+  assert.match(revised, /&lt;alert&gt;/);
+  assert.match(eligible, /data-charge-action="view-itau-options">Ver opções de contratação/);
+  assert.doesNotMatch(eligible, /card-pdf|card-recovery|Revisão pela rede|type="checkbox"|Recalcular|encaminhar para revisão/i);
+  assert.ok(eligible.indexOf("R$ 2.999") < eligible.indexOf("view-itau-options"));
+  const resume = buildCardReviewMarkup({ audit, case: { id }, tier: {id:"itau-cobrancas-faixa-1"}, access: {mode:"success",entitled:true} });
+  assert.match(resume, /data-charge-action="start-recovery">Continuar contratação/);
+  assert.doesNotMatch(resume, /view-itau-options/);
   const completion = buildChargeCompletionMarkup({ id, analysisSummary: { values: { simple: 21.5, damagesAmount: 4400 } } }, true);
-  assert.match(completion, /Documentos enviados para revisão/);
+  assert.match(completion, /Sua solicitação está completa/);
   assert.match(completion, /Cenário simples.*R\$\s*21,50/);
   assert.doesNotMatch(completion, /Itaú|itau|danos|petição completa|4\.400/i);
 });

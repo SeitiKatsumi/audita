@@ -1,4 +1,5 @@
-import { findCodex, registry } from "./localizar.mjs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { isAbsolute, join } from "node:path";
@@ -24,14 +25,18 @@ function installedBrowsers(config) {
   });
 }
 
-function launcher(codex) {
-  // O caminho do pacote da Microsoft Store muda ao atualizar o Codex.
+function registry(args) {
+  return execFileSync(join(process.env.SystemRoot, "System32", "reg.exe"), args, {
+    encoding:"utf8", windowsHide:true, timeout:10000, stdio:["ignore","pipe","ignore"]
+  });
+}
+
+function launcher() {
   return [
     "@echo off",
     "setlocal DisableDelayedExpansion",
     "chcp 65001 >nul 2>&1",
-    `set "AUDITA_CODEX=${codex.replaceAll("%", "%%")}"`,
-    `"${process.execPath.replaceAll("%", "%%")}" "%~dp0host.mjs" "%~1" "%AUDITA_CODEX%"`,
+    `"${process.execPath.replaceAll("%", "%%")}" "%~dp0host.mjs" "%~1"`,
     "",
   ].join("\r\n");
 }
@@ -43,11 +48,12 @@ function install() {
   const config = join(base, name + ".json");
   const cmd = join(base, "audita.cmd");
   const host = join(base, "host.mjs");
-  const locator = join(base, "localizar.mjs");
+  const protection = join(base, "Protecao.exe");
+  const legacy = join(base, "localizar.mjs");
   const existing = installedBrowsers(config);
   if (process.argv[2] === "--remover") {
     for (const browser of existing) registry(["delete", key(browser), "/f"]);
-    for (const path of [cmd, host, locator, config]) if (existsSync(path)) unlinkSync(path);
+    for (const path of [cmd, host, protection, legacy, config, join(base, "openai.dpapi")]) if (existsSync(path)) unlinkSync(path);
     console.log("Conexao da Audita removida para o usuario atual.");
     return;
   }
@@ -57,20 +63,25 @@ function install() {
   const extensionId = hash.slice(0, 32).replace(/./g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
   const required = ["worker.js", "painel.html", "painel.js", "painel.css", "audita.png",
     "portal.js", "portal-df.js", "tribunais.js", "visao.js", "acao-visual.js", "circunscricoes.js",
-    "observacao.js", "codex/host.mjs", "codex/localizar.mjs"];
+    "observacao.js", "ponte/host.mjs", "ponte/Protecao.cs"];
   if (extensionId !== id || !required.every(file => existsSync(new URL(file, root)))) {
     throw Error("Pacote incompleto ou diferente da Audita. Baixe o ZIP no painel e use Extrair tudo.");
   }
-  const codex = findCodex();
+  const compiler = join(process.env.SystemRoot, "Microsoft.NET", "Framework", "v4.0.30319", "csc.exe");
+  if (!existsSync(compiler)) throw Error("Confira a instalacao do .NET Framework 4 do Windows.");
   if (process.argv[2] === "--verificar") {
-    console.log("Pacote, Node.js e Codex verificados. Nenhuma alteracao realizada.");
+    console.log("Pacote, Node.js e .NET Framework verificados. Nenhuma alteracao realizada.");
     return;
   }
   if (process.argv.length !== 2) throw Error("Use o arquivo 1-INSTALAR-AUDITA na pasta extraida.");
   mkdirSync(base, { recursive: true });
-  copyFileSync(new URL("localizar.mjs", import.meta.url), locator);
+  execFileSync(compiler, ["/nologo", "/noconfig", "/reference:System.Security.dll", "/out:" + protection,
+    fileURLToPath(new URL("Protecao.cs", import.meta.url))], {
+    windowsHide:true, timeout:30000, stdio:"ignore", cwd:base
+  });
+  if (existsSync(legacy)) unlinkSync(legacy);
   copyFileSync(new URL("host.mjs", import.meta.url), host);
-  writeFileSync(cmd, launcher(codex));
+  writeFileSync(cmd, launcher());
   writeFileSync(config, JSON.stringify({
     name, description: "Navegador da Audita para advogados", path: cmd,
     type: "stdio", allowed_origins: [`chrome-extension://${id}/`],
@@ -78,7 +89,7 @@ function install() {
   for (const browser of browsers) {
     registry(["add", key(browser), "/ve", "/t", "REG_SZ", "/d", config, "/f"]);
   }
-  console.log("Conexao da Audita instalada para o usuario atual. Verifique o login no Codex.");
+  console.log("Conexao da Audita instalada para o usuario atual. Abra a extensao e clique em Configurar API.");
 }
 
 try {

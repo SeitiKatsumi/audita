@@ -3,7 +3,7 @@ import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
 import { initGeneralChat, initExamConversation, initSupportChat } from './general-chat.js?v=20261215-tabelas';
 import { initProcessOnline } from './process-online.js?v=20261026-admin-access';
 import { processNumbers, normalizedCnj } from './judicial-processes.js';
-import { initServicesCatalog } from "./services-catalog.js?v=20261030-service-icons";
+import { initServicesCatalog } from "./services-catalog.js?v=20261221-central-mobile";
 import { initChatSubscription } from "./chat-subscription.js?v=20261214-chat-input";
 import { analysisSegments, getAnalysisSegment, analysisSource, analysisQuote, billableStates } from './analysis-segments.js';
 import {certificateSelection,certificateQuote,serviceCertificateSelection,NATIONAL_PROCESS_PAGE,NATIONAL_PROCESS_TITLE} from './certificate-selection.js?v=20261022-national';

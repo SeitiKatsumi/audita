@@ -19,6 +19,7 @@ export function cardSummary(audit) {
   const {adjustment} = audit;
   return {
     values:audit.totals, items:audit.items, issuer:audit.issuer,
+    ...(audit.automatic && {automatic:true}),
     ...(adjustment && {adjustment:{asOf:adjustment.asOf, monetaryAdjustment:adjustment.monetaryAdjustment,
       estimatedInterest:adjustment.estimatedInterest, projected:adjustment.projected}}),
     period:[audit.invoices[0],audit.invoices.at(-1)].map(i=>month(i.month)).join(' a '),
@@ -65,7 +66,7 @@ function cardText(c,p) {
     mp ? 'em face de MERCADO PAGO INSTITUIÇÃO DE PAGAMENTO LTDA., CNPJ 10.573.521/0001-91, com sede na Avenida das Nações Unidas, nº 3.003, Bonfim, Osasco/SP, na qualidade de emissora e administradora do cartão, pelos motivos a seguir.' :
       'em face de [razão social, CNPJ e endereço da instituição conforme o contrato], pelos motivos a seguir.',
     'I. Fatos e extensão da controvérsia',
-    'A parte autora apresenta '+s.invoiceCount+' faturas do cartão '+field(s.issuer,'emissor')+(s.period?' no período de '+s.period:'')+'. Impugna os lançamentos individualizados no Relatório de Auditoria e seus reflexos no saldo financiado. As compras reconhecidas não integram o pedido de restituição.',
+    'A parte autora apresenta '+s.invoiceCount+' faturas do cartão '+field(s.issuer,'emissor')+(s.period?' no período de '+s.period:'')+(s.automatic ? '. [Confirmar com o titular quais lançamentos da simulação automática são contestados e ajustar os pedidos e valores antes do protocolo.]' : '. Impugna os lançamentos individualizados no Relatório de Auditoria e seus reflexos no saldo financiado. As compras reconhecidas não integram o pedido de restituição.'),
     ...(items ? ['O relatório identifica '+s.disputedCount+(s.disputedCount===1?' lançamento':' lançamentos')+' nas rubricas '+items+', nas faturas de '+s.feeMonths.map(month).join(', ')+'. Requer-se a comprovação da solicitação, da ciência do preço e da efetiva prestação de cada serviço.'] : []),
     ...(s.operationCount ? ['Foram identificadas '+s.operationCount+' operações. Em '+s.operationsWithExcess+' delas, o cálculo indica diferença positiva. A coexistência de parcelas, isoladamente, não demonstra cobrança em duplicidade. Requer-se a identificação da dívida de origem, das amortizações, das antecipações e dos créditos aplicados a cada operação.'] : []),
     ...(mp && s.creditPartner ? ['As faturas indicam a atuação do Mercado Pago como correspondente da Mercado Crédito Sociedade de Crédito, Financiamento e Investimento S.A. Requer-se a identificação da credora de cada financiamento e a apresentação dos instrumentos pertinentes. [Conferir a composição do polo passivo com base nos contratos.]'] : []),

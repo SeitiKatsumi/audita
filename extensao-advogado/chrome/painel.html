@@ -34,13 +34,33 @@
   </header>
   <div id="options" class="menu" popover>
     <a id="panel" target="_blank" rel="noopener noreferrer">Área do advogado <svg aria-hidden="true"><use href="#i-external"/></svg></a>
-    <p>O chat exige a ponte local. O Codex recebe suas mensagens, o estado da navegação e os nomes das etapas. A extensão limpa a conversa ao fechar o painel ou iniciar outra. Não digite senhas, documentos ou dados pessoais.</p>
+    <p>O chat exige a ponte local. A API da OpenAI recebe suas mensagens, o estado da navegação e os nomes das etapas. A extensão limpa a conversa ao fechar o painel ou iniciar outra. Não digite senhas, documentos ou dados pessoais.</p>
   </div>
+  <dialog id="apiDialog" aria-labelledby="apiTitle">
+    <form id="apiForm" autocomplete="off">
+      <div class="row">
+        <h2 id="apiTitle">API da OpenAI</h2>
+        <button type="button" id="apiClose" aria-label="Fechar"><svg aria-hidden="true"><use href="#i-cross"/></svg></button>
+      </div>
+      <p>O chat e o agente usam o GPT-5.4 mini. A OpenAI cobra o uso no projeto da chave, inclusive a análise de imagens.</p>
+      <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Criar chave na OpenAI ↗</a>
+      <label for="apiKey">Chave de API</label>
+      <input id="apiKey" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="515" placeholder="Cole sua chave aqui" required autofocus>
+      <p>A ponte salva a chave criptografada para este usuário do Windows. Use uma conta individual. Nunca cole a chave no chat.</p>
+      <button class="primary" id="apiSave">Validar e salvar</button>
+      <div class="row">
+        <button type="button" id="apiVerify">Testar acesso</button>
+        <button type="button" id="apiRemove">Remover chave</button>
+      </div>
+      <p id="apiStatus" role="status"></p>
+    </form>
+  </dialog>
   <main id="feed" aria-label="Conversa com a Audita">
     <section id="welcome">
       <div class="mark"><img src="audita.png" width="60" height="60" alt=""></div>
       <h1>Como posso ajudar?</h1>
-      <p>Selecione uma petição ou abra o PJe com o agente.</p>
+      <p id="welcomeHint">Selecione uma petição ou abra o PJe com o agente.</p>
+      <button type="button" id="setupApi" class="primary" hidden>Configurar API da OpenAI</button>
       <div class="suggestions">
         <button id="petitions"><svg aria-hidden="true"><use href="#i-queue"/></svg> Minhas petições <span id="count" hidden></span><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
         <button id="dfOwn"><svg aria-hidden="true"><use href="#i-file"/></svg> Nova ação no PJe <small>TJDFT</small><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
@@ -85,11 +105,11 @@
       </details>
     </section>
     <section class="visual" id="vision" hidden>
-      <strong>Prévia local · Codex visual</strong>
-      <p>Ao iniciar, a Audita enviará esta imagem e as próximas da aba ao Codex da OpenAI para navegar automaticamente. A ocultação pode deixar dados sigilosos visíveis.</p>
+      <strong>Prévia local · Análise visual</strong>
+      <p>Ao iniciar, a Audita enviará esta imagem e as próximas da aba à API da OpenAI para navegar automaticamente. A ocultação pode deixar dados sigilosos visíveis.</p>
       <p id="visionScope"></p>
       <button id="zoom" aria-pressed="false">Ampliar imagem</button>
-      <div><img id="visionImage" alt="Primeira imagem que será enviada ao Codex"></div>
+      <div><img id="visionImage" alt="Primeira imagem que será enviada à API da OpenAI"></div>
     </section>
     <section id="queue" hidden>
       <div class="row">
@@ -126,7 +146,7 @@
       <textarea id="prompt" aria-label="Mensagem para a Audita" placeholder="Pergunte à Audita" rows="1" maxlength="2000" required></textarea>
       <div class="row">
         <button type="button" id="plus" class="icon" title="Atalhos de navegação" aria-label="Atalhos de navegação"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
-        <button type="button" id="engine" class="engine" title="Verificar conexão com o Codex"><span class="dot"></span><span id="engineLabel">Conectando…</span></button>
+        <button type="button" id="engine" class="engine" title="Configurar API da OpenAI"><span class="dot"></span><span id="engineLabel">Conectando…</span></button>
         <button type="submit" id="send" aria-label="Enviar mensagem" title="Enviar mensagem" disabled><svg aria-hidden="true"><use href="#i-send"/></svg></button>
       </div>
     </form>

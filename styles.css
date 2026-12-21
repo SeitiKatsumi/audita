@@ -8480,35 +8480,61 @@ dialog.login-screen[open]::backdrop { animation: login-backdrop-enter 220ms ease
 
 .charge-tutorial-button {
   display: flex;
+  align-items: center;
+  gap: 10px;
   width: fit-content;
   max-width: 100%;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 11px;
+  min-height: 48px;
+  padding: 9px 12px;
   margin: 6px 0;
-  border: 1px solid rgba(83, 235, 193, 0.4);
-  border-radius: 10px;
-  color: #effffc;
-  background: rgba(49, 247, 184, 0.07);
-  font-size: clamp(0.84rem, 3.7vw, 0.94rem);
+  border: 1px solid #ffc077;
+  border-radius: 12px;
+  color: #101d2b;
+  background: linear-gradient(105deg, #ffb34b, #ff8a28);
+  box-shadow: 0 4px 16px rgba(255, 131, 31, .18);
+  font-size: clamp(.875rem, 3.7vw, .95rem);
   font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  text-wrap: balance;
   cursor: pointer;
 }
 
 .charge-tutorial-button svg {
   flex: none;
-  color: #60efc4;
 }
 
 .charge-tutorial-button span {
-  color: #b4dedf;
-  font-size: 0.8rem;
-  font-weight: 500;
+  flex: none;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 32%);
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+@media (max-width: 380px) {
+  .charge-tutorial-button {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 3px 10px;
+  }
+
+  .charge-tutorial-button svg { grid-row: span 2; }
+  .charge-tutorial-button span {
+    grid-column: 2;
+    padding: 0;
+    background: none;
+  }
 }
 
 .charge-tutorial-button:is(:hover, :focus-visible) {
-  border-color: #60efc4;
-  background: rgba(49, 247, 184, 0.14);
+  background: #ffba62;
+}
+
+.charge-tutorial-button:focus-visible {
+  outline: 2px solid #ffe4c2;
+  outline-offset: 3px;
 }
 
 .charge-analysis-context {
@@ -12340,6 +12366,90 @@ body[data-active-page="central-servicos"] .topbar h1 { font-size: clamp(2rem, 3.
 .services-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .services-heading h2 { margin: 0; font-size: 1.25rem; }
 .services-heading p { margin: 0; color: var(--muted); font-size: .85rem; }
+.services-filter-title, .services-back-to-filters, .service-short-label { display: none; }
+@media (max-width: 960px) {
+  body[data-active-page="central-servicos"] .topbar { gap: 10px; margin-bottom: 10px; }
+  body[data-active-page="central-servicos"] .topbar .actions:has(#loginButton.hidden) { display: none; }
+  .services-intro { margin-bottom: 0; font-size: .9rem; line-height: 1.45; }
+  .services-categories {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 16px 0 20px;
+    padding: 10px 0 20px;
+  }
+  body[data-active-page="central-servicos"]:has(.services-filtering) > :is(.support-launcher, .pwa-install) {
+    visibility: hidden;
+  }
+  .services-filter-title {
+    display: block;
+    grid-column: 1 / -2;
+    align-self: center;
+    font-size: 1rem;
+  }
+  .services-categories button {
+    justify-content: flex-start;
+    min-height: 48px;
+    padding: 6px 10px;
+    line-height: 1.25;
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .services-categories [data-service-category="all"] {
+    justify-self: end;
+    min-height: 44px;
+    padding-inline: 15px;
+    border-radius: 24px;
+  }
+  .service-full-label { display: none; }
+  .service-short-label { display: inline; }
+  .services-heading {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 2px 10px;
+    margin-bottom: 14px;
+  }
+  /* Reserve room to bring even a single result to the top, above the fixed navigation. */
+  .services-page .services-groups {
+    min-height: calc(100dvh - var(--mobile-nav-height) - 128px);
+    align-content: start;
+  }
+  .services-heading h2 { font-size: 1.125rem; }
+  .services-heading h2:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+  .services-back-to-filters {
+    grid-area: 1 / 2 / span 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 12px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--aqua);
+    font: inherit;
+    font-size: .8125rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .services-back-to-filters::after {
+    content: "";
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    mask: url("assets/nav-icons/chevron-left.svg") center / contain no-repeat;
+    transform: rotate(90deg);
+  }
+}
+@media (min-width: 600px) and (max-width: 960px) {
+  .services-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+  .services-categories { gap: 6px; }
+  .services-categories button { gap: 6px; padding-inline: 7px; }
+}
 .services-groups { display: grid; gap: 28px; }
 .services-group { min-width: 0; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: rgba(7, 27, 43, .35); }
 .services-group h3 { margin: 0 0 18px; color: var(--text); font-size: 1.1rem; }
@@ -12379,7 +12489,7 @@ body[data-active-page="central-servicos"] .topbar h1 { font-size: clamp(2rem, 3.
 .home-destination-actions .services-home-link { margin-top: 0; min-height: 44px; max-width: 100%; white-space: normal; }
 @media (max-width: 600px) { .home-destination-actions { flex-direction: column; align-items: stretch; } }
 .services-page [hidden] { display: none !important; }
-@media (max-width: 600px) { .services-grid { grid-template-columns: minmax(0,1fr); grid-auto-rows: auto; } .service-card { min-height: 144px; } .service-card .service-disclosure { margin-top: 20px; } .services-categories { gap: 6px; } .services-categories button { min-height: 44px; } }
+@media (max-width: 600px) { .services-grid { grid-template-columns: minmax(0,1fr); grid-auto-rows: auto; } .service-card { min-height: 144px; } .service-card .service-disclosure { margin-top: 20px; } }
 
 .service-return { margin-bottom: 20px; }
 .service-return a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--aqua); background: var(--bg-elevated); font-size: .875rem; text-decoration: none; }

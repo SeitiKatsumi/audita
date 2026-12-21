@@ -41,15 +41,18 @@ export function cardCaseReference(saved) {
   return saved && { id: saved.id, document: saved.document, answers: saved.answers };
 }
 
+export function cardClaimCents(audit) {
+  return Math.round((audit.adjustment?.projected ?? audit.totals.projectedClaim) * 100);
+}
+
 export function cardReviewResponse(audit, saved, canExport) {
   const { issuer, fees, operations, invoiceCount, missingMonths, warnings, totals, adjustment } = audit;
-  const projected = adjustment?.projected ?? totals.projectedClaim;
-  const tier = resolveItauChargeServiceTier(Math.round(projected * 100));
+  const tier = resolveItauChargeServiceTier(cardClaimCents(audit));
   const preview = {
     invoiceCount, missingMonths, warnings,
     operationCount: operations.length,
     completed: operations.filter(op => !op.pending && op.excess != null).length,
-    fees: fees.map(({ id, label, date, amount, month, file, page, selected, included, pending }) =>
+    fees: audit.automatic ? [] : fees.map(({ id, label, date, amount, month, file, page, selected, included, pending }) =>
       ({ id, label, date, amount, month, file, page, selected, included, pending }))
   };
   return {

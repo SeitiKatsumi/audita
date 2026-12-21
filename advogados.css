@@ -288,4 +288,4 @@
 @media (max-width: 520px) {
   #lawyer-extension .lawyer-button { width: 100%; }
 }
-#lawyer-extension summary, #lawyer-extension li::marker, #lawyer-extension code { color: var(--lawyer-accent); }
+#lawyer-extension li a, #lawyer-extension summary, #lawyer-extension li::marker, #lawyer-extension code { color: var(--lawyer-accent); }

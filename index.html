@@ -10,11 +10,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="IA Audita" />
     <link rel="apple-touch-icon" href="/assets/pwa-icon-180.png" />
-    <link rel="stylesheet" href="styles.css?v=20261218-tutorial-cobrancas" />
+    <link rel="stylesheet" href="styles.css?v=20261221-video-explicativo" />
     <link rel="stylesheet" href="/plans.css?v=20260922-editar-conta" />
     <link rel="stylesheet" href="/ir-exemption.css?v=20261030-module-widths" />
     <link rel="stylesheet" href="/bank-debt.css?v=20261021-remove-files" />
-    <link rel="stylesheet" href="/advogados.css?v=20261218-peticao-cartao" />
+    <link rel="stylesheet" href="/advogados.css?v=20261221-api" />
   <link rel="stylesheet" href="/energy-audit.css">
   <link rel="stylesheet" href="/import-audit.css?v=20261021-file-drop">
   <link rel="stylesheet" href="/chat-subscription.css">
@@ -165,7 +165,7 @@
               <div class="lawyer-queue-heading">
                 <div>
                   <h2 id="extension-title">Audita Advocacia para Chrome</h2>
-                  <p>Versão 0.8.2 · Agente com Codex · Windows</p>
+                  <p>Versão 0.9.0 · Agente com API da OpenAI · Windows</p>
                 </div>
                 <a class="lawyer-button lawyer-primary" href="/api/advogados/extensao" download>Baixar extensão (.zip)</a>
               </div>
@@ -185,22 +185,23 @@
                 <details open>
                   <summary>Instalar no Chrome</summary>
                   <ol>
-                    <li>Use o Chrome 120 ou superior e o Node.js 20 ou superior no Windows. Entre na sua conta no aplicativo Codex atualizado.</li>
+                    <li>Em um perfil individual do Windows, use o Chrome 120 ou superior, Node.js 20 ou superior e .NET Framework 4.</li>
                     <li>Clique com o botão direito no ZIP, escolha <strong>Extrair tudo</strong> e use uma pasta vazia. Mantenha essa pasta no computador.</li>
                     <li>Na pasta extraída, dê dois cliques em <code>1-INSTALAR-AUDITA.cmd</code>. Se o Windows ocultar a extensão, procure <strong>1-INSTALAR-AUDITA</strong>. Aguarde a confirmação.</li>
                     <li>Abra <code>chrome://extensions</code> no Chrome, ative o <strong>Modo do desenvolvedor</strong> e clique em <strong>Carregar sem compactação</strong>.</li>
                     <li>Selecione <strong>a mesma pasta do instalador</strong>. O Chrome pode mostrar só pastas, sem arquivos. Confira o caminho exibido pelo instalador e clique em <strong>Selecionar pasta</strong>.</li>
-                    <li>Fixe a Audita na barra do Chrome. No mesmo perfil deste painel, abra a extensão e clique no indicador do Codex para verificar a conexão.</li>
+                    <li>Crie uma <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">chave de API na OpenAI</a> em um projeto com faturamento ativo. O chat, a navegação e as imagens usam a API paga, separada da assinatura do ChatGPT.</li>
+                    <li>Fixe a Audita no mesmo perfil do Chrome deste painel. Na extensão, clique em <strong>Configurar API</strong>, cole a chave e escolha <strong>Validar e salvar</strong>. A chave fica criptografada no perfil do Windows. Nunca a envie pelo chat.</li>
                   </ol>
                 </details>
                 <details>
                   <summary>O Chrome não encontrou o manifesto ou o instalador abriu no Bloco de Notas</summary>
-                  <p>Confira no Explorador de Arquivos se <code>manifest.json</code> aparece ao lado de <code>1-INSTALAR-AUDITA.cmd</code>. Volte ao Chrome e escolha essa pasta inteira. Evite selecionar o ZIP ou a subpasta <code>codex</code>.</p>
+                  <p>Confira no Explorador de Arquivos se <code>manifest.json</code> aparece ao lado de <code>1-INSTALAR-AUDITA.cmd</code>. Volte ao Chrome e escolha essa pasta inteira. Evite selecionar o ZIP ou a subpasta <code>ponte</code>.</p>
                   <p>Se você baixou a versão 0.8.0, o manifesto fica dentro da subpasta <code>chrome</code>. Se o arquivo abriu no Bloco de Notas, feche-o e baixe a versão atual no início desta página.</p>
                 </details>
                 <details>
-                  <summary>Atualizar a extensão e a conexão com o Codex</summary>
-                  <p>Extraia a nova versão em uma pasta vazia e execute <code>1-INSTALAR-AUDITA.cmd</code>. Em <code>chrome://extensions</code>, remova a versão anterior da Audita, carregue a pasta nova e confira a versão 0.8.2.</p>
+                  <summary>Atualizar a extensão e a conexão com a OpenAI</summary>
+                  <p>Extraia a nova versão em uma pasta vazia e execute <code>1-INSTALAR-AUDITA.cmd</code>. Em <code>chrome://extensions</code>, remova a versão anterior da Audita, carregue a pasta nova e confira a versão 0.9.0.</p>
                 </details>
                 <details>
                   <summary>Preparar uma nova ação no PJe do TJDFT</summary>
@@ -215,13 +216,13 @@
                 <details>
                   <summary>Resolver problemas de conexão, fila ou atalho</summary>
                   <p><strong>Caso ausente.</strong> Confira se a petição está atribuída a você e continua em aberto. No mesmo perfil do Chrome, abra <strong>Minhas petições</strong> e clique em <strong>Atualizar petições</strong>.</p>
-                  <p><strong>Codex desconectado.</strong> Confira o login no Codex, execute o instalador novamente e recarregue a extensão. No rodapé da extensão, clique em <strong>Verificar conexão com o Codex</strong>.</p>
+                  <p><strong>Falha na API.</strong> No rodapé da extensão, clique em <strong>OpenAI</strong> ou <strong>Configurar API</strong> para testar, substituir ou remover a chave. Confira o saldo e as permissões do projeto. Se aparecer <strong>Instalar ponte</strong>, execute o instalador da versão atual e recarregue a extensão.</p>
                   <p><strong>Atalho indisponível.</strong> Confira a permissão do tribunal. Em <code>chrome://extensions/shortcuts</code>, defina o atalho da Audita e use-o na aba ativa do PJe após entrar.</p>
                 </details>
               </div>
               <div class="lawyer-surface lawyer-step">
                 <h3>Antes de compartilhar a tela do PJe</h3>
-                <p>Faça o login pessoalmente. Na aba ativa do PJe, use <kbd>Alt + Shift + V</kbd> e confira a prévia. <strong>Compartilhar e iniciar</strong> permite enviar ao Codex da OpenAI até 12 imagens da aba em seis minutos. A ocultação de dados pode falhar. Só compartilhe imagens autorizadas.</p>
+                <p>Faça o login pessoalmente. Na aba ativa do PJe, use <kbd>Alt + Shift + V</kbd> e confira a prévia. <strong>Compartilhar e iniciar</strong> permite enviar à API da OpenAI até 12 imagens da aba em seis minutos. A ocultação de dados pode falhar. Só compartilhe imagens autorizadas.</p>
                 <p>Acompanhe o cursor e as ações. <strong>Pausar</strong> interrompe novas ações. Alterações anteriores podem ficar gravadas no portal. Você escolhe os arquivos e revisa o conteúdo e o sigilo.</p>
                 <p><strong>Só o advogado assina e protocola.</strong> Confira o resultado nos autos, guarde o recibo e registre o número no atendimento.</p>
               </div>
@@ -475,18 +476,23 @@
         <section class="services-page page-hidden" id="central-servicos" data-page="central-servicos" aria-label="Central de Serviços">
           <p class="services-intro">Encontre a consulta ou análise de que você precisa.</p>
           <div class="services-categories" role="group" aria-label="Filtrar por categoria">
+            <strong class="services-filter-title" aria-hidden="true">Categorias</strong>
             <button class="secondary-action" type="button" data-service-category="all" aria-pressed="true">Todos</button>
             <button class="secondary-action" type="button" data-service-category="bancario" aria-pressed="false">Bancário</button>
             <button class="secondary-action" type="button" data-service-category="beneficios" aria-pressed="false">Benefícios e tributos</button>
             <button class="secondary-action" type="button" data-service-category="certidoes" aria-pressed="false">Emissão de certidões</button>
-            <button class="secondary-action" type="button" data-service-category="processos-judiciais" aria-pressed="false">Emissão e download Processos Judiciais</button>
+            <button class="secondary-action" type="button" data-service-category="processos-judiciais" aria-pressed="false"><span class="service-full-label">Emissão e download Processos Judiciais</span><span class="service-short-label">Processos judiciais</span></button>
             <button class="secondary-action" type="button" data-service-category="energia" aria-pressed="false">Energia</button>
-            <button class="secondary-action" type="button" data-service-category="imoveis" aria-pressed="false">Imóveis Análise Vendedor</button>
+            <button class="secondary-action" type="button" data-service-category="imoveis" aria-pressed="false"><span class="service-full-label">Imóveis Análise Vendedor</span><span class="service-short-label">Imóveis</span></button>
             <button class="secondary-action" type="button" data-service-category="importacao" aria-pressed="false">Imposto de Importação</button>
-            <button class="secondary-action" type="button" data-service-category="saude" aria-pressed="false">Glosas Indevidas Plano Saúde</button>
+            <button class="secondary-action" type="button" data-service-category="saude" aria-pressed="false"><span class="service-full-label">Glosas Indevidas Plano Saúde</span><span class="service-short-label">Glosas de saúde</span></button>
             <button class="secondary-action" type="button" data-service-category="laudos" aria-pressed="false">Laudos</button>
           </div>
-          <div class="services-heading"><h2>Explore os serviços</h2><p data-service-count role="status" aria-live="polite"></p></div>
+          <div class="services-heading">
+            <h2 tabindex="-1">Explore os serviços</h2>
+            <p data-service-count role="status" aria-live="polite"></p>
+            <button class="services-back-to-filters" type="button" aria-label="Filtros de categorias">Filtros</button>
+          </div>
           <div class="services-groups" id="servicesGrid">
             <section class="services-group" data-service-group aria-labelledby="services-bancario">
               <h3 id="services-bancario">Bancário</h3>
@@ -1068,7 +1074,7 @@
           <dialog class="charge-faq-dialog charge-tutorial-dialog" id="chargeTutorial" aria-labelledby="chargeTutorialTitle" closedby="any">
             <form method="dialog" class="charge-faq-header">
               <h2 id="chargeTutorialTitle">Cobranças indevidas</h2>
-              <button class="charge-faq-close" aria-label="Fechar tutorial">
+              <button class="charge-faq-close" aria-label="Fechar vídeo explicativo">
                 <span aria-hidden="true">&times;</span>
               </button>
             </form>
@@ -2492,8 +2498,8 @@
     <script type="module" src="billing-admin.js?v=20260730-commercial-admin-1"></script>
     <script type="module" src="/ir-exemption.js?v=20261026-admin-access"></script>
     <script type="module" src="/bank-debt.js?v=20261023-report"></script>
-    <script type="module" src="charge-analysis.js?v=20261218-bancos"></script>
-    <script type="module" src="app.js?v=20261218-contratos-6"></script>
+    <script type="module" src="charge-analysis.js?v=20261221-outros-resultado"></script>
+    <script type="module" src="app.js?v=20261221-central-mobile"></script>
 
     <script type="module" src="glosas.js?v=20261016-follow-latest"></script>
     <script type="module" src="import-audit.js?v=20261021-file-drop"></script>

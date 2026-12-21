@@ -29,6 +29,7 @@ header strong { font-size:18px; font-weight:650; letter-spacing:-.65px }
 .mark img { border-radius:19px; box-shadow:0 6px 18px #0c37451c }
 .mark::after { content:""; position:absolute; top:-5px; right:-8px; background:#19bcaa; height:19px; width:19px; clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%) }
 #welcome p { font-size:13px; margin:7px 0 25px }
+#setupApi { margin-bottom:16px }
 .suggestions { width:min(100%,345px); display:grid; gap:9px }
 .suggestions button { padding:13px; text-align:left; justify-content:flex-start; border:1px solid var(--line); border-radius:14px; font-weight:500; gap:11px }
 .suggestions button:hover { background:#f2fbf9; border-color:#90cdc7 }
@@ -138,3 +139,13 @@ textarea::placeholder { color:#657682 }
 #fileFields input,#file { display:block; width:100%; margin-top:4px; border:1px solid var(--line); border-radius:9px; font:inherit; padding:9px; background:white; color:var(--ink) }
 #useData { accent-color:var(--teal); vertical-align:middle }
 .engine[data-ready="false"] .dot { background:#b86c22 }
+
+#apiDialog { width:min(370px,94vw); max-height:94dvh; padding:18px; color:var(--ink); border:1px solid var(--line); border-radius:16px }
+#apiDialog::backdrop { background:#10263666 }
+#apiForm { display:grid; gap:11px; font-size:13px }
+#apiForm .row { justify-content:space-between; flex-wrap:wrap; gap:4px }
+#apiForm a,#apiStatus { color:var(--teal); font-weight:600 }
+#apiForm label { margin-bottom:-6px; font-weight:600 }
+#apiKey { width:100%; min-width:0; font:inherit; padding:10px; border:1px solid #869ba0; border-radius:8px; outline-color:var(--teal) }
+#apiRemove,#apiStatus.error { color:#9b321c }
+#apiStatus:empty { display:none }

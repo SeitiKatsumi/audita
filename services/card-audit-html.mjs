@@ -110,6 +110,7 @@ export function cardAuditHtml(audit, prepared) {
     <p class="notice">Documento de apoio. O advogado deve conferir os dados, identificar o emissor e finalizar a petição antes do protocolo.</p>` : ""}
   ${!prepared && audit.issuer ? `<p><strong>${escape(audit.issuer)}</strong></p>` : ''}
   <p>Faturas analisadas (${escape(audit.invoiceCount)}) · Lançamentos considerados (${selected.length} de ${fees.length}) · Operações (${operations.length})</p>
+  ${audit.automatic ? '<p class="notice">Simulação automática. Os itens incluídos são hipóteses de cálculo. O titular não declarou individualmente que desconhece essas cobranças. Confirme a contratação e o pagamento antes de contestar.</p>' : ''}
   <p>O quadro inicial apresenta os valores nominais em reais. Conferir contratação, pagamentos e estornos antes de pedir restituição. Distinguir o que foi pago do que ainda está em aberto.</p>
   <h2>Valores para revisão da petição</h2>
   <p>${operations.filter(o=>o.excess!=null).length} de ${operations.length} operações com comparação concluída. Os valores pendentes não compõem a diferença pela taxa ou pelo teto.</p>

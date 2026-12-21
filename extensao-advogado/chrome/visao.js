@@ -59,7 +59,7 @@ export async function prepararImagem(png, view) {
 
 const actions = ["click","fill","select","scrollDown","scrollUp","wait","review","pause"];
 function validate(answer, fields, mode) {
-  if (!answer || Object.keys(answer).sort().join(",") !== "action,value,x,y") fail("codex");
+  if (!answer || Object.keys(answer).sort().join(",") !== "action,value,x,y") fail("api_unavailable");
   const { action, x, y, value } = answer;
   if (!actions.includes(action) || ![x,y].every(n => Number.isInteger(n) && n >= 0 && n <= 1000)) fail("blocked");
   if (action === "select") {

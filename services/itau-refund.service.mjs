@@ -1059,10 +1059,11 @@ export function createItauRefundService({
       label:op.type === 'revolving' ? 'Diferença no rotativo' : 'Diferença no parcelamento',
       amount:op.excess, evidence:'Operação de '+op.month
     }));
+    if (audit.automatic) for (const candidate of candidates) candidate.answer = "pending";
     const card = {
       id, status:'evaluated', createdAt:new Date(stamp).toISOString(),
       expiresAt:new Date(stamp+CASE_TTL_MS).toISOString(),
-      selection:{mode:'success', group:JSON.stringify([id]), entitled:true},
+      ...(!audit.automatic && {selection:{mode:'success', group:JSON.stringify([id]), entitled:true}}),
       candidates, answers:{historicalDocumentsAvailable:'yes'},
       document:{fileName:sources[0].name}, cardAudit:audit, issuer,
       evidenceFiles:sources.map(s=>s.name),
@@ -1077,7 +1078,7 @@ export function createItauRefundService({
     const record = cases.get(String(id || ""));
     if (!record) return { notFound: true };
     if (record.card) return record.tenantId === auth.tenantId && record.userId === auth.userId
-      ? {case:record.card} : {forbidden:true};
+      ? {case:{...record.card, selection:record.selection}} : {forbidden:true};
     if (record.tenantId && auth.tenantId && record.tenantId !== auth.tenantId) {
       return { forbidden: true };
     }
@@ -1094,6 +1095,7 @@ export function createItauRefundService({
         records.some(record => !record || record.tenantId !== auth.tenantId || record.userId !== auth.userId)) {
       return { invalid: true, reason: "itau_case_invalid" };
     }
+    if (records.some(record => record.card) && records.length !== 1) return { invalid: true, reason: "itau_case_invalid" };
     const group = JSON.stringify(caseIds);
     if (records.some(record => record.selection)) {
       if (mode === "success" && records.every(record =>

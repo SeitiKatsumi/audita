@@ -36,7 +36,7 @@ test('property analysis and certificate issuance have separate categories and de
  assert.ok(certificates.includes('href="#emissao-certidoes"'));
  assert.ok(!certificates.includes('href="#analise-vendedor"'));
  assert.match(certificates,/<h3 id="services-certidoes">Emissão de certidões<\/h3>/);
- assert.match(html,/data-service-category="imoveis"[^>]*>Imóveis Análise Vendedor<\/button>/);
+ assert.match(html,/data-service-category="imoveis"[^>]*><span class="service-full-label">Imóveis Análise Vendedor<\/span><span class="service-short-label">Imóveis<\/span>/);
  assert.equal((html.match(/class="service-card-entry" href="#consulta-imoveis"/g)||[]).length,1);
 });
 
@@ -101,7 +101,7 @@ test('catalog links keep existing services and collapse only their sidebar entri
 
 test('glosas has a dedicated catalog filter and matching destination', async () => {
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
- assert.match(html,/data-service-category="saude"[^>]*>Glosas/);
+ assert.match(html,/data-service-category="saude"[^>]*><span class="service-full-label">Glosas/);
  const card=html.match(/<article[^>]*data-categories="saude laudos"[^]*?<\/article>/)[0];
  assert.ok(card.includes('href="#auditoria-glosas"'));
  assert.equal(matchesService({text:card,categories:['saude','laudos']},'','saude'),true);

@@ -1,17 +1,23 @@
-Audita Advocacia 0.8.2 | Google Chrome no Windows
+Audita Advocacia 0.9.0 | Google Chrome no Windows
 
 INSTALAÇÃO
-1. Use Chrome 120 ou superior e Node.js 20 ou superior. Abra o aplicativo
-   Codex atualizado e entre na sua conta.
+1. Use Chrome 120 ou superior e Node.js 20 ou superior. Use uma conta individual
+   do Windows com .NET Framework 4.
 2. Clique com o botão direito no ZIP e escolha Extrair tudo. Use uma pasta
    vazia e permanente. Não mova nem apague a pasta após a instalação.
 3. Dê dois cliques em 1-INSTALAR-AUDITA.cmd na pasta extraída. O Windows
    pode mostrar apenas 1-INSTALAR-AUDITA. Aguarde a confirmação.
 4. Abra chrome://extensions no Chrome e ative o Modo do desenvolvedor.
    Clique em Carregar sem compactação e selecione a MESMA pasta do instalador.
-   O caminho aparece na janela do instalador. Não selecione a pasta codex.
-5. Confira a versão 0.8.2, fixe a Audita, abra a extensão e clique no indicador
-   do Codex. Aguarde a mensagem de conexão.
+   O caminho aparece na janela do instalador. Não selecione a pasta ponte.
+5. Crie sua chave em https://platform.openai.com/api-keys com acesso ao modelo
+   GPT-5.4 mini, leitura de modelos e criação de respostas. Confira o saldo.
+6. Abra a Audita 0.9.0 no Chrome. Clique em Configurar API no rodapé, cole a
+   chave no campo protegido e clique em Validar e salvar. Nunca a cole no chat.
+   Para testar, trocar ou remover a chave, clique em OpenAI no rodapé.
+   A chave é criptografada no perfil do Windows. O projeto da chave paga
+   pelo uso do chat, da navegação e das imagens. A cobrança é separada
+   da assinatura do ChatGPT.
 
 SE O CHROME NÃO ENCONTRAR O MANIFESTO
 Confira no Explorador se manifest.json e 1-INSTALAR-AUDITA.cmd estão juntos.
@@ -43,7 +49,7 @@ Na aba do PJe após o login, pressione Alt+Shift+V. Se o atalho estiver
 indisponível, configure-o em chrome://extensions/shortcuts ou clique no
 ícone da Audita nessa aba e retome. Amplie e confira a prévia.
 Compartilhar e iniciar autoriza até 12 imagens da aba em 6 minutos para
-o Codex da OpenAI. A ocultação automática pode deixar dados visíveis.
+a API da OpenAI. A ocultação automática pode deixar dados visíveis.
 Não autorize se houver informações que você não possa compartilhar.
 
 Acompanhe o cursor e a atividade do agente. Pausar interrompe novas ações,
