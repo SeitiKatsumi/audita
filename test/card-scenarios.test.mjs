@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {buildCardReviewMarkup} from '../charge-analysis.js';
 import assert from 'node:assert/strict';
 import {calculateCardAudit, parseCardStatements} from '../services/card-audit.mjs';
 import {cardScenarios} from '../services/card-scenarios.mjs';
@@ -103,4 +104,183 @@ test('correção de créditos sem vínculo independe da base cobrada no checkout
   assert.equal(cardScenarios(audit).extra.length,0);
   assert.equal(audit.creditReview.prepayments.length,1);
   assert.equal(cardReviewResponse(audit,{id:'exemplo'},false).audit.creditReview,undefined);
+});
+
+const incompleteSchedule = `Resumo da fatura
+Vencimento: 10/01/2026
+Total R$ 140,00
+\fVencimento: 10/02/2026
+10/01Pagamento da fatura de janeiro/2026R$ 40,00
+10/01Crédito por parcelamento da faturaR$ 100,00
+10/01Parcela da fatura de janeiro/2026Parcela 1 de 2R$ 60,00
+\fVencimento: 10/03/2026
+10/01Parcela da fatura de janeiro/2026Parcela 2 de 2R$ 60,00`;
+
+test('fluxo pendente usa os vencimentos reais sem transformar a comparação em valor da causa',()=>{
+  const audit=run(incompleteSchedule);
+  const [r]=audit.pendingInstallments;
+  assert.equal(r.inferred,false);
+  assert.equal(r.total,120);
+  assert.equal(r.reference,Math.round(20000 / (1.1**(-31/30)+1.1**(-59/30)))/100);
+  assert.equal(audit.totals.simple,0);
+  assert.equal(audit.operations[0].excess,null);
+  assert.equal(cardScenarios(audit).projection,0);
+  assert.match(cardAuditHtml(audit),/Total bruto sob investigação/);
+  assert.equal(cardReviewResponse(audit,{id:'x'},false).audit.pendingInstallments,undefined);
+  const estimate=run(incompleteSchedule.replace('10/01Crédito por parcelamento da faturaR$ 100,00',''));
+  assert.equal(estimate.pendingInstallments[0].inferred,true);
+  assert.equal(estimate.pendingInstallments[0].principal,100);
+  assert.equal(estimate.operations[0].original,null);
+});
+
+test('comparação bruta preserva sinais e exclui planos incompletos, estornos e antecipações',()=>{
+  assert.ok(run(incompleteSchedule,25).pendingInstallments[0].difference < 0);
+  for(const text of [
+    incompleteSchedule.replace('140,00','139,00'),
+    incompleteSchedule.replace('2 de 2','3 de 3'),
+    incompleteSchedule.replace('10/03','10/04'),
+    incompleteSchedule+'\n02/03EstornoR$ 2,00',
+    incompleteSchedule+'\n10/01Pagamento da antecipação do parcelamento de faturaR$ 4,00',
+    incompleteSchedule.replace('10/01Crédito','09/01Pagamento da faturaR$ 5,00\n10/01Crédito')
+  ]) assert.equal(run(text).pendingInstallments,undefined);
+  assert.equal(run(incompleteSchedule,null).pendingInstallments,undefined);
+  assert.equal(run().pendingInstallments,undefined);
+});
+
+test('mudança da numeração exige entrada igual e aparece na conferência',()=>{
+  const text=incompleteSchedule.replace('140,00','160,00').replace(' 40,00',' 60,00')
+    .replace('2 de 2','3 de 3').replace('10/01Parcela da fatura de janeiro/2026Parcela 3','09/01Parcela da fatura de janeiro/2026Parcela 3');
+  const result=run(text);
+  assert.equal(result.pendingInstallments[0].changed,true);
+  assert.deepEqual(result.pendingInstallments[0].otherDates,['2026-01-09']);
+  assert.match(cardAuditHtml(result),/A numeração muda/);
+  assert.equal(result.totals.simple,0);
+});
+
+const maximumRates=['01','02','03'].map(m=>({data:'01/'+m+'/2026',valor:'1'}));
+const chargedPlan=incompleteSchedule+'\n01/03Tarifa avulsaR$ 8,00';
+
+test('simulação máxima distribui o dobro e atualiza o nominal uma vez sem mudar a contratação',()=>{
+  const audit=run(chargedPlan);
+  const original=structuredClone(audit);
+  delete original.pendingInstallments;
+  original.adjustment=simulateCardAdjustment(original,maximumRates,'2026-03-31');
+  audit.adjustment=simulateCardAdjustment(audit,maximumRates,'2026-03-31');
+  const m=audit.adjustment.pendingMaximum;
+  assert.equal(m.nominal,audit.pendingInstallments[0].difference);
+  assert.equal(m.doubled,2*m.nominal);
+  const a=Math.round(m.nominal*50)/100,b=Number((m.nominal-a).toFixed(2));
+  const r=n=>Math.round(n*100)/100;
+  assert.equal(m.correction,r(r(a*0.0201)+r(b*0.01)));
+  assert.equal(m.interest,r(r(a*0.01*49/30.4375)+r(b*0.01*21/30.4375)));
+  assert.equal(m.projection,r(original.adjustment.projected+m.doubled+m.interest+m.correction));
+  assert.equal(m.projection,r(m.material+m.moral));
+  assert.equal(cardClaimCents(audit),cardClaimCents(original));
+  assert.deepEqual(audit.totals,original.totals);
+  assert.match(cardAuditHtml(audit),/Simulação máxima condicional/);
+  assert.doesNotMatch(cardAuditHtml(original),/Simulação máxima condicional/);
+  assert.equal(cardReviewResponse(audit,{id:'x'},false).audit.adjustment,undefined);
+});
+
+test('a simulação deduz o rateio anterior com IOF simples e sua atualização',()=>{
+  const audit=run(chargedPlan);
+  const op=audit.operations[0];
+  op.adjustments[0].allocated=1;
+  op.deducted.interest=0.9;
+  op.deducted.iof=0.1;
+  audit.totals.simple+=1;
+  audit.totals.double+=1.9;
+  const a=simulateCardAdjustment(audit,maximumRates,'2026-03-31');
+  const m=a.pendingMaximum;
+  assert.equal(m.allocated,1);
+  assert.equal(m.counted,1.94);
+  assert.equal(m.increase,Number((m.doubled+m.correction+m.interest-m.counted).toFixed(2)));
+  assert.equal(m.previous,a.projected);
+  op.deducted.iof=0;
+  assert.equal(simulateCardAdjustment(audit,maximumRates,'2026-03-31').pendingMaximum,undefined);
+});
+
+test('omitir a hipótese sem série completa, com datas futuras, operação repetida ou sem aumento',()=>{
+  const adjust=subject=>simulateCardAdjustment(subject,maximumRates,'2026-03-31');
+  const audit=run(chargedPlan);
+  assert.equal(simulateCardAdjustment(audit,maximumRates.slice(2),'2026-03-31').pendingMaximum,undefined);
+  assert.equal(adjust(run(chargedPlan,25)).pendingMaximum,undefined);
+  const repeat=structuredClone(audit);
+  repeat.pendingInstallments.push(repeat.pendingInstallments[0]);
+  assert.equal(adjust(repeat).pendingMaximum,undefined);
+  audit.operations[0].entries[1].due='2026-04-10';
+  assert.equal(adjust(audit).pendingMaximum,undefined);
+});
+
+test('prévia usa o cenário condicional do PDF e mantém a faixa original para contratação',()=>{
+  const plan=chargedPlan.replace(/(\d+),00/g,(_,n)=>Number(n)*100+',00').replace('avulsaR$ 800,00','avulsaR$ 2.500,00');
+  const audit=run(plan);
+  audit.automatic=true;
+  audit.adjustment=simulateCardAdjustment(audit,maximumRates,'2026-03-31');
+  const claim=cardClaimCents(audit);
+  const saved={id:'teste'};
+  for (const issuer of ['Banco Exemplo','Mercado Pago']) {
+    audit.issuer=issuer;
+    const preview=cardReviewResponse(audit,saved,false);
+    assert.equal(preview.tier.id,'itau-cobrancas-faixa-1');
+    assert.equal(preview.simulation.tier.id,'itau-cobrancas-faixa-2');
+    assert.equal(preview.simulation.pending,true);
+    assert.equal(preview.simulation.credits,false);
+    assert.equal(preview.simulation.advances,false);
+    assert.equal(preview.simulation.indexed,true);
+    assert.doesNotMatch(JSON.stringify(preview),/projection|moral|pendingMaximum|adjustment|totals/);
+    const html=buildCardReviewMarkup(preview);
+    assert.match(html,/R\$ 10 mil a R\$ 20 mil/);
+    assert.match(html,/estimativa inicial fica entre R\$ 2.999 e R\$ 10 mil/);
+    assert.match(html,/diferenças dos parcelamentos/);
+    assert.match(html,/view-itau-options/);
+    assert.doesNotMatch(html,/card-pdf|quitação|origem dos créditos|para receber/);
+    const authorized=cardReviewResponse(audit,saved,true);
+    assert.equal(authorized.simulation.projection,audit.adjustment.pendingMaximum.projection);
+    assert.match(buildCardReviewMarkup(authorized),/Projeção condicional de/);
+    assert.equal(cardClaimCents(audit),claim);
+  }
+  assert.equal(cardReviewResponse(audit,null,false).simulation,undefined);
+  audit.automatic=false;
+  assert.equal(cardReviewResponse(audit,saved,false).simulation,undefined);
+});
+
+test('prévia distingue antecipações e créditos sem somar hipóteses alternativas',()=>{
+  const audit=run(statement+'\n04/02Crédito concedidoR$ 3,00\fVencimento: 10/03/2026\n02/03Tarifa avulsaR$ 15,00');
+  audit.automatic=true;
+  audit.adjustment=simulateCardAdjustment(audit,maximumRates,'2026-03-31');
+  const saved={id:'teste'};
+  const response=cardReviewResponse(audit,saved,true);
+  const expected=cardScenarios({...audit.creditReview,adjustment:audit.adjustment.creditAdjustment});
+  assert.equal(response.simulation.projection,expected.projection);
+  assert.equal(response.simulation.credits,true);
+  assert.equal(response.simulation.advances,true);
+  assert.equal(response.simulation.pending,false);
+  const html=buildCardReviewMarkup({...response,access:{mode:'success'}});
+  assert.match(html,/nessa mesma faixa/);
+  assert.match(html,/quitações antecipadas e a origem dos créditos/);
+  assert.match(html,/start-recovery/);
+  assert.doesNotMatch(html,/view-itau-options/);
+  delete audit.adjustment.creditAdjustment;
+  assert.equal(cardReviewResponse(audit,saved,false).simulation,undefined);
+});
+
+test('prévia respeita limites da faixa, falta de aumento e hipóteses nominais',()=>{
+  const audit=run();
+  audit.automatic=true;
+  const saved={id:'teste'};
+  const preview=()=>cardReviewResponse(audit,saved,false);
+  assert.equal(preview().simulation.indexed,false);
+  assert.equal(preview().simulation.advances,true);
+  assert.equal(preview().simulation.credits,false);
+  for (const [extra,id] of [[2790,1],[2790.01,2],[7790,2],[7790.01,3],[13790,3]]) {
+    audit.prepayments[0].difference=extra;
+    assert.equal(preview().simulation.tier.id,'itau-cobrancas-faixa-'+id);
+  }
+  audit.prepayments[0].difference=13790.01;
+  assert.equal(preview().simulation.aboveCents,3200000);
+  assert.match(buildCardReviewMarkup(preview()),/Acima de R\$\s*32\.000,00/);
+  audit.prepayments=[];
+  assert.equal(preview().simulation,undefined);
+  assert.doesNotMatch(buildCardReviewMarkup(preview()),/cenário mais favorável/);
 });

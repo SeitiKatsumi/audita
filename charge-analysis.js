@@ -511,23 +511,50 @@ function tierRangeLabel(tier) {
     : `Até ${formatChargeCurrency(maximum)}`;
 }
 
-export function buildCardReviewMarkup({ audit, canExport, case: cardCase, issuer, tier, partial, access }) {
+function conditionalCardResult(simulation, tier, canExport) {
+  if (!simulation || !tier) return null;
+  const range = simulation.tier ? tierRangeLabel(simulation.tier) : null;
+  if (!range && !(simulation.aboveCents > 0)) return null;
+  const amount = range ? range.replace(" e ", " a ") : "Acima de " + formatChargeCurrency(simulation.aboveCents / 100);
+  const heading = `Faixa do cenário mais favorável<span class="charge-result-amount">${escapeChargeHtml(amount)}</span>`;
+  const same = simulation.tier?.id === tier.id;
+  const comparison = same ? "A estimativa inicial está nessa mesma faixa."
+    : `A estimativa inicial fica entre ${escapeChargeHtml(tierRangeLabel(tier))}.`;
+  const checks = [
+    simulation.pending && "as diferenças dos parcelamentos",
+    simulation.advances && "as quitações antecipadas",
+    simulation.credits && "a origem dos créditos"
+  ].filter(Boolean);
+  const conditions = checks.length ? "É preciso conferir " + checks.join(", ").replace(/, ([^,]+)$/, " e $1") + "." : "";
+  const detail = canExport && Number.isFinite(simulation.projection)
+    ? `<p>Projeção condicional de <strong>${formatChargeCurrency(simulation.projection)}</strong>, incluindo ${formatChargeCurrency(simulation.moral)} de dano moral hipotético.</p>` : "";
+  return {heading, comparison, explanation:`<section class="charge-audit-report" aria-label="Condições da simulação">
+    <footer><h4>O que precisa ser confirmado</h4>
+      <p>${conditions} A simulação pressupõe pagamento indevido e inclui devolução em dobro${simulation.indexed ? ", correção, juros" : ""} e dano moral hipotético. Não há garantia de recebimento.</p>
+      ${detail}
+    </footer>
+  </section>`};
+}
+
+export function buildCardReviewMarkup({ audit, canExport, simulation, case: cardCase, issuer, tier, partial, access }) {
   const { operations = [], totals, adjustment, warnings = [], missingMonths = [] } = audit;
   const completed = audit.completed ?? operations.filter(op => !op.pending && op.excess != null).length;
   const money = value => value == null ? "Pendente" : formatChargeCurrency(value);
   const date = value => escapeChargeHtml(value?.split("-").reverse().join("/"));
   const metrics = entries => `<dl>${entries.map(([title, value]) => `<div><dt>${title}</dt><dd>${money(value)}</dd></div>`).join("")}</dl>`;
   const eligible = Boolean(cardCase?.id && tier);
+  const conditional = eligible && conditionalCardResult(simulation, tier, canExport);
   return `
     <section class="charge-result-summary" aria-label="Resultado da simulação">
       <div class="charge-result-heading">
         <div>
           <p class="eyebrow">${partial ? "Simulação parcial" : "Simulação concluída"}${issuer ? " · " + escapeChargeHtml(issuer) : ""}</p>
-          <h3 tabindex="-1">${eligible ? `Você pode ter entre <span class="charge-result-amount">${escapeChargeHtml(tierRangeLabel(tier))}</span> para receber.`
+          <h3 tabindex="-1">${conditional ? conditional.heading : eligible ? `Você pode ter entre <span class="charge-result-amount">${escapeChargeHtml(tierRangeLabel(tier))}</span> para receber.`
             : cardCase?.id ? "O valor está fora das faixas da simulação automática." : "Ainda não foi possível estimar um valor a receber."}</h3>
-          <p>${eligible ? "A estimativa considera possíveis cobranças indevidas, encargos e diferenças de juros. Inclui a simulação em dobro, com IOF simples, e uma estimativa de danos morais. Não há garantia de recebimento." : "Você pode adicionar outras faturas do mesmo cartão e refazer a análise."}</p>
+          <p>${conditional ? conditional.comparison : eligible ? "A estimativa considera possíveis cobranças indevidas, encargos e diferenças de juros. Inclui a simulação em dobro, com IOF simples, e uma estimativa de danos morais. Não há garantia de recebimento." : "Você pode adicionar outras faturas do mesmo cartão e refazer a análise."}</p>
         </div>
       </div>
+      ${conditional ? conditional.explanation : ""}
       <div class="charge-result-actions">
         <button type="button" class="secondary-action" data-charge-action="edit-card-files">Alterar faturas</button>
         ${eligible && access?.mode === "success" ? '<button type="button" class="primary-action" data-charge-action="start-recovery">Continuar contratação</button>' : eligible ? '<button type="button" class="primary-action" data-charge-action="view-itau-options">Ver opções de contratação</button>' : '<button type="button" class="secondary-action" data-charge-action="restart">Nova análise</button>'}

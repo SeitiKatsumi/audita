@@ -50,6 +50,65 @@ function operationTable(op, index) {
   </section>`;
 }
 
+function pendingMaximumTable(audit) {
+  const m = audit.adjustment?.pendingMaximum;
+  if (!m) return '';
+  const line = (label,value) => `<tr><td>${label}</td><td>${money(value)}</td></tr>`;
+  return `<div class="scenario">
+    <h2>Simulação máxima condicional · ${date(audit.adjustment.asOf)}</h2>
+    <p class="notice"><strong>Exercício hipotético para conferência. Não usar como valor da causa ou previsão de recebimento.</strong>
+    Este cálculo supõe que toda a diferença bruta de ${money(m.nominal)} seja elegível para devolução em dobro. Isso ainda exige comprovar o pagamento indevido, separar IOF e encargos legítimos e verificar os requisitos do art. 42 do CDC.</p>
+    <h3>Parcelamentos pendentes · valores em reais</h3>
+    <table><thead><tr><th>Origem</th><th>Diferença</th><th>Dobro</th><th>IPCA</th><th>Juros</th><th>Já incluído</th><th>Acréscimo</th></tr></thead><tbody>
+      ${m.rows.map(r=>`<tr><td>${date(r.month)}</td><td>${amount(r.nominal)}</td><td>${amount(r.doubled)}</td><td>${amount(r.correction)}</td><td>${amount(r.interest)}</td><td>${amount(r.counted)}</td><td>${amount(r.increase)}</td></tr>`).join('')}
+      <tr class="total"><td>Total</td><td>${amount(m.nominal)}</td><td>${amount(m.doubled)}</td><td>${amount(m.correction)}</td><td>${amount(m.interest)}</td><td>${amount(m.counted)}</td><td>${amount(m.increase)}</td></tr>
+    </tbody></table>
+    <p>A diferença de cada contrato foi distribuída igualmente entre os vencimentos, com ajuste de centavos. Aplicamos uma vez o IPCA até ${date(audit.adjustment.lastMonth)} e juros simples de 1% ao mês proporcionais aos dias desde cada vencimento, ambos sobre a diferença nominal. São premissas da simulação. As datas de pagamento e os critérios legais precisam de confirmação.</p>
+    ${m.counted ? `<p>Para evitar duplicidade, descontamos ${money(m.counted)} já incluídos no cenário anterior. Esse valor corresponde a ${money(m.allocated)} de encargos proporcionais com a dobra e a atualização anteriores, mantendo o IOF anterior simples.</p>` : ''}
+    <h3>Composição do cenário máximo</h3>
+    <table><tbody>
+      ${line('Projeção anterior, incluindo dano moral hipotético',m.previous)}
+      ${line('Acréscimo líquido dos parcelamentos pendentes',m.increase)}
+      <tr class="total"><td>Simulação máxima condicional</td><td>${money(m.projection)}</td></tr>
+    </tbody></table>
+    <p>O total contém ${money(m.material)} na hipótese de restituição e ${money(m.moral)} de dano moral hipotético, contado uma única vez. Não some esta simulação às anteriores.</p>
+    ${audit.creditReview ? '<p>O resultado também depende de confirmar que os créditos sem identificação são alheios às cobranças. Valem as demais condições descritas nos quadros anteriores.</p>' : ''}
+  </div>`;
+}
+
+function pendingInstallmentTable(audit) {
+  const rows = audit.pendingInstallments;
+  if (!rows?.length) return '';
+  const total = list => money(list.reduce((sum,r)=>sum+Math.round(r.difference*100),0)/100);
+  const detail = r => [
+    r.inferred ? 'Confirmar saldo inicial no contrato.' : 'Crédito conciliado.',
+    r.changed ? 'A numeração muda. Verificar se a entrada passou a contar como parcela.' : '',
+    r.offset ? 'A série começa na parcela 2. Confirmar a entrada.' : '',
+    r.otherDates.length ? 'Data divergente no extrato · '+r.otherDates.map(date).join(', ')+'.' : '',
+    r.credits.length ? 'Conferir crédito sem vínculo em '+r.credits.map(date).join(', ')+'.' : ''
+  ].filter(Boolean).join(' ');
+  return `<div class="scenario">
+    <h2>Parcelamentos pendentes de conferência</h2>
+    <p class="notice"><strong>Diferença bruta em análise de ${total(rows)}.</strong> Os valores abaixo ficam fora dos cenários anteriores e do valor da causa. As parcelas podem incluir IOF e outros encargos. A comparação com a média, sozinha, não demonstra abuso ou pagamento indevido.</p>
+    <h3>Comparação do fluxo de parcelas em reais</h3>
+    <table><thead><tr><th>Operação e início</th><th>Principal</th><th>Média a.m.</th><th>Parcelas</th><th>Faturado</th><th>Referência</th><th>Diferença</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${r.index+1} · ${date(r.start)}</td><td>${amount(r.principal)}<br>${r.inferred?'estimado':'informado'}</td>
+      <td>${amount(r.rate)}%</td><td>${r.count} × ${amount(r.installment)}</td><td>${amount(r.total)}</td><td>${amount(r.reference)}</td><td>${amount(r.difference)}</td></tr>`).join('')}
+      <tr><td colspan="6">Diferenças com principal informado pelo emissor</td><td>${total(rows.filter(r=>!r.inferred))}</td></tr>
+      <tr><td colspan="6">Diferenças com principal estimado</td><td>${total(rows.filter(r=>r.inferred))}</td></tr>
+      <tr class="total"><td colspan="6">Total bruto sob investigação</td><td>${total(rows)}</td></tr>
+    </tbody></table>
+    <h3>Origem dos saldos e pontos a confirmar</h3>
+    <table class="pending-origin"><thead><tr><th>Primeiro lançamento</th><th>Fatura menos pagamento</th><th>Conferência necessária</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${date(r.month)}<br>${source(r)}</td><td>${amount(r.invoice)} − ${amount(r.payment)}<br>Pago em ${date(r.paymentDate)}</td><td>${detail(r)}</td></tr>`).join('')}
+    </tbody></table>
+    <h3>Como conferir a comparação</h3>
+    <p>A data inicial é a do crédito ou a indicada na primeira parcela. Excluímos a entrada da soma das parcelas.</p>
+    <p>A referência soma prestações fixas cujo valor presente equivale ao principal pela média do Banco Central (SGS 25478). Usamos os dias até cada vencimento divididos por 30 e arredondamos o total por contrato.</p>
+    <p>Solicite o Documento Descritivo do Crédito (DDC), a amortização com IOF e os pagamentos. Confira estornos e refinanciamentos para evitar duplicidade.</p>
+  </div>`;
+}
+
 function creditTable(audit) {
   const v = audit.creditReview;
   if (!v || !(v.totals.simple > 0)) return '';
@@ -104,7 +163,7 @@ function scenarioTable(audit) {
   const row = (name,value) => `<tr><td>${name}</td><td>${money(value)}</td></tr>`;
   return `<div class="scenario">
     <h2>Cenários de recuperação</h2>
-    <p>As simulações são alternativas ${s.indexed ? 'atualizadas em ' + date(adjustment.asOf) : 'nominais'}. Cada linha já inclui os componentes indicados. Não some as linhas.</p>
+    <p>As simulações são alternativas ${s.indexed ? 'atualizadas em ' + date(adjustment.asOf) : 'nominais'}. Cada linha já inclui os componentes indicados. Não some as linhas. ${adjustment?.pendingMaximum ? 'Veja também a simulação máxima condicional no quadro após os parcelamentos pendentes.' : ''}</p>
     <table><thead><tr><th>Cenário</th><th>Valor</th></tr></thead><tbody>
       <tr><td>Pagamento indevido comprovado individualmente</td><td>A verificar</td></tr>
       ${row('Simulação material simples',s.simple)}
@@ -187,6 +246,10 @@ export function cardAuditHtml(audit, prepared) {
     .scenario { break-before:page; break-after:page; font-size:9.6pt }
     .scenario h2 { margin-top:0 }
     .scenario table { font-size:8.5pt }
+    .pending-origin { table-layout:fixed }
+    .pending-origin th:first-child { width:22% }
+    .pending-origin th:nth-child(2) { width:25% }
+    .pending-origin :is(th,td) { text-align:left; white-space:normal; overflow-wrap:anywhere }
     .scenario td,.scenario th { padding:2.5pt }
     a { color:inherit }
   </style></head><body>
@@ -217,6 +280,8 @@ export function cardAuditHtml(audit, prepared) {
   <p><strong>Saldo incontroverso · ${money(totals.undisputed)}</strong><br>Saldo da última fatura após deduzir os valores contestados nela. Fica fora do pedido de restituição.</p>
   ${totals.simple > 0 ? scenarioTable(audit) : ""}
   ${creditTable(audit)}
+  ${pendingInstallmentTable(audit)}
+  ${pendingMaximumTable(audit)}
   ${warnings.length ? `<h2>Pontos a conferir</h2><ul>${warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>` : ""}
   ${adjustmentTable(audit)}
   <h2>Conferência por fatura</h2>

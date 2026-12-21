@@ -1,4 +1,4 @@
-import { reviewPrepayments } from './card-scenarios.mjs';
+import { reviewPrepayments, pendingInstallmentReview } from './card-scenarios.mjs';
 
 // Valores internos em centavos. Apenas lançamentos datados e quadros de contratos ativos.
 const money = value => value == null ? null : value / 100;
@@ -180,7 +180,7 @@ export function parseCardStatements(files) {
           (inv.advancePayments ??= []).push({...ref,date,value});
         }
         if (part) {
-          billed.push({...ref,...blank(),month,origin:date.slice(0,7),amount:value,number:+part[1],count:+part[2],
+          billed.push({...ref,...blank(),month,date,origin:date.slice(0,7),amount:value,number:+part[1],count:+part[2],
             part:part[1]+'/'+part[2],interest:null,iof:null});
         } else if (fee) {
           fees.push({...ref,...blank(),id:[f+1,i+1,fees.length].join('-'),month,date,label,amount:value});
@@ -214,6 +214,7 @@ export function parseCardStatements(files) {
   // As parcelas que aparecem no extrato e no quadro de contratos representam o mesmo débito.
   for (const row of billed) {
     const op=operation('installment',row.origin);
+    (op.billed ??= []).push(row);
     const match = op.entries.find(e=>e.number===row.number);
     if (match) {
       if (match.month!==row.month || match.amount!==row.amount || match.count!==row.count)
@@ -317,6 +318,13 @@ function monthlyAdjustments(entries, invoices, {origin, disputed, principal, exp
 }
 
 export function calculateCardAudit(parsed, selected, rates) {
+  const audit = calculateWithCredits(parsed, selected, rates);
+  const review = pendingInstallmentReview(parsed, audit);
+  if (review.length) audit.pendingInstallments = review;
+  return audit;
+}
+
+function calculateWithCredits(parsed, selected, rates) {
   const base = calculateBase(parsed, selected, rates);
   // A origem de um crédito genérico não é comprovada pela sua descrição.
   // Preserve todos os créditos na base. A variante serve apenas para diagnosticar
