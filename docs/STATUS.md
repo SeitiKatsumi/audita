@@ -1,5 +1,11 @@
-# 2026-12-21 - Publicação da home unificada com os cartões
-- Codex em codex/publicar-home-unificada sobre a main 86540d8. Versão consolidada da home responsiva, atendimento e botão de instalação. Arquivos em app.js, index.html, styles.css, pwa-install.js e test/pwa-install.test.mjs. Preservados o módulo e a faixa condicional dos cartões. Sem alteração em banco, ambiente ou autenticação. Validar CI, build e navegação pública em desktop e celular.
+# 2026-12-21 - Faixa de recebimento na prévia dos cartões
+- Codex em codex/previa-valor-maior. Retirado o termo “hipotético” da prévia de dano moral para cliente e equipe, mantendo o aviso de ausência de garantia. Integrado à main local na porta 3000. A prévia exibe “Você tem para receber entre” e os dois limites da faixa, sem o título anterior e sem a comparação inicial. Mantidas condições, regra acima da última faixa, laudo, cálculos e contratação. Alterados charge-analysis.js, versão no index.html, docs/itau-reembolso-operacional.md e testes de cenários e interface.
+- 98 testes de cartões e cobranças aprovados. HTML e módulo confirmados na porta 3000, prévia sintética no Chrome em 320, 390 e 1280 px. Publicação em andamento a partir da main dba363c.
+
+# 2026-12-21 - Home e cartões unificados em produção
+- Codex em codex/publicar-home-unificada. [PR 46](https://github.com/SeitiKatsumi/audita/pull/46) aprovado pela CI 50897329099 e 50897721032. Main local, remota, porta 3000 e produção em dba363c. CapRover 225 com o módulo de cartões do PR 45 preservado.
+- 874 testes Node com PGlite aprovados e git diff --check sem erros. Smoke em produção, oito arquivos iguais ao Git e layout em 11 larguras de 320 a 1920 px. Testes de navegação no Chromium e WebKit com abertura e fechamento do login e atendimento, instalação no cabeçalho e no diálogo, Central de Serviços, retorno e chat. Análise autenticada com três faturas fictícias, mudança de faixa e PDF com anexos conferidos. Sem cobrança ou protocolo.
+- Observação para acompanhamento separado. O caminho /data/state-courts.json já retornava 404 antes da publicação. A aplicação mantém os 27 tribunais internos. A Central e a home funcionaram nas verificações.
 
 # 2026-12-21 - Cenários dos cartões publicados e conferidos
 - Codex em codex/publicar-cenarios-cartoes. PR [45](https://github.com/SeitiKatsumi/audita/pull/45) integrado à main em 86540d8. GitHub, main local e produção verificados, CapRover 224. O escopo da entrega foi a simulação dos cartões, o laudo, os testes e a documentação. Alterações paralelas na home continuam separadas.

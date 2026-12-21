@@ -586,7 +586,10 @@ test("automatic analysis precedes the choice between fixed price and success fee
   assert.match(chargeAnalysisJs, /Voltar à simulação/);
   assert.match(chargeAnalysisJs, /state\.access = data\.access;\s+startRecoveryFlow\(\);/);
   assert.match(chargeAnalysisJs, /No momento, atendemos casos a partir de \$\{escapeChargeHtml\(formatChargeCurrency\(minimumClaimCents \/ 100\)\)\}/);
-  assert.match(chargeAnalysisJs, /R\$ 2\.999 e R\$ 10 mil/);
+  for (const [id, range] of [[1, "R$ 2.999 e R$ 10 mil"], [2, "R$ 10 mil e R$ 20 mil"], [3, "R$ 20 mil e R$ 32 mil"]]) {
+    const standard = buildCardReviewMarkup({ audit: {}, case: { id: "teste" }, tier: { id: `itau-cobrancas-faixa-${id}` } });
+    assert.ok(standard.includes(`<span class="charge-result-amount">${range}</span>`));
+  }
   assert.doesNotMatch(chargeAnalysisJs, /Sua simulação documental indica \$\{formatChargeCurrency\(calculation\.estimatedMaterialClaim\)\}/);
   assert.doesNotMatch(chargeAnalysisJs, /Contratação única por caso/);
   assert.match(chargeAnalysisJs, /data-charge-action="continue-itau-service"/);

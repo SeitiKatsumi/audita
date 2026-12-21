@@ -500,10 +500,15 @@ export function buildCardReviewForm(files, selected = [], pdf = false) {
   return form;
 }
 
+const chargeTierLimits = {
+  "itau-cobrancas-faixa-1": { lower: "R$ 2.999", upper: "R$ 10 mil" },
+  "itau-cobrancas-faixa-2": { lower: "R$ 10 mil", upper: "R$ 20 mil" },
+  "itau-cobrancas-faixa-3": { lower: "R$ 20 mil", upper: "R$ 32 mil" },
+};
+
 function tierRangeLabel(tier) {
-  if (tier?.id === "itau-cobrancas-faixa-1") return "R$ 2.999 e R$ 10 mil";
-  if (tier?.id === "itau-cobrancas-faixa-2") return "R$ 10 mil e R$ 20 mil";
-  if (tier?.id === "itau-cobrancas-faixa-3") return "R$ 20 mil e R$ 32 mil";
+  const limits = chargeTierLimits[tier.id];
+  if (limits) return `${limits.lower} e ${limits.upper}`;
   const minimum = Number(tier.minimumClaimCents || 0) / 100;
   const maximum = Number(tier.maximumClaimCents || 0) / 100;
   return minimum > 0
@@ -511,15 +516,12 @@ function tierRangeLabel(tier) {
     : `Até ${formatChargeCurrency(maximum)}`;
 }
 
-function conditionalCardResult(simulation, tier, canExport) {
-  if (!simulation || !tier) return null;
-  const range = simulation.tier ? tierRangeLabel(simulation.tier) : null;
-  if (!range && !(simulation.aboveCents > 0)) return null;
-  const amount = range ? range.replace(" e ", " a ") : "Acima de " + formatChargeCurrency(simulation.aboveCents / 100);
-  const heading = `Faixa do cenário mais favorável<span class="charge-result-amount">${escapeChargeHtml(amount)}</span>`;
-  const same = simulation.tier?.id === tier.id;
-  const comparison = same ? "A estimativa inicial está nessa mesma faixa."
-    : `A estimativa inicial fica entre ${escapeChargeHtml(tierRangeLabel(tier))}.`;
+function conditionalCardResult(simulation, canExport) {
+  if (!simulation) return null;
+  const hasRange = Boolean(chargeTierLimits[simulation.tier?.id]);
+  if (!hasRange && !(simulation.aboveCents > 0)) return null;
+  const amount = hasRange ? tierRangeLabel(simulation.tier) : "Acima de " + formatChargeCurrency(simulation.aboveCents / 100);
+  const heading = `Você tem para receber${hasRange ? " entre" : ""} <span class="charge-result-amount">${escapeChargeHtml(amount)}</span>`;
   const checks = [
     simulation.pending && "as diferenças dos parcelamentos",
     simulation.advances && "as quitações antecipadas",
@@ -527,10 +529,10 @@ function conditionalCardResult(simulation, tier, canExport) {
   ].filter(Boolean);
   const conditions = checks.length ? "É preciso conferir " + checks.join(", ").replace(/, ([^,]+)$/, " e $1") + "." : "";
   const detail = canExport && Number.isFinite(simulation.projection)
-    ? `<p>Projeção condicional de <strong>${formatChargeCurrency(simulation.projection)}</strong>, incluindo ${formatChargeCurrency(simulation.moral)} de dano moral hipotético.</p>` : "";
-  return {heading, comparison, explanation:`<section class="charge-audit-report" aria-label="Condições da simulação">
+    ? `<p>Projeção condicional de <strong>${formatChargeCurrency(simulation.projection)}</strong>, incluindo ${formatChargeCurrency(simulation.moral)} de dano moral.</p>` : "";
+  return {heading, explanation:`<section class="charge-audit-report" aria-label="Condições da simulação">
     <footer><h4>O que precisa ser confirmado</h4>
-      <p>${conditions} A simulação pressupõe pagamento indevido e inclui devolução em dobro${simulation.indexed ? ", correção, juros" : ""} e dano moral hipotético. Não há garantia de recebimento.</p>
+      <p>${conditions} A simulação pressupõe pagamento indevido e inclui devolução em dobro${simulation.indexed ? ", correção, juros" : ""} e dano moral. Não há garantia de recebimento.</p>
       ${detail}
     </footer>
   </section>`};
@@ -543,7 +545,10 @@ export function buildCardReviewMarkup({ audit, canExport, simulation, case: card
   const date = value => escapeChargeHtml(value?.split("-").reverse().join("/"));
   const metrics = entries => `<dl>${entries.map(([title, value]) => `<div><dt>${title}</dt><dd>${money(value)}</dd></div>`).join("")}</dl>`;
   const eligible = Boolean(cardCase?.id && tier);
-  const conditional = eligible && conditionalCardResult(simulation, tier, canExport);
+  const conditional = eligible && conditionalCardResult(simulation, canExport);
+  const description = eligible
+    ? "A estimativa considera possíveis cobranças indevidas, encargos e diferenças de juros. Inclui a simulação em dobro, com IOF simples, e uma estimativa de danos morais. Não há garantia de recebimento."
+    : "Você pode adicionar outras faturas do mesmo cartão e refazer a análise.";
   return `
     <section class="charge-result-summary" aria-label="Resultado da simulação">
       <div class="charge-result-heading">
@@ -551,7 +556,7 @@ export function buildCardReviewMarkup({ audit, canExport, simulation, case: card
           <p class="eyebrow">${partial ? "Simulação parcial" : "Simulação concluída"}${issuer ? " · " + escapeChargeHtml(issuer) : ""}</p>
           <h3 tabindex="-1">${conditional ? conditional.heading : eligible ? `Você pode ter entre <span class="charge-result-amount">${escapeChargeHtml(tierRangeLabel(tier))}</span> para receber.`
             : cardCase?.id ? "O valor está fora das faixas da simulação automática." : "Ainda não foi possível estimar um valor a receber."}</h3>
-          <p>${conditional ? conditional.comparison : eligible ? "A estimativa considera possíveis cobranças indevidas, encargos e diferenças de juros. Inclui a simulação em dobro, com IOF simples, e uma estimativa de danos morais. Não há garantia de recebimento." : "Você pode adicionar outras faturas do mesmo cartão e refazer a análise."}</p>
+          ${conditional ? "" : `<p>${description}</p>`}
         </div>
       </div>
       ${conditional ? conditional.explanation : ""}
