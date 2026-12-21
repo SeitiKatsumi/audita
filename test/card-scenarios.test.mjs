@@ -230,14 +230,18 @@ test('prévia usa o cenário condicional do PDF e mantém a faixa original para 
     assert.equal(preview.simulation.indexed,true);
     assert.doesNotMatch(JSON.stringify(preview),/projection|moral|pendingMaximum|adjustment|totals/);
     const html=buildCardReviewMarkup(preview);
-    assert.match(html,/R\$ 10 mil a R\$ 20 mil/);
-    assert.match(html,/estimativa inicial fica entre R\$ 2.999 e R\$ 10 mil/);
+    assert.match(html,/Você tem para receber entre <span class="charge-result-amount">R\$ 10 mil e R\$ 20 mil<\/span>/);
+    assert.doesNotMatch(html,/estimativa inicial|R\$ 2\.999|cenário mais favorável/i);
     assert.match(html,/diferenças dos parcelamentos/);
+    assert.match(html,/juros e dano moral\. Não há garantia de recebimento\./);
+    assert.doesNotMatch(html,/hipotético/i);
     assert.match(html,/view-itau-options/);
-    assert.doesNotMatch(html,/card-pdf|quitação|origem dos créditos|para receber/);
+    assert.doesNotMatch(html,/card-pdf|quitação|origem dos créditos/);
     const authorized=cardReviewResponse(audit,saved,true);
     assert.equal(authorized.simulation.projection,audit.adjustment.pendingMaximum.projection);
-    assert.match(buildCardReviewMarkup(authorized),/Projeção condicional de/);
+    const staffHtml=buildCardReviewMarkup(authorized);
+    assert.match(staffHtml,/Projeção condicional de/);
+    assert.doesNotMatch(staffHtml,/hipotético/i);
     assert.equal(cardClaimCents(audit),claim);
   }
   assert.equal(cardReviewResponse(audit,null,false).simulation,undefined);
@@ -257,7 +261,7 @@ test('prévia distingue antecipações e créditos sem somar hipóteses alternat
   assert.equal(response.simulation.advances,true);
   assert.equal(response.simulation.pending,false);
   const html=buildCardReviewMarkup({...response,access:{mode:'success'}});
-  assert.match(html,/nessa mesma faixa/);
+  assert.doesNotMatch(html,/estimativa inicial|nessa mesma faixa/i);
   assert.match(html,/quitações antecipadas e a origem dos créditos/);
   assert.match(html,/start-recovery/);
   assert.doesNotMatch(html,/view-itau-options/);
@@ -275,12 +279,16 @@ test('prévia respeita limites da faixa, falta de aumento e hipóteses nominais'
   assert.equal(preview().simulation.credits,false);
   for (const [extra,id] of [[2790,1],[2790.01,2],[7790,2],[7790.01,3],[13790,3]]) {
     audit.prepayments[0].difference=extra;
-    assert.equal(preview().simulation.tier.id,'itau-cobrancas-faixa-'+id);
+    const result=preview();
+    assert.equal(result.simulation.tier.id,'itau-cobrancas-faixa-'+id);
+    const heading=buildCardReviewMarkup(result).match(/class="charge-result-amount">([^<]+)/);
+    assert.equal(heading?.[1],['R$ 2.999 e R$ 10 mil','R$ 10 mil e R$ 20 mil','R$ 20 mil e R$ 32 mil'][id-1]);
   }
   audit.prepayments[0].difference=13790.01;
   assert.equal(preview().simulation.aboveCents,3200000);
+  assert.doesNotMatch(buildCardReviewMarkup(preview()),/receber entre|cenário mais favorável/i);
   assert.match(buildCardReviewMarkup(preview()),/Acima de R\$\s*32\.000,00/);
   audit.prepayments=[];
   assert.equal(preview().simulation,undefined);
-  assert.doesNotMatch(buildCardReviewMarkup(preview()),/cenário mais favorável/);
+  assert.doesNotMatch(buildCardReviewMarkup(preview()),/cenário mais favorável/i);
 });
