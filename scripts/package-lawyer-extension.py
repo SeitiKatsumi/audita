@@ -9,8 +9,8 @@ src = root / "extensao-advogado"
 version = json.loads((src / "chrome/manifest.json").read_text("utf-8"))["version"]
 destination = root / "distribuicao" / f"Audita-Peticoes-{version}.zip"
 files = {name: src / name for name in (
-    "1-INSTALAR-AUDITA.cmd", "COMECE-AQUI.txt", "codex/instalar.mjs",
-    "codex/host.mjs", "codex/localizar.mjs", "codex/LEIAME.txt",
+    "1-INSTALAR-AUDITA.cmd", "COMECE-AQUI.txt", "ponte/instalar.mjs",
+    "ponte/host.mjs", "ponte/Protecao.cs", "ponte/LEIAME.txt",
 )}
 for name in (
     "manifest.json", "acao-visual.js", "audita.png", "circunscricoes.js",

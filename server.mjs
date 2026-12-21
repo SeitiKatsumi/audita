@@ -91,7 +91,7 @@ import {
 } from "./services/itau-refund.service.mjs";
 import { buildChargeCalculationSnapshot } from "./charge-calculation.js";
 import { readCardPages } from "./services/card-pdf-text.mjs";
-import { simulateCardAdjustment, cardReviewResponse, cardCaseReference } from "./services/card-adjustment.mjs";
+import { simulateCardAdjustment, cardReviewResponse, cardCaseReference, cardClaimCents } from "./services/card-adjustment.mjs";
 import { identifyCardIssuer, cardSummary } from "./services/card-petition.mjs";
 import { parseCardStatements, calculateCardAudit } from "./services/card-audit.mjs";
 import { fetchCardRates } from "./services/card-rates.mjs";
@@ -1487,7 +1487,7 @@ async function resolveItauSubmission(body, authContext, { reportOnly = false } =
   if (body.caseId && !body.caseIds && !body.contractMode) {
     // The standalone chat still sends a single case and its original terms.
     const stored = itauRefundService.getCase(body.caseId, auth);
-    if (stored.forbidden || stored.case?.selection || submitted.cardAudit || submitted.cases || String(submitted.id).startsWith("guided-jec-")) invalid();
+    if (stored.forbidden || stored.case?.selection || stored.case?.cardAudit || submitted.cardAudit || submitted.cases || String(submitted.id).startsWith("guided-jec-")) invalid();
     return { caseData: stored.case || submitted, contract: {mode:"success"} };
   }
   const ids = body.caseIds;
@@ -1510,7 +1510,7 @@ async function resolveItauSubmission(body, authContext, { reportOnly = false } =
     if (mode === "fixed") contract = { mode, priceCents: access.paidCents };
   }
   if (cases.some(c=>c.cardAudit)) {
-    if (mode !== 'success' || cases.length !== 1) invalid();
+    if (cases.length !== 1 || !(mode === "success" || (reportOnly && mode === "fixed"))) invalid();
     return {contract,caseData:cases[0]};
   }
   const candidates = cases.flatMap(item => item.candidates.filter(c => c.answer === "not_recognized")
@@ -3486,7 +3486,7 @@ async function handleApi(request, response, pathname) {
       const user = await getSessionUser(request);
       requireLawyerPanelAccess(user);
       if (pathname === "/api/advogados/extensao" && request.method === "GET") {
-        const filename = "Audita-Peticoes-0.8.2.zip";
+        const filename = "Audita-Peticoes-0.9.0.zip";
         const zip = await readFile(join(root, "distribuicao", filename));
         response.writeHead(200, {
           "Content-Type": "application/zip",
@@ -3861,13 +3861,18 @@ async function handleApi(request, response, pathname) {
     try {
       const { caseIds } = await readJsonBody(request);
       const { caseData } = await resolveItauSubmission({ caseIds, contractMode: "fixed" }, auth, { reportOnly: true });
-      const calculation = await buildJecPetitionCalculation(caseData);
-      const report = calculation && buildCalculationReport(calculation);
-      if (!report) {
-        sendJson(response, 503, { error: "itau_report_calculation_unavailable" });
-        return true;
+      let pdf;
+      if (caseData.cardAudit) {
+        pdf = await createCardReportPdf(caseData.cardAudit);
+      } else {
+        const calculation = await buildJecPetitionCalculation(caseData);
+        const report = calculation && buildCalculationReport(calculation);
+        if (!report) {
+          sendJson(response, 503, { error: "itau_report_calculation_unavailable" });
+          return true;
+        }
+        pdf = await createItauReportPdf(report);
       }
-      const pdf = await createItauReportPdf(report);
       response.writeHead(200, {
         "Content-Type": "application/pdf",
         "Content-Disposition": 'attachment; filename="relatorio-audita.pdf"',
@@ -3920,20 +3925,30 @@ async function handleApi(request, response, pathname) {
         }
         cases.push(found.case);
       }
-      const candidates = cases.flatMap((caseData) => caseData.candidates || []);
-      if (!candidates.length || candidates.some((candidate) => !candidate.answer || candidate.answer === "pending")) {
-        sendJson(response, 400, { error: "itau_case_review_required" });
-        return true;
+      const card = cases.find(item => item.cardAudit);
+      let claimAmountCents;
+      if (card) {
+        if (cases.length !== 1 || !card.cardAudit.automatic) {
+          sendJson(response, 400, { error: "invalid_card_group" });
+          return true;
+        }
+        claimAmountCents = cardClaimCents(card.cardAudit);
+      } else {
+        const candidates = cases.flatMap((caseData) => caseData.candidates || []);
+        if (!candidates.length || candidates.some((candidate) => !candidate.answer || candidate.answer === "pending")) {
+          sendJson(response, 400, { error: "itau_case_review_required" });
+          return true;
+        }
+        const calculation = buildChargeCalculationSnapshot(
+          { candidates },
+          { ipcaRates: await loadItauCheckoutIpcaRates() },
+        );
+        if (!calculation.itemCount || !calculation.correctionAvailable) {
+          sendJson(response, 503, { error: "itau_calculation_unavailable" });
+          return true;
+        }
+        claimAmountCents = Math.round(calculation.estimatedClaimValue * 100);
       }
-      const calculation = buildChargeCalculationSnapshot(
-        { candidates },
-        { ipcaRates: await loadItauCheckoutIpcaRates() },
-      );
-      if (!calculation.itemCount || !calculation.correctionAvailable) {
-        sendJson(response, 503, { error: "itau_calculation_unavailable" });
-        return true;
-      }
-      const claimAmountCents = Math.round(calculation.estimatedClaimValue * 100);
       const tier = resolveItauChargeServiceTier(claimAmountCents);
       if (!tier) {
         sendJson(response, 422, {
@@ -3942,10 +3957,13 @@ async function handleApi(request, response, pathname) {
         });
         return true;
       }
-      const access = await stripeBillingService.itauCaseAccessState(authContext, caseIds, { verifiedOwner: true });
-      if (access.entitled) {
-        sendJson(response, 409, { error: "itau_already_entitled" });
-        return true;
+      // A escolha de êxito do cartão é exclusiva no próprio caso. Não depende da consulta de assinatura.
+      if (!card || input.mode === "fixed") {
+        const access = await stripeBillingService.itauCaseAccessState(authContext, caseIds, { verifiedOwner: true });
+        if (access.entitled) {
+          sendJson(response, 409, { error: "itau_already_entitled" });
+          return true;
+        }
       }
       const result = await itauRefundService.selectContract(caseIds, {
         tenantId: authContext.tenantId, userId: authContext.user.id,
@@ -6308,7 +6326,10 @@ async function handleApi(request, response, pathname) {
       }
       const rates = parsed.operations.length ? await fetchCardRates() : {};
       const issuer = identifyCardIssuer(files);
-      const audit = calculateCardAudit(parsed,body.selected,rates);
+      const automatic = body.automatic === true;
+      const selected = automatic ? parsed.fees.map(fee => fee.id) : body.selected;
+      const audit = calculateCardAudit(parsed,selected,rates);
+      audit.automatic = automatic;
       audit.issuer = issuer;
       audit.creditPartner = issuer === "Mercado Pago" && files.some(pages=>pages.some(p=>/mercado cr[eé]dito\s+sociedade de cr[eé]dito,?\s+financiamento e investimento/i.test(p)));
       if (!audit.fees.length && !audit.operations.length) {
@@ -6328,7 +6349,17 @@ async function handleApi(request, response, pathname) {
         response.end(bytes);
       } else {
         const saved = itauRefundService.saveCardReview({audit,issuer,sources,userId:auth.user.id,tenantId:auth.tenantId});
-        sendJson(response,200,cardReviewResponse(audit, saved, canExport));
+        const result = cardReviewResponse(audit, saved, canExport);
+        if (automatic && saved) {
+          result.billing = stripeBillingService.catalog();
+          try {
+            result.access = await stripeBillingService.itauCaseAccessState(auth, [saved.id], { verifiedOwner: true });
+          } catch {
+            // Uma falha na consulta do desconto não invalida a leitura das faturas.
+            result.billing.itauChargeService = { ...result.billing.itauChargeService, checkoutAvailable: false };
+          }
+        }
+        sendJson(response,200,result);
       }
     } catch (error) {
       const large = ["BODY_TOO_LARGE","JEC_PDF_ATTACHMENT_TOO_LARGE"].includes(error.code);
@@ -6491,7 +6522,14 @@ async function handleApi(request, response, pathname) {
       }
       if (current.case.cardAudit) {
         if (request.method === "POST") sendJson(response, 403, { error: "immutable_card_review" });
-        else sendJson(response, 200, { case: cardCaseReference(current.case), access: current.case.selection });
+        else {
+          const access = current.case.selection?.mode === "fixed"
+            ? await stripeBillingService.itauCaseAccessState(authContext, [caseId], { verifiedOwner: true })
+            : current.case.selection;
+          if (current.case.selection?.mode === "fixed" && access?.mode !== "fixed") {
+            sendJson(response, 402, { error: "payment_pending" });
+          } else sendJson(response, 200, { case: cardCaseReference(current.case), access, billing: stripeBillingService.catalog() });
+        }
         return true;
       }
       const access = current.case.selection?.mode === "success" ? current.case.selection

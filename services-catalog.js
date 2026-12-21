@@ -61,7 +61,33 @@ export function initServicesCatalog(root = document.querySelector('#central-serv
     root.querySelector('[data-service-count]').textContent = `${count} ${count === 1 ? 'serviço encontrado' : 'serviços encontrados'}`;
     root.querySelector('[data-service-empty]').hidden = count !== 0;
   }
-  buttons.forEach(button => button.addEventListener('click', () => { category = button.dataset.serviceCategory; render(); }));
+  const filters = root.querySelector('.services-categories');
+  const results = root.querySelector('.services-heading');
+  // Leave the bottom row of filters tappable when it reaches the floating shortcuts.
+  if (typeof IntersectionObserver !== 'undefined') {
+    const shortcuts = new IntersectionObserver(([entry]) => {
+      root.classList.toggle('services-filtering', !entry.isIntersecting);
+    }, { rootMargin: '0px 0px -164px' });
+    shortcuts.observe(root.querySelector('#servicesGrid'));
+  }
+  function moveTo(section, target) {
+    target.focus({ preventScroll: true });
+    section.scrollIntoView({
+      block: 'start',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    });
+  }
+  buttons.forEach(button => button.addEventListener('click', () => {
+    category = button.dataset.serviceCategory;
+    render();
+    if (window.matchMedia('(max-width: 960px)').matches) {
+      moveTo(results, results.querySelector('h2'));
+    }
+  }));
+  root.querySelector('.services-back-to-filters').addEventListener('click', () => {
+    const selected = filters.querySelector('[aria-pressed="true"]');
+    moveTo(window.matchMedia('(max-height: 540px)').matches ? selected : filters, selected);
+  });
   root.querySelector('[data-service-clear]').addEventListener('click', () => { category = 'all'; render(); buttons.find(button => button.dataset.serviceCategory === 'all')?.focus(); });
   render();
 }

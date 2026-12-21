@@ -29,8 +29,19 @@ export function simulateCardAdjustment(audit, ipcaRates, asOf = new Date().toISO
   const result = buildChargeCalculationSnapshot({ candidates }, { ipcaRates: rates, asOf });
   if (!result.correctionAvailable) return null;
   const { monetaryAdjustment, estimatedInterest, items } = result;
+  // A hipótese de antecipação fica separada, inclusive do valor usado no checkout.
+  let prepayments;
+  if (audit.prepayments?.length && audit.prepayments.every(row => row.due && row.due <= asOf)) {
+    const extra = buildChargeCalculationSnapshot({candidates:audit.prepayments.map(row => ({
+      date:row.due, amount:row.difference, answer:'not_recognized'
+    }))}, {ipcaRates:rates, asOf});
+    if (extra.correctionAvailable) prepayments = {correction:extra.monetaryAdjustment, interest:extra.estimatedInterest};
+  }
+  const creditAdjustment = audit.creditReview && simulateCardAdjustment(audit.creditReview, rates, asOf);
   const adjustedDouble = round(totals.double + monetaryAdjustment + estimatedInterest);
   return {
+    ...(prepayments && {prepayments}),
+    ...(creditAdjustment && {creditAdjustment}),
     asOf, lastMonth, monetaryAdjustment, estimatedInterest, adjustedSimple: result.updatedPrincipal,
     adjustedDouble, projected: round(adjustedDouble + totals.moralDamages),
     items: items.map(({label, date, amount, correction, interest}) => ({label, date, amount, correction, interest}))
@@ -41,15 +52,18 @@ export function cardCaseReference(saved) {
   return saved && { id: saved.id, document: saved.document, answers: saved.answers };
 }
 
+export function cardClaimCents(audit) {
+  return Math.round((audit.adjustment?.projected ?? audit.totals.projectedClaim) * 100);
+}
+
 export function cardReviewResponse(audit, saved, canExport) {
   const { issuer, fees, operations, invoiceCount, missingMonths, warnings, totals, adjustment } = audit;
-  const projected = adjustment?.projected ?? totals.projectedClaim;
-  const tier = resolveItauChargeServiceTier(Math.round(projected * 100));
+  const tier = resolveItauChargeServiceTier(cardClaimCents(audit));
   const preview = {
     invoiceCount, missingMonths, warnings,
     operationCount: operations.length,
     completed: operations.filter(op => !op.pending && op.excess != null).length,
-    fees: fees.map(({ id, label, date, amount, month, file, page, selected, included, pending }) =>
+    fees: audit.automatic ? [] : fees.map(({ id, label, date, amount, month, file, page, selected, included, pending }) =>
       ({ id, label, date, amount, month, file, page, selected, included, pending }))
   };
   return {

@@ -1221,7 +1221,7 @@ export function prepareJecPetition({
     missingFields.push("email");
   }
   if (![10, 11].includes(phone.length)) missingFields.push("phone");
-  if (!disputed.length) missingFields.push("disputedCharge");
+  if (!disputed.length && !(card?.automatic && card.totals.simple > 0)) missingFields.push("disputedCharge");
   if (journey === "undetermined") missingFields.push("historicalDocumentsAvailable");
 
   const calculationReport = buildCalculationReport(calculation);

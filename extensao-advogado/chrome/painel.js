@@ -21,11 +21,17 @@ const fieldNames = {
 };
 const reasons = {
   permission: "Na aba do PJe, pressione Alt+Shift+V para autorizar a visão. Se o atalho estiver indisponível, clique no ícone da Audita nessa aba e retome.",
-  codexLogin: "Entre na sua conta no aplicativo Codex e retome o agente.",
+  api_required: "Clique em Configurar API e informe sua chave da OpenAI para usar o agente e o chat.",
+  api_invalid: "A chave não foi aceita. Confira se está completa e ativa na OpenAI.",
+  api_permission: "Confira as permissões do projeto para ler modelos, usar o GPT-5.4 mini e criar respostas.",
+  api_quota: "Confira o saldo e o limite de gastos do projeto na OpenAI.",
+  api_rate: "A API atingiu o limite de requisições. Aguarde e tente novamente.",
+  api_storage: "Não foi possível acessar a chave neste perfil do Windows. Reinstale a ponte e configure a chave novamente.",
+  api_unavailable: "A API não retornou uma resposta válida. Confira sua conexão e tente novamente.",
   domain: "Permita o acesso ao domínio do tribunal para o agente continuar.",
   blocked: "A ação não passou pela verificação de segurança. Confira a tela e avance manualmente.",
   unchanged: "A tela permaneceu igual. Confira se há uma pendência antes de continuar.",
-  pause: "O Codex precisa da sua intervenção. Confira a etapa, escolha arquivos ou dados pendentes e retome o agente.",
+  pause: "O agente precisa da sua intervenção. Confira a etapa, escolha arquivos ou dados pendentes e retome o agente.",
   loading: "O portal ainda está carregando. Aguarde a página aparecer e retome.",
   login: "Faça o login, autentique-se ou resolva o desafio no portal. Depois, retome a navegação.",
   inactive: "Volte à aba do tribunal para retomar.",
@@ -37,7 +43,7 @@ const reasons = {
   missing: "A petição não tem os dados exigidos nesta tela. Confira os campos no portal.",
   review: "Confira os dados e conclua a etapa no tribunal. Só você pode assinar e protocolar. Registre o número na Área do advogado.",
   unknown: "Não identifiquei um próximo passo seguro. Avance manualmente no portal e retome a navegação.",
-  codex: "Abra 1-INSTALAR-AUDITA.cmd na pasta extraída da versão atual. Depois, recarregue a Audita em chrome://extensions e verifique a conexão.",
+  bridge: "Abra 1-INSTALAR-AUDITA.cmd na pasta extraída da versão atual. Depois, recarregue a Audita em chrome://extensions e verifique a conexão.",
   manual: "Você está no controle. Retome quando quiser continuar nesta aba.",
   closed: "A aba do tribunal foi fechada. Volte à fila para iniciar outra sessão.",
   access: "O acesso ou a versão da petição mudou. Confira sua sessão, atualize Minhas petições e reabra o caso.",
@@ -210,6 +216,10 @@ function context() {
   return { mode, stage: session?.stage || "idle", activity: session?.activity || null, steps: session?.done.slice(-12) || [] };
 }
 async function ask(text) {
+  if (/\bsk-[\w-]{8,}/i.test(text)) {
+    response("Por segurança, a chave foi descartada. Use Configurar API no rodapé.");
+    return;
+  }
   append(el("div", text, "user"));
   const box = pendingReply = response("Preparando resposta…", true);
   updateComposer();
@@ -218,7 +228,7 @@ async function ask(text) {
     const stage = session.agent ? "Agente visual" : "PJe do TJDFT";
     chat[chat.length-1] = { role: "user", text: ("PJe TJDFT · " + session.df + " · " + stage + "\n" + text).slice(0,2000) };
   }
-  const reply = await chrome.runtime.sendNativeMessage(host, { chat, context: context() }).catch(() => null);
+  const reply = await decide({ chat, context: context() });
   if (pendingReply !== box) return;
   bottom();
   pendingReply = null;
@@ -226,9 +236,11 @@ async function ask(text) {
   const body = box.querySelector("p");
   if (!reply?.answer) {
     box.classList.add("error");
+    const failure = apiFailure(reply);
+    if (failure) showConnection(failure);
     body.textContent = reply?.error === "unsafe_chat" ? "Remova credenciais ou comandos de terminal e envie a pergunta novamente."
       : reply?.error === "invalid_chat" ? "Reformule sua mensagem em até 2.000 caracteres."
-      : "Não recebi a resposta do Codex. Confira a ponte local e sua sessão no Codex.";
+      : reasons[failure || "api_unavailable"];
     const retry = el("button", "Editar pergunta");
     retry.onclick = () => { if (!input.value) input.value = text; updateComposer(); input.focus(); };
     box.append(retry);
@@ -265,7 +277,7 @@ function finish() {
   if (session && session.stage !== "done") log("Navegação encerrada");
   session = null;
   clearCase();
-  if ($("engine").dataset.ready === "true") $("engineLabel").textContent = "Codex";
+  if ($("engine").dataset.ready === "true") $("engineLabel").textContent = "OpenAI";
   $("explain").hidden = true;
   $("session").hidden = true;
   $("fields").replaceChildren();
@@ -390,11 +402,12 @@ function pause(reason) {
   if (!session || session.stage === "done") return;
   revision++;
   cancelObservation();
+  if (reason?.startsWith("api_") || reason === "bridge") showConnection(reason);
   const message = reasons[reason] || reasons.unknown;
   const end = ["closed","access","review"].includes(reason);
   log(reason === "review" ? "Revisão do advogado" : "Navegação pausada", message);
   phase(reason === "review" ? "Revisão do advogado" : "Sua vez", message, end ? "end" : "resume",
-    session.df || ["codexLogin","domain"].includes(reason) ? null : reason);
+    session.df || reason?.startsWith("api_") || reason === "domain" ? null : reason);
   if (!end && session.df && ["permission","login","origin","inactive"].includes(reason))
     $("resume").textContent = "Usar aba ativa do PJe";
 }
@@ -402,15 +415,25 @@ function pause(reason) {
 
 const dfOrigin = new URL(portals.DF.pje).origin;
 const isPje = tab => tab?.url?.startsWith(dfOrigin + "/pje/");
-const decide = request => chrome.runtime.sendNativeMessage(host, request).catch(() => null);
+const decide = request => chrome.runtime.sendNativeMessage(host, { ...request, provider:"openai" }).catch(() => null);
+function apiFailure(reply) {
+  if (!reply || reply.error === "codex_unavailable") return "bridge";
+  const code = reply.error;
+  return typeof code === "string" && code.startsWith("api_") && Object.hasOwn(reasons, code) ? code : null;
+}
 function connection(reply) {
-  if (reply?.error === "codex_login_required") return "codexLogin";
-  if (!reply?.ok || !reply.visual || reply.version !== chrome.runtime.getManifest().version) return "codex";
+  const failure = apiFailure(reply);
+  if (failure) return failure;
+  if (!reply.ok || !reply.visual || reply.version !== chrome.runtime.getManifest().version) return "bridge";
   return null;
 }
 function showConnection(reason) {
-  $("engineLabel").textContent = reason === "codexLogin" ? "Entrar no Codex" : reason ? "Conectar Codex" : "Codex";
-  $("engineLabel").parentElement.dataset.ready = String(!reason);
+  $("engineLabel").textContent = reason === "bridge" ? "Instalar ponte" : reason ? "Configurar API" : "OpenAI";
+  $("engine").dataset.ready = String(!reason);
+  $("setupApi").hidden = reason !== "api_required";
+  $("welcomeHint").textContent = reason === "api_required"
+    ? "Configure sua chave da OpenAI para usar o chat e o agente."
+    : "Selecione uma petição ou abra o PJe com o agente.";
 }
 async function currentJob(s) {
   const job = (await jobs()).find(job => job.id === s.id && job.uf === s.uf);
@@ -556,11 +579,12 @@ async function navigate() {
         return !s.done.includes(key);
       });
       if (!options.length) return pause("unknown");
-      phase("Codex em ação", "Avaliando o " + systems[s.portal] + "…", "running");
-      failure = "codex";
+      phase("Agente em ação", "Avaliando o " + systems[s.portal] + "…", "running");
+      failure = "api_unavailable";
       const reply = await decide({ portal:s.portal, options, done:s.done.slice(-30) });
       if (revision !== current) return;
-      if (!reply?.action) throw Error();
+      if (apiFailure(reply)) return pause(apiFailure(reply));
+      if (!reply.action) throw Error();
       const action = reply.action;
       if (!options.includes(action)) return pause("unknown");
       failure = "access";
@@ -731,7 +755,7 @@ $("zoom").onclick = () => {
 };
 async function runVisual(s, current) {
   const { signal } = s.agent = new AbortController();
-  $("engineLabel").textContent = "Codex visual";
+  $("engineLabel").textContent = "Análise visual";
   s.timeline.open = true;
   const authorized = () => allowed(s).catch(() => false);
   const data = {};
@@ -748,7 +772,7 @@ async function runVisual(s, current) {
       signal.addEventListener("abort", () => resolve(false), { once:true });
       $("confirm").onclick = () => {
         hidePreview();
-        phase("Codex visual", "Conferindo a aba…", "running");
+        phase("Análise visual", "Conferindo a aba…", "running");
         log("Rodada autorizada", "Acompanhando a aba vinculada.");
         resolve(true);
       };
@@ -759,7 +783,7 @@ async function runVisual(s, current) {
       const label = fieldNames[target] || ({attachmentType:"Tipo do anexo", attachmentDescription:"Descrição do anexo"})[target] || target;
       log("Passo " + (n+1) + " · " + visualLabels[action], label);
     }
-    else phase("Codex visual · " + (n+1), event === "observe" ? "Conferindo a tela da aba vinculada…"
+    else phase("Análise visual · " + (n+1), event === "observe" ? "Conferindo a tela da aba vinculada…"
       : event === "think" ? "Analisando a imagem para escolher a próxima ação…" : visualLabels[event] + "…", "running");
     bottom(true);
   }
@@ -777,7 +801,12 @@ async function runVisual(s, current) {
       if ($("desc").value.trim()) data.attachmentDescription = $("desc").value.trim();
     }
     const stop = await navegarComVisao({ tabId:s.tabId, mode:s.df,
-      data, signal, authorized, preview, notify, decide });
+      data, signal, authorized, preview, notify, decide:async request => {
+        const reply = await decide(request);
+        const reason = apiFailure(reply);
+        if (reason) throw Object.assign(Error(), { reason });
+        return reply;
+      } });
     if (revision !== current) return;
     pause(stop);
   } catch (error) {
@@ -815,13 +844,62 @@ chrome.tabs.onUpdated?.addListener((id, change) => {
 });
 window.addEventListener("pagehide", finish);
 reset();
-async function checkConnection(explain) {
+async function checkConnection(configure) {
   $("engine").disabled = true;
   const error = connection(await decide({ ping:true }));
   $("engine").disabled = false;
   if (session?.agent) return;
   showConnection(error);
-  if (explain) response(error ? reasons[error] : "Codex conectado. Escolha um caso em Minhas petições ou abra uma ação do PJe.");
+  if (!configure) return;
+  if (error === "bridge") return response(reasons.bridge);
+  apiState(!error);
+  apiMessage(error ? "" : "Chave configurada. Você pode testar o acesso ou substituir a chave.");
+  $("apiDialog").showModal();
 }
-$("engine").onclick = () => checkConnection(true);
+function apiState(saved) {
+  $("apiVerify").hidden = $("apiRemove").hidden = !saved;
+  $("apiSave").textContent = saved ? "Validar e substituir" : "Validar e salvar";
+  $("apiKey").placeholder = saved ? "Cole uma nova chave" : "Cole sua chave aqui";
+}
+function apiMessage(text, error = false) {
+  $("apiStatus").textContent = text;
+  $("apiStatus").classList.toggle("error", error);
+}
+async function configureApi(request) {
+  $("apiKey").value = "";
+  const controls = [...$("apiForm").elements];
+  for (const control of controls) control.disabled = true;
+  apiMessage(request.remove ? "Removendo…" : "Verificando acesso ao modelo…");
+  const reply = await decide(request);
+  for (const control of controls) control.disabled = false;
+  if (reply?.removed) {
+    apiState(false);
+    showConnection("api_required");
+    apiMessage("Chave removida deste computador. Para revogá-la, acesse a OpenAI.");
+  } else {
+    const error = connection(reply);
+    if (error) {
+      apiMessage(reasons[error], true);
+      if (request.verify) showConnection(error);
+    } else {
+      apiState(true);
+      showConnection(null);
+      apiMessage(request.verify ? "Acesso ao modelo confirmado." : "Chave salva. O chat e o agente já podem usar a API.");
+    }
+  }
+  $("apiClose").focus();
+}
+$("apiForm").onsubmit = event => {
+  event.preventDefault();
+  const apiKey = $("apiKey").value.trim();
+  void configureApi({ apiKey });
+};
+$("apiVerify").onclick = () => configureApi({ verify:true });
+$("apiRemove").onclick = () => {
+  if (confirm("Remover a chave da Audita deste usuário do Windows?")) void configureApi({ remove:true });
+};
+$("apiClose").onclick = () => $("apiDialog").close();
+$("apiDialog").oncancel = event => { if ($("apiClose").disabled) event.preventDefault(); };
+$("apiDialog").onclose = () => { $("apiKey").value = ""; };
+$("setupApi").onclick = $("engine").onclick = () => checkConnection(true);
 void checkConnection(false);

@@ -14,7 +14,7 @@ test("o pacote do advogado tem somente os fluxos reais e a origem online da Audi
   assert.deepEqual([...manifest.optional_host_permissions].sort(), courts.sort());
   const files = await readdir(folder);
   assert.ok(!files.some(name => /simulador|treino|exemplos|peticao-teste/i.test(name)));
-  for (const name of [...files.filter(n=>/\.(?:html|js|css)$/.test(n)), "../codex/host.mjs"]) {
+  for (const name of [...files.filter(n=>/\.(?:html|js|css)$/.test(n)), "../ponte/host.mjs"]) {
     const content = await readFile(new URL(name, folder), "utf8");
     assert.doesNotMatch(content,/simulador|petição fictícia|\/simular|treino-df|(?<!plano )\bpiloto\b|roteiro manual|publicTjsp|localhost/i);
   }
@@ -104,11 +104,13 @@ async function openExtension(t) {
     window.chrome.permissions = { request:async()=>true, contains:async()=>true };
     const event = { addListener() {} };
     window.chrome.runtime = {
-      getManifest: () => ({ version:"0.8.2" }),
+      getManifest: () => ({ version:"0.9.0" }),
       onMessage: { addListener(fn) { window.signalAgent=fn; } },
       async sendNativeMessage(_, data) {
         window.requests.push(data);
-        if (data.ping) return window.bridge || { ok:true, visual:true, version:"0.8.2" };
+        if (data.remove) return {removed:true};
+        if (data.apiKey || data.verify) return {ok:true, visual:true, version:"0.9.0"};
+        if (data.ping) return window.bridge || { ok:true, visual:true, version:"0.9.0" };
         return { answer:"/pje <b>teste</b>" };
       }
     };
@@ -256,12 +258,27 @@ test("o chat separa respostas de ações, informa a pausa e esquece conversas en
   await page.evaluate(()=>{ window.bridge={ok:true, visual:true, version:"0.8.1"}; });
   await page.click("#engine");
   await page.getByText(/1-INSTALAR-AUDITA\.cmd/).first().waitFor({ timeout:3000 });
-  await page.evaluate(()=>{ window.bridge={error:"codex_login_required"}; });
+  await page.evaluate(()=>{ window.bridge={error:"api_required"}; });
+  await page.click("#engine");
+  await page.waitForSelector("#apiDialog");
+  assert.equal(await page.locator("#apiKey").getAttribute("type"),"password");
+  assert.equal(await page.locator("#apiRemove").isVisible(),false);
+  await page.fill("#apiKey","sk-" + "x".repeat(25));
+  await page.click("#apiSave");
+  await page.getByText(/Chave salva/).waitFor({timeout:3000});
+  assert.equal(await page.inputValue("#apiKey"),"");
+  assert.equal(await page.evaluate(()=>window.requests.at(-1).provider),"openai");
+  await page.click("#apiVerify");
+  await page.getByText(/Acesso ao modelo confirmado/).waitFor({timeout:3000});
+  page.once("dialog",dialog=>dialog.accept());
+  await page.click("#apiRemove");
+  await page.getByText(/Chave removida/).waitFor({timeout:3000});
+  await page.click("#apiClose");
   await page.click("#plus");
   await page.click('[data-trigger="df"]');
   await page.locator("#dfStart [data-trigger=dfOwn]").click();
   await page.waitForSelector("#resume");
-  assert.match(await page.innerText("#detail"), /Entre na sua conta/);
+  assert.match(await page.innerText("#detail"), /Configurar API/);
   assert.equal(await page.evaluate(()=>window.opened.length),1);
   await page.click("#plus");
   await page.click("#explain");

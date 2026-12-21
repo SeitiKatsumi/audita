@@ -1,0 +1,27 @@
+Audita Advocacia 0.9.0 | Conexão com a API da OpenAI no Windows
+
+Instale Node.js 20 ou superior e verifique o .NET Framework 4 do Windows.
+Na pasta extraída, dê dois cliques em 1-INSTALAR-AUDITA.cmd.
+Para conferir os requisitos sem instalar, abra um terminal na pasta ponte e use
+
+    node instalar.mjs --verificar
+
+O instalador registra br.com.audita.navegador para o usuário atual no Chrome
+e no Chromium. A ponte fica em %LOCALAPPDATA%\Audita\Navegador. Se atualizar
+a extensão ou alterar a pasta do Node, instale novamente e recarregue a Audita.
+Em Configurar API, informe sua chave da OpenAI. O instalador compila Protecao.cs
+com o .NET Framework. A ponte usa a proteção de dados do Windows (DPAPI).
+O arquivo openai.dpapi é compartilhado pelos perfis do Chrome deste usuário
+do Windows. Use uma conta individual. O uso é cobrado no projeto da chave.
+Remover a chave local não a revoga na OpenAI.
+
+O chat envia sua pergunta, parte da conversa e o estado da navegação à API da OpenAI.
+Não inclua dados pessoais, conteúdo sigiloso ou credenciais. A navegação geral
+envia nomes de ações disponíveis e executadas. A visão do PJe do TJDFT envia
+imagens da aba após sua autorização, nomes das chaves disponíveis e coordenadas.
+A máscara de dados pode falhar. A ponte processa as imagens em memória.
+
+Veja as etapas de uso em COMECE-AQUI.txt. Para desinstalar, remova a extensão
+em chrome://extensions e execute nesta pasta ponte
+
+    node instalar.mjs --remover

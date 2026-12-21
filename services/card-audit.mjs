@@ -1,3 +1,5 @@
+import { reviewPrepayments } from './card-scenarios.mjs';
+
 // Valores internos em centavos. Apenas lançamentos datados e quadros de contratos ativos.
 const money = value => value == null ? null : value / 100;
 const sum = (rows, key) => rows.reduce((s, row) => s + (row[key] ?? 0), 0);
@@ -21,7 +23,7 @@ const feePatterns = [
   /^(?:tarifas?|tar|anuidades?|anuid|pacotes?|cestas?|inatividade)\b/,
   /^(?:emissao|segunda via|2[ªa]? via).*cartao\b/,
   /^(?:mensalidade (?:de |do )?(?:cartao|alerta|sms|pacote|clube)|manutencao (?:de |da )?conta)\b/,
-  /^(?:aval(?:iacao)? emer|credito emerg|(?:servicos? de )?(?:sms|alertas?)\b)/,
+  /^(?:aval(?:iacao)?[. ]+emer|credito (?:de )?emerg|(?:servicos? de )?(?:sms|alertas?)\b)/,
   /^(?:clubes? de beneficios|servicos? (?:de )?terceiros|outros servicos|outras? cobrancas? sem autorizacao)\b/,
   /^taxas? (?:administrativas?|(?:de )?(?:processamento|cobranca|saque|transferencia)s?)\b/,
   /^(?:pagam contrato|itau (?:seg ap pf|vida)|sisdeb itau seguros)\b/,
@@ -118,13 +120,28 @@ export function parseCardStatements(files) {
           continue;
         }
         const dated = /^\d\d\/\d\d/.test(line);
-        const creditLine = normalize(line).replace(/^\d\d\/\d\d(?:\/\d{4})?[\s;,]*/,'');
+        const creditLine = normalize(line).replace(/r\$\s*[\d.]+,\d\d\s*$/, '').replace(/^\d\d\/\d\d(?:\/\d{4})?[\s;,]*/,'');
         const creditValue = line.match(/([\d.]+,\d\d)/);
         if (creditValue && (dated && (negative.test(line) || refund.test(creditLine)) ||
             /^(?:estorno|abatimento|devolucao|reembolso)\b/.test(creditLine))) {
-          if (cycle) invoice(cycle).credit = true;
+          if (cycle) {
+            const inv = invoice(cycle);
+            inv.credit = true;
+            const discount = /^(\d\d\/\d\d)(?:\/(20\d\d))?\s*desconto por antecipacao do parcelamento de fatura\s*r\$\s*([\d.]+,\d\d)$/.exec(normalize(line));
+            if (discount) {
+              const [,dayMonth,year,amount] = discount;
+              const month = dayMonth.slice(3);
+              const date = (year || Number(cycle.slice(0,4)) - (month>cycle.slice(5) ? 1 : 0))+'-'+month+'-'+dayMonth.slice(0,2);
+              const value = cents(amount);
+              if (isDate(date) && date<=due && value>0 && value<=1e11) {
+                (inv.advanceDiscounts ??= []).push({...ref,date,value});
+              } else inv.otherCredit = true;
+            } else if (dated && creditLine.trim() === 'credito concedido') inv.unassigned = true;
+            else inv.otherCredit = true;
+          }
           if (!/antecipacao do parcelamento|rotativo|juros/.test(creditLine)) {
-            credits.push({month:cycle, amount:cents(creditValue[1])});
+            credits.push({month:cycle, amount:cents(creditValue[1]), ...ref,
+              unassigned:Boolean(cycle && dated && creditLine.trim() === 'credito concedido')});
           }
           warnings.add('Crédito ou antecipação em '+(cycle || 'fatura sem data')+'. Concilie o abatimento antes de fechar o pedido.');
           continue;
@@ -156,6 +173,11 @@ export function parseCardStatements(files) {
             continue;
           }
           seen.add(signature);
+        }
+        const deposit = /^pagamento da fatura de .+?parcela 1 de (\d{1,3})$/.exec(key);
+        if (deposit) (inv.deposits ??= []).push({date,count:+deposit[1],value});
+        if (key === 'pagamento da antecipacao do parcelamento de fatura') {
+          (inv.advancePayments ??= []).push({...ref,date,value});
         }
         if (part) {
           billed.push({...ref,...blank(),month,origin:date.slice(0,7),amount:value,number:+part[1],count:+part[2],
@@ -295,6 +317,36 @@ function monthlyAdjustments(entries, invoices, {origin, disputed, principal, exp
 }
 
 export function calculateCardAudit(parsed, selected, rates) {
+  const base = calculateBase(parsed, selected, rates);
+  // A origem de um crédito genérico não é comprovada pela sua descrição.
+  // Preserve todos os créditos na base. A variante serve apenas para diagnosticar
+  // a dependência dos totais, nunca para decidir a contratação ou a petição.
+  const sameValue = new Set(parsed.fees.map(f=>f.amount));
+  const unclear = (parsed.credits || []).filter(c=>c.unassigned && !sameValue.has(c.amount));
+  if (!unclear.length) return base;
+  const remove = new Set(unclear);
+  const credits = parsed.credits.filter(c=>!remove.has(c));
+  const invoices = new Map(parsed.invoices);
+  const keep = new Set(credits.map(c=>c.month));
+  for (const month of new Set(unclear.map(c=>c.month))) {
+    const inv = invoices.get(month);
+    if (inv && !keep.has(month) && !inv.otherCredit && !inv.uncertain) {
+      invoices.set(month, {...inv, unassigned:false, credit:Boolean(inv.advanceDiscounts?.length)});
+    }
+  }
+  const variant = calculateBase({...parsed,credits,invoices},selected,rates);
+  if (variant.totals.simple >= base.totals.simple && (variant.totals.simple !== base.totals.simple ||
+      variant.prepayments.length !== base.prepayments.length)) {
+    base.creditReview = {
+      rows:unclear.map(c=>({...c,amount:money(c.amount)})),
+      fees:variant.fees.filter(f=>f.included), operations:variant.operations,
+      totals:variant.totals, prepayments:variant.prepayments
+    };
+  }
+  return base;
+}
+
+function calculateBase(parsed, selected, rates) {
   const {invoices,operations,credits=[]} = parsed;
   const warnings = new Set(parsed.warnings);
   const months = [...invoices.keys()].sort();
@@ -416,7 +468,8 @@ export function calculateCardAudit(parsed, selected, rates) {
   const undisputed=!warnings.size && last?.total>0 && last.total>=lastFees && !last.credit &&
     !results.some(o=>o.entries.some(e=>e.month===latest)&&(o.excess||marked.some(f=>f.month===o.month)))
     ? money(last.total-lastFees) : null;
-  return {items,invoiceCount:months.length,missingMonths:missing,invoices:months.map(month=>{
+  const prepayments = reviewPrepayments(parsed, results);
+  return {items,invoiceCount:months.length,missingMonths:missing,prepayments,invoices:months.map(month=>{
       const inv=invoices.get(month);
       return {month,due:inv.due,total:money(inv.total),credit:!!inv.credit,available:!!(inv.due && inv.total && !inv.uncertain)};
     }),
