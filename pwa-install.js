@@ -16,7 +16,15 @@ guide.innerHTML = '<form method="dialog"><h2 id="pwaInstallTitle">Instalar IA Au
 document.body.append(button, guide);
 const login = document.getElementById('loginScreen');
 if (login) {
-  const placeButton = () => (login.open ? login : document.body).append(button);
+  const homeTools = document.getElementById('homeTools');
+  const placeButton = () => {
+    const onHome = homeTools && document.body.dataset.activePage === 'home';
+    const host = login.open ? login : (onHome ? homeTools : document.body);
+    if (button.parentElement === host) return;
+    if (host === homeTools) host.prepend(button);
+    else host.append(button);
+  };
+  document.addEventListener('audita:pagechange', placeButton);
   new MutationObserver(placeButton).observe(login, { attributes: true, attributeFilter: ['open'] });
   placeButton();
 }

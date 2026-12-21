@@ -1912,7 +1912,7 @@ function drawSignal() {
   }
 
   phase += 1;
-  requestAnimationFrame(drawSignal);
+  if (!signalMotion.matches) signalFrame = requestAnimationFrame(drawSignal);
 }
 
 function rotateRisk() {
@@ -10178,7 +10178,14 @@ window.addEventListener("hashchange", () => {
 });
 
 setInterval(rotateRisk, 1400);
-drawSignal();
+const signalMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+let signalFrame;
+function updateSignal() {
+  cancelAnimationFrame(signalFrame);
+  if (document.body.dataset.activePage === "home") drawSignal();
+}
+signalMotion.addEventListener("change", updateSignal);
+document.addEventListener("audita:pagechange", updateSignal);
 
 moveEcosystemModules();
 const authState = await loadAuthState();
