@@ -40,7 +40,7 @@ const reasons = {
   codex: "Abra 1-INSTALAR-AUDITA.cmd na pasta extraída da versão atual. Depois, recarregue a Audita em chrome://extensions e verifique a conexão.",
   manual: "Você está no controle. Retome quando quiser continuar nesta aba.",
   closed: "A aba do tribunal foi fechada. Volte à fila para iniciar outra sessão.",
-  access: "Acesso à petição indisponível. Atualize a fila e confira a sessão do advogado.",
+  access: "O acesso ou a versão da petição mudou. Confira sua sessão, atualize Minhas petições e reabra o caso.",
   expired: "A confirmação expirou. Retome para conferir a tela e os dados atuais.",
   limit: "Limite de etapas desta rodada atingido. Confira o portal antes de retomar."
 };
@@ -49,6 +49,12 @@ const server = "https://app.auditainteligente.com.br";
 const title = job => job.module_label || "Cobranças indevidas · Itaú";
 const court = job => job.uf === "DF" ? "TJDFT" : "TJ" + job.uf;
 const path = id => "/api/advogados/jobs/" + encodeURIComponent(id);
+// O cartão recebe a peça em separado. Zero indica pendência e null identifica os outros serviços.
+function cardRevision(job) {
+  if (!job.card_summary && !job.card_petition && !job.module_label?.startsWith("Cobranças indevidas · ")) return null;
+  const version = job.card_petition?.revision;
+  return Number.isSafeInteger(version) && version > 0 ? version : 0;
+}
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function api(suffix = "") {
@@ -71,15 +77,38 @@ function card(job) {
   el.querySelector("time").textContent = new Date(job.created_at).toLocaleDateString("pt-BR");
   el.querySelector("h2").textContent = title(job);
   el.querySelector(".place").textContent = [job.city, job.uf, "#" + job.id.slice(0,8)].filter(Boolean).join(" · ");
-  el.querySelector(".pdf").href = server + path(job.id) + "/documents/report";
+  const pdf = el.querySelector(".pdf");
+  const base = server + path(job.id) + "/documents/";
   const select = el.querySelector("select"), button = el.querySelector("button");
+  const version = cardRevision(job);
+  if (version === 0) {
+    pdf.href = base + "audit";
+    pdf.textContent = "Laudo e anexos (sem petição) ↓";
+    button.disabled = true;
+    const note = document.createElement("p");
+    note.className = "note";
+    const panel = $("openPanel").cloneNode(false);
+    panel.removeAttribute("id");
+    panel.textContent = "Abrir Área do advogado";
+    note.append("Anexe a petição inicial e informe o valor da causa na Área do advogado. Depois, atualize esta lista.", panel);
+    el.append(note);
+    return el;
+  }
+  pdf.href = base + "report";
+  if (version) {
+    pdf.textContent = "PDF completo ↓";
+    const original = pdf.cloneNode(false);
+    original.href = base + "petition";
+    original.textContent = "Petição original ↓";
+    pdf.after(original);
+  }
   select.hidden = keys.length < 2;
   if (!select.hidden) select.add(new Option("Escolha o sistema da comarca", ""));
   for (const key of keys) select.add(new Option(systems[key], key));
   button.disabled = !select.value;
   select.onchange = () => { button.disabled = !select.value; };
   if (job.uf === "DF" && choices.pje) {
-    el.querySelector(".pdf").textContent = "PDF completo ↓";
+    pdf.textContent = "PDF completo ↓";
     button.textContent = "Iniciar no PJe";
     button.onclick = () => startDF("inicial", job);
   } else button.onclick = () => start(job, select.value, choices[select.value]);
@@ -383,8 +412,12 @@ function showConnection(reason) {
   $("engineLabel").textContent = reason === "codexLogin" ? "Entrar no Codex" : reason ? "Conectar Codex" : "Codex";
   $("engineLabel").parentElement.dataset.ready = String(!reason);
 }
+async function currentJob(s) {
+  const job = (await jobs()).find(job => job.id === s.id && job.uf === s.uf);
+  if (job && s.cardRevision !== 0 && cardRevision(job) === s.cardRevision) return job;
+}
 async function allowed(s) {
-  return !s.id ? !!s.df : (await jobs()).some(job => job.id === s.id && job.uf === s.uf);
+  return !s.id ? !!s.df : !!(await currentJob(s));
 }
 function startDF(mode, job) {
   start(job, "pje", portals.DF.pje, mode);
@@ -393,6 +426,7 @@ function start(job, portal, url, df) {
   if (session || !url || url !== portals[job?.uf || "DF"]?.[portal]) return;
   const timeline = $("timeline").content.firstElementChild.cloneNode(true);
   const s = session = { df, id:job?.id, uf:job?.uf, origin:new URL(url).origin, portal, url, done:[],
+    cardRevision:job ? cardRevision(job) : null,
     timeline, log:timeline.querySelector("ol") };
   $("cards").replaceChildren();
   $("session").hidden = false;
@@ -425,7 +459,7 @@ async function resumeAgent(shortcutTab) {
   if (!s.df) return navigate();
   try {
     if (s.id) {
-      const job = (await jobs()).find(j => j.id === s.id && j.uf === "DF");
+      const job = await currentJob(s);
       if (revision !== current) return;
       if (!job) return pause("access");
       showDocuments(s, job);
@@ -617,6 +651,7 @@ function showDocuments(s, job) {
   const link = (name, file) => Object.assign(el("a", name), { href:base+file, target:"_blank", rel:"noopener noreferrer" });
   $("dfDocs").hidden = false;
   $("dfLinks").replaceChildren(el("strong", job.client_name || title(job)), link("PDF completo ↓", "report"),
+    ...(s.cardRevision ? [link("Petição original ↓", "petition")] : []),
     link("Procuração ↓", "powerOfAttorney"), ...(job.sources || []).map((name,i) => link(name || "Original " + (i+1), "source-" + i)));
 }
 function hideDFData() {
@@ -632,6 +667,7 @@ $("dfData").onclick = async () => {
   $("dfData").disabled = true;
   try {
     const { fields } = await api("/" + s.id + "/filing-fields");
+    if (s.cardRevision && !await allowed(s)) throw Error();
     if (revision !== current || !$("dfDocs").open) return;
     if (fields.uf !== "DF") return pause("access");
     $("district").textContent = orientacaoDF(fields);

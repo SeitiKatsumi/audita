@@ -1,4 +1,4 @@
-Audita Advocacia 0.8.1 | Google Chrome no Windows
+Audita Advocacia 0.8.2 | Google Chrome no Windows
 
 INSTALAÇÃO
 1. Use Chrome 120 ou superior e Node.js 20 ou superior. Abra o aplicativo
@@ -10,7 +10,7 @@ INSTALAÇÃO
 4. Abra chrome://extensions no Chrome e ative o Modo do desenvolvedor.
    Clique em Carregar sem compactação e selecione a MESMA pasta do instalador.
    O caminho aparece na janela do instalador. Não selecione a pasta codex.
-5. Confira a versão 0.8.1, fixe a Audita, abra a extensão e clique no indicador
+5. Confira a versão 0.8.2, fixe a Audita, abra a extensão e clique no indicador
    do Codex. Aguarde a mensagem de conexão.
 
 SE O CHROME NÃO ENCONTRAR O MANIFESTO
@@ -27,6 +27,9 @@ INICIAR COM O AGENTE
 • Entre em https://app.auditainteligente.com.br/#advogados no mesmo perfil do
   Chrome. Em Minhas petições, selecione um caso atribuído a você. Confira o
   tribunal, o sistema e o documento completo antes de iniciar.
+• Nos casos de cartão, revise a minuta, anexe a petição inicial em PDF e informe
+  o valor da causa no atendimento. Clique em Salvar para a extensão e atualize
+  a lista em Minhas petições.
 • Para uma inicial própria no TJDFT de primeiro grau, clique em Nova ação no PJe.
 • Para juntar uma petição em autos existentes, clique em Juntar documentos.
   O agente usa a aba ativa do PJe ou abre o portal oficial do TJDFT.
