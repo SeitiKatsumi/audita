@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="IA Audita" />
     <link rel="apple-touch-icon" href="/assets/pwa-icon-180.png" />
-    <link rel="stylesheet" href="styles.css?v=20261221-video-explicativo" />
+    <link rel="stylesheet" href="styles.css?v=20261221-home-atendimento" />
     <link rel="stylesheet" href="/plans.css?v=20260922-editar-conta" />
     <link rel="stylesheet" href="/ir-exemption.css?v=20261030-module-widths" />
     <link rel="stylesheet" href="/bank-debt.css?v=20261021-remove-files" />
@@ -145,6 +145,7 @@
             <h1 id="pageTitle">IA AUDITA</h1>
           </div>
           <div class="actions">
+            <div class="home-tools" id="homeTools"></div>
             <button class="secondary-action" id="loginButton" type="button">Entrar</button>
           </div>
         </header>
@@ -828,18 +829,15 @@
           <article class="home-hero-panel">
             <div class="home-hero-copy">
               <span class="hero-pill"><span></span>Intelig&ecirc;ncia Jur&iacute;dica</span>
-              <h2>
-                Certid&otilde;es e documenta&ccedil;&otilde;es com
-                <em>an&aacute;lise inteligente</em>, laudos completos e uma linguagem simples para
-                <em>decis&otilde;es mais seguras</em>.
-              </h2>
+              <h2>Certidões e documentos com <em>análise inteligente.</em></h2>
+              <p>Laudos completos em linguagem simples para <em>decisões mais seguras.</em></p>
               <div class="home-destination-actions">
-                <a class="secondary-action services-home-link" href="/chat">Conversar com a IA AUDITA</a>
-                <a class="secondary-action services-home-link" href="#central-servicos">Explorar a Central de Serviços</a>
-                <a class="secondary-action services-home-link" href="https://auditainteligente.com.br/central-de-servicos" target="_blank" rel="noopener noreferrer" aria-label="Conheça todos os serviços em nosso site (abre em nova aba)">Conheça todos os serviços em nosso site <span aria-hidden="true">↗</span></a>
+                <a class="secondary-action home-chat" href="/chat">Conversar com a IA AUDITA</a>
+                <a class="home-catalog" href="#central-servicos">Explorar a Central de Serviços</a>
+                <a class="home-site" href="https://auditainteligente.com.br/central-de-servicos" target="_blank" rel="noopener noreferrer" aria-label="Conheça todos os serviços em nosso site (abre em nova aba)">Conheça todos os serviços em nosso site <span aria-hidden="true">↗</span></a>
               </div>
             </div>
-            <canvas id="signalCanvas" width="760" height="360" aria-label="Visualiza&ccedil;&atilde;o de sinais anal&iacute;ticos"></canvas>
+            <canvas id="signalCanvas" width="760" height="360" aria-hidden="true"></canvas>
           </article>
         </section>
 
@@ -2483,7 +2481,7 @@
       </main>
     </div>
 
-    <button id="supportLauncher" class="support-launcher" type="button" aria-haspopup="dialog" aria-controls="supportPanel" aria-expanded="false" aria-label="Conversar com a IA Audita" title="Conversar com a IA Audita" hidden>
+    <button id="supportLauncher" class="support-launcher" type="button" aria-haspopup="dialog" aria-controls="supportPanel" aria-expanded="false" aria-label="Abrir atendimento da Audita" title="Atendimento da Audita" hidden>
       <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path stroke-width="2.2" d="M17 5H12a9 9 0 0 0-9 9v2c0 3 1.4 5.5 3.5 7.2L6 28l6-3h7a9 9 0 0 0 9-9v-1"/>
         <path fill="currentColor" stroke="none" d="M24 1.5c1.1 5.3 1.9 6.1 7.3 7.4-5.4 1.2-6.2 2-7.3 7.3-1.3-5.3-2-6.1-7.4-7.3C22 7.6 22.7 6.8 24 1.5Z"/>
@@ -2493,13 +2491,13 @@
     <dialog id="supportPanel" class="support-panel" aria-label="Atendimento da IA Audita"></dialog>
 
     <script type="module" src="/idle-refresh.js?v=20261104"></script>
-    <script type="module" src="/pwa-install.js?v=20261026"></script>
+    <script type="module" src="/pwa-install.js?v=20261221-home-foto"></script>
     <script type="module" src="/advogados.js?v=20261218-contratos-6"></script>
     <script type="module" src="billing-admin.js?v=20260730-commercial-admin-1"></script>
     <script type="module" src="/ir-exemption.js?v=20261026-admin-access"></script>
     <script type="module" src="/bank-debt.js?v=20261023-report"></script>
     <script type="module" src="charge-analysis.js?v=20261221-cenarios-cartao"></script>
-    <script type="module" src="app.js?v=20261221-central-mobile"></script>
+    <script type="module" src="app.js?v=20261221-home-atendimento"></script>
 
     <script type="module" src="glosas.js?v=20261016-follow-latest"></script>
     <script type="module" src="import-audit.js?v=20261021-file-drop"></script>

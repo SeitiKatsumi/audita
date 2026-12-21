@@ -46,6 +46,41 @@ test('standalone and installed events hide installation UI; registration never e
   assert.equal(b.registered[0][0], '/pwa-sw.js'); assert.equal(b.registered[0][1].scope, '/');
   assert.doesNotMatch(read('pwa-sw.js'), /caches\.|CacheStorage|respondWith|addEventListener\(['"]fetch/);
 });
+test('the install button follows the home header, login dialog and other routes', () => {
+  const events = {};
+  const host = () => ({
+    append(button) { button.parentElement = this; },
+    prepend(button) { button.parentElement = this; },
+  });
+  const login = host(), toolbar = host();
+  const body = { ...host(), dataset: { activePage: 'home' } };
+  const document = {
+    body,
+    getElementById: id => ({loginScreen: login, homeTools: toolbar})[id],
+    createElement: () => ({ setAttribute() {}, addEventListener() {} }),
+    addEventListener: (name, fn) => { events[name] = fn; },
+  };
+  const window = { matchMedia: () => ({}), addEventListener() {} };
+  class MutationObserver {
+    constructor(callback) { events.login = callback; }
+    observe() {}
+  }
+  const button = vm.runInNewContext(read('pwa-install.js') + '\nbutton', { window, document, navigator: {}, MutationObserver });
+  assert.equal(button.parentElement, toolbar);
+  login.open = true;
+  events.login();
+  assert.equal(button.parentElement, login);
+  login.open = false;
+  events.login();
+  assert.equal(button.parentElement, toolbar);
+  body.dataset.activePage = 'central-servicos';
+  events['audita:pagechange']();
+  assert.equal(button.parentElement, body);
+  body.dataset.activePage = 'home';
+  events['audita:pagechange']();
+  assert.equal(button.parentElement, toolbar);
+});
+
 test('manifest, PNG sizes, server MIME type and Docker packaging agree', () => {
   const manifest = JSON.parse(read('manifest.webmanifest'));
   assert.equal(manifest.display, 'standalone'); assert.equal(manifest.scope, '/'); assert.equal(manifest.start_url, '/#home');
