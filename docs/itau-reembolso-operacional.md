@@ -2,6 +2,8 @@
 
 ## Juros e tarifas de cartão
 
+O PDF de todos os emissores compara cenários alternativos. A base preserva pendências de estorno e créditos sem identificação. A hipótese mais favorável exige comprovar que os créditos indicados são alheios às cobranças, conferir os pagamentos e justificar cada pedido. A simulação adicional de quitação antecipada exige entrada, parcelas discriminadas, pagamento e desconto conciliados com o saldo. Só a diferença dos juros faturados em relação à média integra essa hipótese. A média não prova abuso. Intervalos inferiores a 30 dias entre tarifas emergenciais geram alertas, sem nova soma. As hipóteses adicionais não alteram o valor da causa nem a faixa de contratação.
+
 Em `#analise-cobrancas`, escolha **Analisar outros bancos**. Envie um cartão por análise em PDF pesquisável, TXT ou CSV com linhas datadas. Limite de 60 arquivos, 12 MB por arquivo e 25 MB no total. Alterar os arquivos refaz a simulação automática. Havendo lacunas, a tela oferece um pedido de segunda via para copiar e enviar ao emissor. O fluxo reconhece faturas do Mercado Pago também pela entrada de extratos. Imagens ou faturas sem texto precisam de uma versão pesquisável. Os quadros de parcelamento automático foram validados no formato do Mercado Pago.
 
 - Na entrada Itaú, uma fatura com linhas identificadas de seguros, tarifas ou operações de crédito também passa pela revisão conjunta. Para extratos da conta sem fatura, débitos com sinal negativo são saídas. Na fatura o mesmo sinal identifica crédito. O percurso histórico permanece disponível para os seguros do acordo. A minuta específica depende da identificação do emissor. Nos demais casos, o advogado deve validar a minuta de trabalho e completar a identificação do banco.

@@ -1,3 +1,5 @@
+import { cardScenarios } from "./card-scenarios.mjs";
+
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[c]);
@@ -46,6 +48,87 @@ function operationTable(op, index) {
     ${op.iofInferred ? '<p class="notice">IOF inferido por comparação com as parcelas de mesmo valor que identificam a coluna e por conciliação com o crédito original. Confirmar no contrato.</p>' : ''}
     ${op.pending ? `<p class="notice">${escape(op.pending)}</p>` : ""}
   </section>`;
+}
+
+function creditTable(audit) {
+  const v = audit.creditReview;
+  if (!v || !(v.totals.simple > 0)) return '';
+  const adjustment = audit.adjustment?.creditAdjustment;
+  const s = cardScenarios({...v,adjustment});
+  const groups = new Map();
+  for (const row of v.rows) {
+    const key = [row.month,row.file,row.page].join('-');
+    const group = groups.get(key) || {row,count:0,cents:0};
+    group.count++;
+    group.cents += Math.round(row.amount * 100);
+    groups.set(key,group);
+  }
+  const affected = v.operations.flatMap((o,i)=>o.excess !== audit.operations[i].excess && o.excess > 0
+    ? [`op. ${i+1} · ${money(o.excess)}`] : []);
+  const summary = (label,value) => `<tr><td>${label}</td><td>${money(value)}</td></tr>`;
+  return `<div class="scenario">
+    <h2>Hipótese alternativa · créditos a identificar</h2>
+    <p class="notice"><strong>Somente se o emissor confirmar que estes créditos são alheios aos itens analisados.</strong> A descrição não indica qual compra ou serviço foi abatido. Por cautela, os cálculos anteriores deixam as rubricas afetadas em aberto. Esta simulação não integra o pedido. Não a some ao cenário anterior.</p>
+    <table><thead><tr><th>Fatura e origem</th><th>Lançamentos</th><th>Créditos</th></tr></thead><tbody>
+      ${[...groups.values()].map(({row,count,cents})=>`<tr><td>${date(row.month)} · ${source(row)}</td><td>${count}</td><td>${money(cents/100)}</td></tr>`).join('')}
+      <tr class="total"><td>Total sem vínculo identificado</td><td>${v.rows.length}</td><td>${money(v.rows.reduce((n,c)=>n+Math.round(c.amount*100),0)/100)}</td></tr>
+    </tbody></table>
+    <h3>Recálculo caso o vínculo seja descartado</h3>
+    <p>Um crédito sem identificação pode suspender a comparação de uma operação inteira. Por isso a variação pode superar o total dos créditos. A devolução em dobro exige comprovação de pagamento indevido e análise jurídica.</p>
+    ${affected.length ? `<p>Operações reavaliadas por diferença de juros ou teto, já incluídas abaixo · ${affected.join(', ')}.</p>` : ''}
+    <table><thead><tr><th>Componentes do cenário</th><th>Valor</th></tr></thead><tbody>
+      ${summary('Tarifas e seguros considerados',v.totals.fees)}
+      ${summary('Encargos proporcionais',v.totals.allocated)}
+      ${summary('Diferenças em operações comparáveis',v.totals.excess)}
+      ${summary('Subtotal simples',v.totals.simple)}
+      ${summary('Em dobro com IOF simples',v.totals.double)}
+      ${s.indexed ? summary('Correção e juros simulados até '+date(adjustment.asOf),adjustment.monetaryAdjustment+adjustment.estimatedInterest) : ''}
+    </tbody></table>
+    ${s.extra.length ? `<h3>Antecipações desta hipótese · substituem as do quadro anterior</h3>
+      <table><thead><tr><th>Operação</th><th>Quitação</th><th>Desconto</th><th>Juros</th><th>Referência</th><th>Diferença</th></tr></thead><tbody>
+      ${s.extra.map(r=>`<tr><td>${r.index+1} · ${date(r.month)}<small>${source(r)}</small></td><td>${amount(r.paid)}</td><td>${amount(r.discount)}</td><td>${amount(r.interest)}</td><td>${amount(r.expected)}</td><td>${amount(r.difference)}</td></tr>`).join('')}
+      </tbody></table>
+      <p>Diferença de ${money(s.additional)} em juros discriminados frente à média mensal sobre os saldos antes das amortizações. A hipótese em dobro inclui ${money(2*s.additional)}${s.indexed ? ' e '+money(s.extraUpdate)+' de atualização pelos vencimentos das faturas de liquidação' : ''}. Confirme as antecipações com o demonstrativo de crédito. A média por si só não comprova abuso.</p>` : ''}
+    <table><tbody>
+      ${summary('Material em dobro'+(s.indexed ? ' com atualização' : ' nominal'),s.expanded)}
+      ${summary('Dano moral hipotético, sujeito a comprovação',v.totals.moralDamages)}
+      <tr class="total"><td>Projeção condicional · fora do valor da causa</td><td>${money(s.projection)}</td></tr>
+    </tbody></table>
+
+  </div>`;
+}
+
+function scenarioTable(audit) {
+  const s = cardScenarios(audit);
+  const {totals, adjustment} = audit;
+  const row = (name,value) => `<tr><td>${name}</td><td>${money(value)}</td></tr>`;
+  return `<div class="scenario">
+    <h2>Cenários de recuperação</h2>
+    <p>As simulações são alternativas ${s.indexed ? 'atualizadas em ' + date(adjustment.asOf) : 'nominais'}. Cada linha já inclui os componentes indicados. Não some as linhas.</p>
+    <table><thead><tr><th>Cenário</th><th>Valor</th></tr></thead><tbody>
+      <tr><td>Pagamento indevido comprovado individualmente</td><td>A verificar</td></tr>
+      ${row('Simulação material simples',s.simple)}
+      ${row('Simulação em dobro, com IOF simples',s.base)}
+      ${row('Em dobro com dano moral hipotético',s.baseProjection)}
+      ${s.extra.length ? row('Revisão ampliada em dobro, sem dano moral',s.expanded) : ''}
+      ${s.extra.length ? row('Revisão ampliada em dobro com dano moral hipotético',s.projection) : ''}
+    </tbody></table>
+    <p class="notice"><strong>Projeção condicional de ${money(s.projection)}.</strong>
+    Inclui ${money(totals.moralDamages)} de dano moral como parâmetro de simulação. Depende de prova do dano e de análise jurídica.
+    A devolução em dobro exige pagamento indevido e os requisitos do art. 42 do CDC. Este quadro não fixa o valor da causa.</p>
+    ${audit.operations.length ? `<p>O teto legal pôde ser testado isoladamente em ${s.tested} de ${audit.operations.length} operações. ${s.cap != null ? 'Excesso pelo teto nas operações concluídas, antes de comparar critérios · '+money(s.cap)+'.' : ''}
+    Há ${s.pending} operações pendentes. Para renegociações, confira o valor original e os encargos já pagos com o Documento Descritivo do Crédito (DDC) e o histórico do contrato.</p>` : ''}
+    ${s.extra.length ? `<h3>Antecipações com vínculo provável · hipótese adicional</h3>
+      <table><thead><tr><th>Operação e origem</th><th>Pago antes</th><th>Desconto</th><th>Juros</th><th>Referência</th><th>Diferença</th></tr></thead>
+        <tbody>${s.extra.map(r=>`<tr><td>${r.index+1} · ${date(r.month)}<small>${source(r)}${r.discountFile === r.file && r.discountPage === r.page ? "" : "<br>"+source({file:r.discountFile,page:r.discountPage})}</small></td>
+        <td>${amount(r.paid)}</td><td>${amount(r.discount)}</td><td>${amount(r.interest)}</td><td>${amount(r.expected)}</td><td>${amount(r.difference)}</td></tr>`).join('')}</tbody></table>
+      <p>Os juros discriminados foram comparados à média mensal do Banco Central sobre o saldo antes de cada amortização. A entrada, o IOF e as parcelas antecipadas sem juros discriminados ficam fora dessa comparação. O pagamento e o desconto correspondem às parcelas restantes. A conciliação admite até um centavo de arredondamento por parcela, limitado a cinco centavos.</p>
+      <p>Diferença nominal de ${money(s.additional)}. A hipótese em dobro acrescenta ${money(2*s.additional)}${s.indexed ? ' e uma única atualização de '+money(s.extraUpdate)+' pelo vencimento da fatura de liquidação' : ''}. O desconto já foi considerado. Confirme a vinculação no DDC. Superar a média não comprova abuso.</p>` : ''}
+    ${s.alerts.length ? `<h3>Crédito emergencial · lançamentos próximos</h3>
+      <p>Confira a adesão, o uso e as datas efetivas da avaliação conforme o item 5.5 da Tabela I da Resolução CMN 3.919. As tarifas já integram a simulação. Não as some de novo.</p>
+      <table><thead><tr><th>Primeiro lançamento</th><th>Segundo lançamento</th><th>Intervalo</th></tr></thead><tbody>
+      ${s.alerts.map(({previous,current,days})=>`<tr><td>${date(previous.date)} · ${source(previous)}</td><td>${date(current.date)} · ${source(current)}</td><td>${days} dias</td></tr>`).join('')}</tbody></table>` : ''}
+  </div>`;
 }
 
 function adjustmentTable(audit) {
@@ -101,6 +184,10 @@ export function cardAuditHtml(audit, prepared) {
     .total, .brand { font-weight:bold; color:#145e56 }
     .brand { font-size:9pt; letter-spacing:1pt }
     .notice { border-left:2pt solid #a16b26; padding-left:8pt }
+    .scenario { break-before:page; break-after:page; font-size:9.6pt }
+    .scenario h2 { margin-top:0 }
+    .scenario table { font-size:8.5pt }
+    .scenario td,.scenario th { padding:2.5pt }
     a { color:inherit }
   </style></head><body>
   <div class="brand">AUDITA · RELATÓRIO TÉCNICO</div>
@@ -128,6 +215,8 @@ export function cardAuditHtml(audit, prepared) {
   </table>
   <p><strong>Valor da causa para revisão · ${money(totals.claim)}</strong><br>${totals.claim==null ? "Conferir as pendências antes de fixar o valor da causa." : "O pedido principal define o valor da causa."} Despesas com o laudo e outros prejuízos adicionais dependem de comprovantes e ficam fora da soma.</p>
   <p><strong>Saldo incontroverso · ${money(totals.undisputed)}</strong><br>Saldo da última fatura após deduzir os valores contestados nela. Fica fora do pedido de restituição.</p>
+  ${totals.simple > 0 ? scenarioTable(audit) : ""}
+  ${creditTable(audit)}
   ${warnings.length ? `<h2>Pontos a conferir</h2><ul>${warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>` : ""}
   ${adjustmentTable(audit)}
   <h2>Conferência por fatura</h2>

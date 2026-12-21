@@ -29,8 +29,19 @@ export function simulateCardAdjustment(audit, ipcaRates, asOf = new Date().toISO
   const result = buildChargeCalculationSnapshot({ candidates }, { ipcaRates: rates, asOf });
   if (!result.correctionAvailable) return null;
   const { monetaryAdjustment, estimatedInterest, items } = result;
+  // A hipótese de antecipação fica separada, inclusive do valor usado no checkout.
+  let prepayments;
+  if (audit.prepayments?.length && audit.prepayments.every(row => row.due && row.due <= asOf)) {
+    const extra = buildChargeCalculationSnapshot({candidates:audit.prepayments.map(row => ({
+      date:row.due, amount:row.difference, answer:'not_recognized'
+    }))}, {ipcaRates:rates, asOf});
+    if (extra.correctionAvailable) prepayments = {correction:extra.monetaryAdjustment, interest:extra.estimatedInterest};
+  }
+  const creditAdjustment = audit.creditReview && simulateCardAdjustment(audit.creditReview, rates, asOf);
   const adjustedDouble = round(totals.double + monetaryAdjustment + estimatedInterest);
   return {
+    ...(prepayments && {prepayments}),
+    ...(creditAdjustment && {creditAdjustment}),
     asOf, lastMonth, monetaryAdjustment, estimatedInterest, adjustedSimple: result.updatedPrincipal,
     adjustedDouble, projected: round(adjustedDouble + totals.moralDamages),
     items: items.map(({label, date, amount, correction, interest}) => ({label, date, amount, correction, interest}))

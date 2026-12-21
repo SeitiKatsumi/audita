@@ -1,3 +1,6 @@
+# 2026-12-21 - Cenários de revisão financeira dos cartões
+- Codex em codex/cenarios-cartao. Em andamento. Memória por hipótese e conferência de tarifas no laudo de todos os emissores em services/card-audit-html.mjs, módulo de cenários e testes. Sem mudanças no checkout, nas assinaturas ou no protocolo.
+
 # 2026-12-21 - Contratação direta em Outros bancos
 - Codex em codex/outros-contratacao. Removidos os avisos expansíveis da simulação do cliente em charge-analysis.js e atualizada a versão no index.html. Alertas preservados na memória da equipe. Integrado na main local. 183 testes passaram e a interface da porta 3000 foi conferida no celular com seis alertas e envio simulados. Sem push ou publicação.
 - Codex em codex/outros-contratacao, develop conciliada com main 80d3e20. Integrado na main local, preservadas as alterações existentes. charge-analysis.js e index.html mostram a faixa após envio das faturas e usam as opções do Itaú. Removidas a seleção manual do cliente e a etapa de encaminhamento para revisão. Êxito segue para dados, documentos e assinatura. Compra libera apenas o relatório após pagamento confirmado.
@@ -1562,3 +1565,4 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 
 # 2026-12-21 - Publicação da main local
 - Codex em codex/publicar-local-2112 sobre main 80d3e20. Em validação a versão consolidada de Outros bancos, extensão 0.9.0, filtros móveis e vídeo explicativo. Arquivos compartilhados em app.js, index.html, charge-analysis.js, styles.css, server.mjs, serviços, extensão, testes e empacotamento. Mantidos fora os artefatos temporários e de teste.
+- Incorporada a revisão de cenários já integrada à main local. Primeira rodada com 859 testes e pacote 0.9.0 aprovados. Validação consolidada em andamento.
