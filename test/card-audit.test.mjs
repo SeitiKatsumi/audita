@@ -65,6 +65,7 @@ test('rateia uma vez, compara juros, multa e teto por operação, sem somar os e
   assert.equal(audit.items.reduce((sum,i)=>sum+Math.round(i.double*100),0),22690);
   assert.deepEqual(audit.items.filter(i=>i.singleOnly),[{label:'IOF proporcional',simple:.1,double:.1,singleOnly:true}]);
   const html=cardAuditHtml(audit);
+  assert.ok(html.includes('Projeção parcial (2 + 3)<strong class="">R$ 4.626,90</strong>'));
   assert.match(html,/Rateio a deduzir/);
   assert.match(html,/IOF proporcional · simples<\/td><td>0,10<\/td><td>0,10/);
   assert.match(html,/21,70<\/td><td>43,30/);

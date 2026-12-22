@@ -177,7 +177,14 @@ test('simulação máxima distribui o dobro e atualiza o nominal uma vez sem mud
   assert.equal(m.projection,r(m.material+m.moral));
   assert.equal(cardClaimCents(audit),cardClaimCents(original));
   assert.deepEqual(audit.totals,original.totals);
-  assert.match(cardAuditHtml(audit),/Simulação máxima condicional/);
+  const html=cardAuditHtml(audit);
+  const cover=html.split('<h2 class="nominal">')[0];
+  assert.match(cover,/Simulação máxima condicional/);
+  assert.match(cover,/O recebimento não é garantido/);
+  for (const value of [m.material,m.moral,m.projection,m.previous,m.increase]) {
+    assert.ok(cover.includes('R$ '+value.toLocaleString('pt-BR',{minimumFractionDigits:2})));
+  }
+  assert.doesNotMatch(cover,/Projeção parcial/);
   assert.doesNotMatch(cardAuditHtml(original),/Simulação máxima condicional/);
   assert.equal(cardReviewResponse(audit,{id:'x'},false).audit.adjustment,undefined);
 });

@@ -50,6 +50,32 @@ function operationTable(op, index) {
   </section>`;
 }
 
+function maximumSummary(audit) {
+  const m = audit.adjustment.pendingMaximum;
+  return `<section class="maximum">
+    <h2>Simulação máxima condicional · ${date(audit.adjustment.asOf)}</h2>
+    <div class="summary">
+      <div>Restituição com juros e correção<strong>${money(m.material)}</strong></div>
+      <div>Dano moral hipotético<strong>${money(m.moral)}</strong></div>
+      <div>Total máximo condicional<strong>${money(m.projection)}</strong></div>
+    </div>
+    <p class="notice"><strong>O recebimento não é garantido.</strong> Esta simulação não define o valor da causa. Os demais cenários são alternativos e não devem ser somados a este.</p>
+    <h2>Composição do cenário máximo</h2>
+    <table><thead><tr><th>Componente</th><th>Valor</th></tr></thead><tbody>
+      <tr><td>Projeção anterior, já com o dano moral hipotético</td><td>${money(m.previous)}</td></tr>
+      <tr><td>Acréscimo líquido dos parcelamentos pendentes</td><td>${money(m.increase)}</td></tr>
+      <tr class="total"><td>Total máximo condicional</td><td>${money(m.projection)}</td></tr>
+    </tbody></table>
+    <p>O acréscimo inclui correção pelo IPCA e juros simples de 1% ao mês. O dano moral entra uma única vez.</p>
+    <h2>O que falta confirmar</h2>
+    <ul>
+      <li>Conferir contratos, parcelas, datas e comprovantes de pagamento.</li>
+      <li>Separar o IOF e os encargos legítimos e verificar se toda a diferença admite devolução em dobro.</li>
+      ${audit.creditReview ? '<li>Confirmar que os créditos sem identificação não correspondem às cobranças contestadas.</li>' : ''}
+    </ul>
+  </section>`;
+}
+
 function pendingMaximumTable(audit) {
   const m = audit.adjustment?.pendingMaximum;
   if (!m) return '';
@@ -224,28 +250,41 @@ export function cardAuditHtml(audit, prepared) {
   return `<!doctype html>
   <html lang="pt-BR"><head><meta charset="utf-8"><title>Conferência de faturas de cartão</title>
   <style>
-    @page { size: A4 }
-    body { margin:0; color:#192e3c; font:10.5pt/1.4 Arial,sans-serif; overflow-wrap:anywhere }
-    h1,h2,h3 { line-height:1.2; break-after:avoid; margin:14pt 0 6pt }
-    h1 { font-size:19pt; margin-top:4pt }
-    h2 { font-size:13pt; border-top:1pt solid #8eaaa9; padding-top:8pt }
-    h3 { font-size:11pt; color:#145e56 }
-    p,ul { margin:5pt 0 8pt; widows:2; orphans:2 }
+    @page { size:A4; margin:12mm 0 18mm }
+    @page :first { margin-top:0 }
+    body { margin:0 15mm; color:#182333; font:9pt/1.34 Arial,sans-serif; overflow-wrap:anywhere }
+    header { margin:0 -15mm 6mm; padding:6mm 6mm 5mm; background:#0c233c; color:white; border-bottom:2pt solid #5789bd }
+    h1,h2,h3 { line-height:1.2; break-after:avoid; margin:12pt 0 6pt }
+    h1 { margin:0 0 4pt; font-size:15pt; text-transform:uppercase; letter-spacing:.25pt }
+    header span { color:#c5d5e6; font-size:10pt }
+    h2 { color:#102b49; font-size:11pt; text-transform:uppercase; border-bottom:1.4pt solid; padding-bottom:4pt }
+    h3 { font-size:10pt; color:#102b49 }
+    .summary { display:grid; grid-template-columns:repeat(4,1fr); gap:6pt; margin-bottom:12pt }
+    .summary div { display:flex; flex-direction:column; justify-content:space-between; text-align:center; padding:9pt 3pt;
+      background:#f3f5f8; border:1px solid #dce2eb; border-radius:4pt; font-size:8pt; text-transform:uppercase }
+    .summary div:last-child { color:white; background:#0c233c; border-color:#0c233c }
+    .summary strong { font-size:12pt; margin-top:5pt }
+    .summary .long { font-size:9pt }
+    p,ul { margin:4pt 0 6pt; widows:2; orphans:2 }
     ul { padding-left:15pt }
-    table { width:100%; border-collapse:collapse; font:9pt/1.3 Arial,sans-serif; font-variant-numeric:tabular-nums; margin-bottom:8pt }
-    th,td { padding:5pt 3pt; border-bottom:.6pt solid #c8d4d9; text-align:right; vertical-align:top }
-    th { color:#145e56; border-bottom:1pt solid #548884 }
+    table { width:100%; border-collapse:collapse; font:8.3pt/1.25 Arial,sans-serif; font-variant-numeric:tabular-nums; margin-bottom:8pt }
+    th,td { padding:3.5pt; border:.55pt solid #d8dee6; text-align:right; vertical-align:top }
+    th { color:white; background:#0c233c; vertical-align:middle }
     td { white-space:nowrap }
     th:first-child,td:first-child { text-align:left; white-space:normal }
-    small { display:block; color:#445f6c; font-size:8.5pt; margin-top:2pt }
+    tbody tr:nth-child(even) { background:#f6f8fa }
+    small { display:block; color:#445569; font-size:8pt; margin-top:2pt }
     thead { break-after:avoid }
-    tr,section { break-inside:avoid }
-    .total, .brand { font-weight:bold; color:#145e56 }
-    .brand { font-size:9pt; letter-spacing:1pt }
-    .notice { border-left:2pt solid #a16b26; padding-left:8pt }
-    .scenario { break-before:page; break-after:page; font-size:9.6pt }
+    tr,section,.total { break-inside:avoid }
+    .total td { background:#e2ebf5; font-weight:bold; color:#102b49 }
+    .notice { border-left:2pt solid #173859; padding:5pt 8pt; background:#f5f7fa }
+    .maximum .summary { grid-template-columns:1fr 1fr 1.2fr; gap:8pt }
+    .maximum .summary div { padding:12pt 5pt }
+    .maximum .summary strong { font-size:15pt }
+    .maximum .summary div:last-child strong { font-size:18pt }
+    .maximum li { margin:5pt 0 }
+    .nominal, .scenario { break-before:page }
     .scenario h2 { margin-top:0 }
-    .scenario table { font-size:8.5pt }
     .pending-origin { table-layout:fixed }
     .pending-origin th:first-child { width:22% }
     .pending-origin th:nth-child(2) { width:25% }
@@ -253,14 +292,29 @@ export function cardAuditHtml(audit, prepared) {
     .scenario td,.scenario th { padding:2.5pt }
     a { color:inherit }
   </style></head><body>
-  <div class="brand">AUDITA · RELATÓRIO TÉCNICO</div>
-  <h1>Relatório Técnico de Auditoria Financeira · Cartão</h1>
+  <header><h1>IA Audita — Relatório Técnico de Auditoria Financeira</h1>
+    <span>Cartão de crédito · Tarifas, juros e comparação de taxas</span></header>
+  ${audit.adjustment?.pendingMaximum ? maximumSummary(audit) : ""}
   ${prepared ? `<p><strong>${escape(prepared.issuer)} · ${escape(prepared.claimant.fullName)}</strong><br>
     ${escape(prepared.claimant.city)} / ${escape(prepared.claimant.uf)} · ${escape(prepared.claimant.judicialDistrict || prepared.claimant.city)}</p>
     <p class="notice">Documento de apoio. O advogado deve conferir os dados, identificar o emissor e finalizar a petição antes do protocolo.</p>` : ""}
   ${!prepared && audit.issuer ? `<p><strong>${escape(audit.issuer)}</strong></p>` : ''}
   <p>Faturas analisadas (${escape(audit.invoiceCount)}) · Lançamentos considerados (${selected.length} de ${fees.length}) · Operações (${operations.length})</p>
   ${audit.automatic ? '<p class="notice">Simulação automática. Os itens incluídos são hipóteses de cálculo. O titular não declarou individualmente que desconhece essas cobranças. Confirme a contratação e o pagamento antes de contestar.</p>' : ''}
+  ${audit.adjustment?.pendingMaximum ? '<h2 class="nominal">Cenários nominais para revisão</h2>' : ""}
+  <div class="summary">
+    ${[
+      ["1. Material simples", totals.simple],
+      ["2. Material em dobro", totals.double],
+      ["3. Dano moral sugerido", totals.moralDamages],
+      [totals.claim == null ? "Projeção parcial (2 + 3)" : "Total geral (2 + 3)", totals.projectedClaim]
+    ].map(([label,value]) => {
+      const formatted = money(value);
+      return `<div>${label}<strong class="${formatted.length > 13 ? 'long' : ''}">${formatted}</strong></div>`;
+    }).join("")}
+  </div>
+  ${audit.adjustment ? `<p class="notice"><strong>Atualização em ${date(audit.adjustment.asOf)}</strong> · Correção pelo IPCA ${money(audit.adjustment.monetaryAdjustment)} · Juros simples de 1% ao mês ${money(audit.adjustment.estimatedInterest)}<br>
+    Projeção${totals.claim == null ? " parcial" : ""} atualizada com dano moral sugerido <strong>${money(audit.adjustment.projected)}</strong></p>` : ""}
   <p>O quadro inicial apresenta os valores nominais em reais. Conferir contratação, pagamentos e estornos antes de pedir restituição. Distinguir o que foi pago do que ainda está em aberto.</p>
   <h2>Valores para revisão da petição</h2>
   <p>${operations.filter(o=>o.excess!=null).length} de ${operations.length} operações com comparação concluída. Os valores pendentes não compõem a diferença pela taxa ou pelo teto.</p>
@@ -284,7 +338,7 @@ export function cardAuditHtml(audit, prepared) {
   ${pendingMaximumTable(audit)}
   ${warnings.length ? `<h2>Pontos a conferir</h2><ul>${warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>` : ""}
   ${adjustmentTable(audit)}
-  <h2>Conferência por fatura</h2>
+  <h2>Memória de cálculo · Conferência por fatura</h2>
   <p>Valores em reais. Ao lado de cada fatura aparecem as cobranças consideradas e os encargos proporcionais atribuídos a elas. O traço indica dado ausente ou critério não aplicável.</p>
   ${audit.missingMonths?.length ? `<p class="notice">Faturas a solicitar · ${audit.missingMonths.map(date).join(', ')}</p>` : ''}
   <table><thead><tr><th>Vencimento</th><th>Fatura</th><th>Cobranças</th>${chargeHeaders}</tr></thead>

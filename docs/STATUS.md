@@ -1,3 +1,11 @@
+# 2026-12-22 - Cenário máximo na primeira página
+- Codex em codex/estilo-laudo. services/card-audit-html.mjs e test/card-scenarios.test.mjs. Destaque condicional com composição e pendências, sem mudanças nos cálculos. Main local reiniciada na porta 3000, chat HTTP 200. Commit e push na main solicitados. Deploy não verificado.
+- 47 testes selecionados passaram, prévia A4 verificada e git diff --check. Download autenticado pendente de configuração privada. A falha anterior do leitor de PDFs permanece fora deste escopo.
+
+# 2026-12-22 - Apresentação do laudo de cartões
+- Codex em codex/estilo-laudo. Integrado à main local na porta 3000, sem push ou deploy. services/card-audit-html.mjs e test/card-audit.test.mjs. Cabeçalho azul, resumo nominal, atualização com juros e IPCA e tabelas compactas. Cálculos preservados.
+- PDF fictício renderizado no Chrome, chat HTTP 200 e git diff --check. 47 de 48 testes passaram. Falha reproduzida no teste original card-pdf-text (bad XRef entry). Pendente validar download autenticado com configuração privada e investigar o leitor separadamente.
+
 # 2026-12-21 - Faixa de recebimento na prévia dos cartões
 - Codex em codex/previa-valor-maior. Retirado o termo “hipotético” da prévia de dano moral para cliente e equipe, mantendo o aviso de ausência de garantia. Integrado à main local na porta 3000. A prévia exibe “Você tem para receber entre” e os dois limites da faixa, sem o título anterior e sem a comparação inicial. Mantidas condições, regra acima da última faixa, laudo, cálculos e contratação. Alterados charge-analysis.js, versão no index.html, docs/itau-reembolso-operacional.md e testes de cenários e interface.
 - 98 testes de cartões e cobranças aprovados. HTML e módulo confirmados na porta 3000, prévia sintética no Chrome em 320, 390 e 1280 px. Publicação em andamento a partir da main dba363c.
