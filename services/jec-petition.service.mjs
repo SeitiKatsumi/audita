@@ -706,6 +706,7 @@ export function buildCalculationReport(calculation = {}) {
     damagesAmount,
     estimatedClaimValue,
     calculationAsOf: cleanText(calculation?.calculationAsOf, 10),
+    ipcaThrough: calculation?.ipcaThrough,
     correctionAvailable: calculation?.correctionAvailable === true,
   };
 }

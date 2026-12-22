@@ -1741,11 +1741,9 @@ async function buildJecPetitionCalculation(caseData = {}) {
     });
     if (calculation.itemCount && calculation.correctionAvailable) return calculation;
   } catch {
-    // The browser already calculated the same snapshot; use it only if BCB is temporarily unavailable.
+    // Não substituir os índices oficiais por totais recebidos do navegador.
   }
-  return Number(caseData?.calculation?.itemCount) > 0
-    ? caseData.calculation
-    : null;
+  return null;
 }
 
 async function createSession(response, request, userId, rememberMe = false) {
@@ -3852,6 +3850,16 @@ async function handleApi(request, response, pathname) {
     return true;
   }
 
+  if (pathname === "/api/itau-refund/ipca" && request.method === "GET") {
+    try {
+      const rates = await loadItauCheckoutIpcaRates();
+      sendJson(response, 200, {rates, asOf:new Date().toISOString().slice(0,10)});
+    } catch {
+      sendJson(response, 503, {error:"ipca_unavailable"});
+    }
+    return true;
+  }
+
   if (pathname === "/api/itau-refund/report.pdf" && request.method === "POST") {
     const auth = await getTenantIdForRequest(request);
     if (auth.unauthorized || !auth.user?.id) {
@@ -5295,6 +5303,10 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       const calculation = await buildJecPetitionCalculation(caseData);
+      if (!caseData.cardAudit && !calculation && caseData.candidates?.some(c=>c.answer==="not_recognized" && Number(c.amount)>0)) {
+        sendJson(response,503,{error:"itau_calculation_unavailable",message:"Confira as datas e aguarde a atualização dos índices antes de gerar o documento."});
+        return true;
+      }
       let prepared = prepareJecPetition({
         caseData, legalProvider,
         contractMode: contract?.mode ?? "success",
@@ -5372,7 +5384,7 @@ async function handleApi(request, response, pathname) {
         });
         if (prepared.calculationReport?.items?.length) {
           const petition = await createJecPetitionPdf({...prepared, calculationReport:null});
-          const compact = await createItauReportPdf(prepared.calculationReport);
+          const compact = await createItauReportPdf(prepared.calculationReport, {client:prepared.claimant?.fullName});
           reportPages = {start:(await PDFDocument.load(petition)).getPageCount(), count:(await PDFDocument.load(compact)).getPageCount()};
           basePdf = await appendJecPetitionAttachments(petition,[{label:"Relatório técnico",bytes:compact}]);
         } else {
@@ -6340,6 +6352,9 @@ async function handleApi(request, response, pathname) {
       const selected = automatic ? parsed.fees.map(fee => fee.id) : body.selected;
       const audit = calculateCardAudit(parsed,selected,rates);
       audit.automatic = automatic;
+      if (audit.operations.some(op=>op.rate == null)) {
+        audit.warnings.push("Faltam taxas do Banco Central para parte das operações. A simulação é parcial.");
+      }
       audit.issuer = issuer;
       audit.creditPartner = issuer === "Mercado Pago" && files.some(pages=>pages.some(p=>/mercado cr[eé]dito\s+sociedade de cr[eé]dito,?\s+financiamento e investimento/i.test(p)));
       if (!audit.fees.length && !audit.operations.length) {

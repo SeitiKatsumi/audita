@@ -5,7 +5,7 @@ async function series(code, period, fetchImpl) {
   const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados?formato=json&${period}`;
   const rates = {};
   try {
-    const response = await fetchImpl(url, { signal: AbortSignal.timeout(4000), redirect: 'error' });
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(15000), redirect: 'error' });
     if (!response.ok) return rates;
     const rows = await response.json();
     if (!Array.isArray(rows)) return rates;
@@ -33,5 +33,9 @@ export async function fetchCardRates({ fetchImpl = fetch } = {}) {
       revolving: Object.freeze(revolving), installment: Object.freeze(installment),
     }));
   cache.set(fetchImpl, { expires: Date.now() + 300_000, result });
-  return result;
+  const loaded = await result;
+  // Uma indisponibilidade temporária não deve fixar uma análise parcial por cinco minutos.
+  if ((!Object.keys(loaded.installment).length || !Object.keys(loaded.revolving).length)
+      && cache.get(fetchImpl)?.result === result) cache.delete(fetchImpl);
+  return loaded;
 }

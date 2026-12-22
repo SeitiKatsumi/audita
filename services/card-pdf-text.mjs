@@ -37,7 +37,7 @@ async function repairMissingLigature(buffer) {
 export async function readCardPages(buffer) {
   const source = await repairMissingLigature(buffer).catch(() => buffer);
   const pages = [];
-  const { numpages } = await pdf(source, {
+  const { numpages } = await pdf(new Uint8Array(source), {
     async pagerender(page) {
       const { items } = await page.getTextContent();
       let text = "", y;

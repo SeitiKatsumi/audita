@@ -689,9 +689,9 @@ export async function createJecPetitionPdf(
   return renderJecPdf(buildJecPetitionHtml(prepared), prepared.template?.revision, launch);
 }
 
-export async function createItauReportPdf(calculationReport, { launch = launchJecPdfBrowser } = {}) {
+export async function createItauReportPdf(calculationReport, { client = '', launch = launchJecPdfBrowser } = {}) {
   if (!calculationReport?.items?.length) throw new Error("itau_report_missing");
-  return renderJecPdf(statementSheet(calculationReport), false, launch, true);
+  return renderJecPdf(statementSheet(calculationReport, client), false, launch, true);
 }
 
 export async function createUnsignedPreview(document) {
@@ -703,7 +703,7 @@ export async function createUnsignedPreview(document) {
 }
 
 export function createCardReportPdf(audit, prepared) {
-  return renderJecPdf(cardSheet(audit), false, launchJecPdfBrowser, true);
+  return renderJecPdf(cardSheet(audit, prepared?.claimant?.fullName), false, launchJecPdfBrowser, true);
 }
 
 async function renderJecPdf(html, revision, launch, compact = false) {
@@ -720,7 +720,7 @@ async function renderJecPdf(html, revision, launch, compact = false) {
       preferCSSPageSize: true,
       displayHeaderFooter: true,
       headerTemplate: "<span></span>",
-      footerTemplate: compact ? '<div style="width:100%;padding:0 10mm;font:9px Arial;color:#465f75">IA AUDITA &nbsp; / &nbsp; <span class="pageNumber"></span> de <span class="totalPages"></span></div>' : `
+      footerTemplate: compact ? '<div style="width:100%;padding:0 17mm;font:9px Arial;color:#526e80"><div style="border-top:1px solid #cedce3;padding-top:9px;display:flex;justify-content:space-between"><b style="letter-spacing:1.4px;color:#1b465a">IA AUDITA</b><span>Relatório técnico de auditoria financeira</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div></div>' : `
         <div style="width:100%;padding:0 22mm 6mm 30mm;font:8px Arial,sans-serif;color:#667085;display:flex;justify-content:space-between;">
           <span>${revision ? "Minuta de petição e relatório" : "Relatório Técnico"} - IA AUDITA - revisar antes do protocolo</span>
           <span><span class="pageNumber"></span>/<span class="totalPages"></span></span>

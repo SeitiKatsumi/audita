@@ -1,5 +1,5 @@
 const MONTH_MS = 2629800000;
-const INTEREST_RATE_MONTHLY = 0.01;
+// A taxa mensal de 1% entra como divisor inteiro no cálculo dos centavos.
 const DEFAULT_MORAL_DAMAGES = 4_400;
 
 function parseChargeDate(value) {
@@ -19,13 +19,18 @@ function chargeMonthKey(date) {
 }
 
 function parseIpcaRates(rates = []) {
-  return new Map(
-    rates.flatMap((entry) => {
-      const match = String(entry?.data || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-      const rate = Number(String(entry?.valor || "").replace(",", "."));
-      return match && Number.isFinite(rate) ? [[`${match[3]}-${match[2]}`, rate]] : [];
-    }),
-  );
+  const parsed = new Map();
+  for (const row of Array.isArray(rates) ? rates : []) {
+    const match = /^01\/(0[1-9]|1[012])\/(20\d{2})$/.exec(row?.data);
+    const raw = String(row?.valor ?? "").trim().replace(",", ".");
+    if (!match || !/^-?\d+(?:\.\d+)?$/.test(raw)) continue;
+    const rate = Number(raw);
+    if (!Number.isFinite(rate) || rate <= -100) continue;
+    const key = match[2] + "-" + match[1];
+    if (parsed.has(key) && parsed.get(key) !== rate) return new Map();
+    parsed.set(key, rate);
+  }
+  return parsed;
 }
 
 function latestIpcaMonth(rates) {
@@ -45,6 +50,8 @@ export function buildChargeCalculationSnapshot(caseData = {}, options = {}) {
   const asOf = parseChargeDate(options.asOf) || new Date();
   const ipcaRates = parseIpcaRates(options.ipcaRates);
   const latestPublishedIpca = latestIpcaMonth(ipcaRates);
+  const oldest = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth()-2, 1));
+  const fresh = latestPublishedIpca && latestPublishedIpca >= oldest && latestPublishedIpca <= asOf;
   const calculatedItems = items.map((candidate) => {
     const amount = Number(candidate.amount);
     const date = parseChargeDate(candidate.date);
@@ -71,7 +78,9 @@ export function buildChargeCalculationSnapshot(caseData = {}, options = {}) {
     }
     const correctedAmount = amount * correctionFactor;
     const correction = Number((correctedAmount - amount).toFixed(2));
-    const interest = Number((amount * INTEREST_RATE_MONTHLY * interestMonths).toFixed(2));
+    // Juros de 1% proporcionais aos dias. Arredonde uma vez por lançamento, em centavos.
+    const elapsed = date && date <= asOf ? asOf.getTime() - date.getTime() : 0;
+    const interest = Math.round(Math.round(amount * 100) * elapsed / (MONTH_MS * 100)) / 100;
     return {
       ...candidate,
       correction,
@@ -79,8 +88,7 @@ export function buildChargeCalculationSnapshot(caseData = {}, options = {}) {
       updatedPrincipal: Number((amount + correction + interest).toFixed(2)),
       doubleWithAdjustments: Number((amount * 2 + correction + interest).toFixed(2)),
       correctionAvailable: Boolean(
-        date &&
-        ipcaRates.size > 0 &&
+        date && date <= asOf && fresh &&
         (expectedIpcaMonths === 0 || expectedIpcaMonths === matchedIpcaMonths),
       ),
       interestMonths: Number(interestMonths.toFixed(1)),
@@ -116,6 +124,7 @@ export function buildChargeCalculationSnapshot(caseData = {}, options = {}) {
     estimatedClaimValue: Number(estimatedClaimValue.toFixed(2)),
     calculationAsOf: asOf.toISOString().slice(0, 10),
     correctionAvailable: calculatedItems.length > 0 && calculatedItems.every((item) => item.correctionAvailable),
+    ipcaThrough: fresh ? chargeMonthKey(latestPublishedIpca) : null,
     missingDateCount: calculatedItems.filter((item) => !parseChargeDate(item.date)).length,
     excludedWithoutAmount: candidates.filter(
       (candidate) =>

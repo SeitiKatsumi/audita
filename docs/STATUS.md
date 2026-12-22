@@ -1622,3 +1622,13 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 # Parecer técnico e memória discriminada
 - Codex em codex/parecer-pdf, base main com o novo laudo. Alterações em services/compact-audit.mjs, services/card-adjustment.mjs e testes de relatório.
 - Integrado na main local, porta 3000. Parecer a–d, quadro de referência, valores por extenso e tabela contínua com juros por data. 156 testes aprovados, PDFs conferidos em duas páginas. Commit e push na main solicitados. Testes repetidos sem falhas ou omissões e chat HTTP 200. Pendentes validação autenticada e confirmação de deploy.
+
+# Modelo financeiro com conclusão e identificação
+- Codex em codex/modelo-final-pdf. Base main que contém o parecer. Em andamento nos serviços compact-audit e jec-petition-pdf, server.mjs e testes. Preservar anexos.
+- Integrado localmente na main, porta 3000. Identificação, resumo aditivo sem duplicar atualização, fundamentação, parecer, memória e conclusão. 157 testes aprovados, amostras de 3 e 4 páginas e anexos verificados. Sem push/deploy. Download autenticado pendente.
+- Refinamento visual no mesmo escopo. Cabeçalho, seções numeradas, tabelas e rodapé revisados. Conferência visual dos dois modelos e integridade dos anexos. 157 testes passaram. Main local na 3000, sem publicação.
+
+# Conferência dos valores de cobranças
+- Codex em codex/conferencia-valores. Base main e modelo local pendente. Conferir cálculo, IPCA, prévia, PDF, petição e testes sem alterar contrato ou dados reais.
+- Main local na 3000. Validação da série e das datas, índices comuns à prévia e ao servidor, nova tentativa após falha das taxas, PDF com divisórias e conferência por centavo. Leitura de faturas corrigida. Suíte com PGlite 878 aprovados, zero falhas e 7 testes da extensão ignorados sem Chromium do Playwright. Conferência independente de juros e IPCA e anexos preservados. Sem push ou deploy. Pendente confirmar hipóteses documentais e fluxo autenticado.
+- Publicação na main solicitada. Revalidação local antes do envio com 169 testes aprovados, sem falhas ou omissões, chat HTTP 200 e git diff --check. Deploy ainda não verificado.

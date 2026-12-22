@@ -1,7 +1,7 @@
 import { payoutFields, readPayout, successNotice, payoutNotice, successVersion } from "./assets/jec-payout.js";
 import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
-import { ITAU_FAQ_ITEMS, ITAU_FAQ_LEGAL_NOTICE } from "./itau-faq.js?v=20261218-bancos";
-import { buildChargeCalculationSnapshot } from "./charge-calculation.js?v=20261218-bancos";
+import { ITAU_FAQ_ITEMS, ITAU_FAQ_LEGAL_NOTICE } from "./itau-faq.js?v=20261222-valores";
+import { buildChargeCalculationSnapshot } from "./charge-calculation.js?v=20261222-valores";
 
 export function bindRecoveryFileDrop(stage) {
   const zoneFor = event => event.target?.closest?.("[data-recovery-file-drop]");
@@ -401,8 +401,7 @@ const ITAU_PHONE_CHANNELS_URL =
 const ITAU_OMBUDSMAN_URL =
   "https://www.itau.com.br/atendimento-itau/para-voce/ouvidoria";
 const CDC_ARTICLE_42_URL = "https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm#art42";
-const BCB_IPCA_URL =
-  "https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados?formato=json&dataInicial=01/01/2011";
+const BCB_IPCA_URL = "/api/itau-refund/ipca";
 const BCB_IPCA_SOURCE_URL = "https://www.bcb.gov.br/controleinflacao/indicepreco";
 
 export const ITAU_DOCUMENT_REQUEST_TEMPLATE = `SOLICITAÇÃO DE DOCUMENTOS, EXTRATOS E COMPROVAÇÃO DE AUTORIZAÇÃO
@@ -560,6 +559,7 @@ export function buildCardReviewMarkup({ audit, canExport, simulation, case: card
         </div>
       </div>
       ${conditional ? conditional.explanation : ""}
+      ${warnings.some(w=>w.includes('Faltam taxas do Banco Central')) ? '<p role="status">Faltam taxas do Banco Central. Algumas operações ficaram fora da estimativa. Tente novamente mais tarde.</p>' : ''}
       <div class="charge-result-actions">
         <button type="button" class="secondary-action" data-charge-action="edit-card-files">Alterar faturas</button>
         ${eligible && access?.mode === "success" ? '<button type="button" class="primary-action" data-charge-action="start-recovery">Continuar contratação</button>' : eligible ? '<button type="button" class="primary-action" data-charge-action="view-itau-options">Ver opções de contratação</button>' : '<button type="button" class="secondary-action" data-charge-action="restart">Nova análise</button>'}
@@ -1790,14 +1790,14 @@ if (stage) {
   }
 
   async function loadCalculationIndices() {
-    if (state.ipcaRates.length) return;
+    state.ipcaRates = [];
     const response = await fetch(BCB_IPCA_URL, { headers: { accept: "application/json" } });
-    const rates = await response.json().catch(() => []);
+    const {rates, asOf} = await response.json().catch(() => ({}));
     if (!response.ok || !Array.isArray(rates) || !rates.length) {
       throw new Error("O índice IPCA não pôde ser consultado agora.");
     }
     state.ipcaRates = rates;
-    state.calculationAsOf = new Date().toISOString().slice(0, 10);
+    state.calculationAsOf = asOf;
   }
 
   async function openCalculation() {
@@ -2310,6 +2310,16 @@ if (stage) {
       return;
     }
     const calculation = currentCalculation();
+    if (calculation.itemCount && !calculation.correctionAvailable) {
+      stage.innerHTML = `<section class="charge-result-summary">
+        <h3>Atualização pendente</h3>
+        <p role="alert">Confira as datas dos lançamentos. A estimativa depende da série completa do IPCA.</p>
+        <div class="charge-result-actions">
+          <button type="button" class="secondary-action" data-charge-action="new-document">Revisar documentos</button>
+          <button type="button" class="primary-action" data-charge-action="retry-ipca">Tentar novamente</button>
+        </div></section>`;
+      return;
+    }
     const tiers = itauServiceTiers();
     const selectedTier = calculation.itemCount ? selectedItauServiceTier(calculation) : null;
     const showOptions = selectedTier && !state.access?.entitled;
@@ -3165,6 +3175,9 @@ if (stage) {
       }
       renderUpload();
       return;
+    } else if (action === "retry-ipca" && state.screen === "result" && state.route !== "card") {
+      await openCalculation();
+      return;
     } else if (action === "new-document") {
       state.selectedFile = null;
       state.selectedFiles = [];
@@ -3181,7 +3194,7 @@ if (stage) {
       } else {
         if (state.screen !== "result" || state.access?.entitled) return;
         const calculation = currentCalculation();
-        if (!calculation.itemCount || !selectedItauServiceTier(calculation)) return;
+        if (!calculation.itemCount || !calculation.correctionAvailable || !selectedItauServiceTier(calculation)) return;
       }
       state.screen = "paywall";
     } else if (action === "continue-itau-service") {
