@@ -320,14 +320,26 @@ export function createLawyerQueueService({ getDb }) {
     return { bytes, name: `${name}.pdf`, type: "application/pdf" };
   }
 
-  async function customerReport(user, id) {
+  async function customerReport(user, id, compact = false) {
     if (!user?.id || !user.tenant_id) throw queueError(401, "Entre na Audita para acessar sua petição.");
     if (user.status && user.status !== 'active') throw queueError(403, "Acesso indisponível.");
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))) throw queueError(404, "Documento não encontrado.");
     const result = await db().query(`SELECT report_pdf AS pdf, power_of_attorney_pdf, source_documents, claimant FROM audita_lawyer_jobs
       WHERE id = $1 AND user_id = $2 AND tenant_id = $3`, [id, user.id, user.tenant_id]);
     if (!result.rows[0]?.pdf) throw queueError(404, "Documento não encontrado.");
-    return completeItauReport(result.rows[0]);
+    const row = result.rows[0];
+    const pages = row.claimant?.analysisSummary?.reportPages;
+    if (compact && pages) {
+      const { start, count } = pages;
+      const source = await PDFDocument.load(row.pdf);
+      if (!Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 1 ||
+          start + count > source.getPageCount()) throw queueError(422, "Relatório indisponível.");
+      const report = await PDFDocument.create();
+      const selected = await report.copyPages(source, source.getPageIndices().slice(start, start + count));
+      for (const page of selected) report.addPage(page);
+      return Buffer.from(await report.save());
+    }
+    return completeItauReport(row);
   }
 
   async function complete(user, id, protocol) {

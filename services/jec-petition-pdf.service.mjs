@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PDFDocument } from "pdf-lib";
-import { cardAuditHtml } from "./card-audit-html.mjs";
+import { cardSheet, statementSheet } from "./compact-audit.mjs";
 import { chromium } from "playwright";
 
 export function resolveJecPdfBrowserExecutable({
@@ -691,7 +691,7 @@ export async function createJecPetitionPdf(
 
 export async function createItauReportPdf(calculationReport, { launch = launchJecPdfBrowser } = {}) {
   if (!calculationReport?.items?.length) throw new Error("itau_report_missing");
-  return renderJecPdf(renderJecDocument({ calculationReport }), false, launch);
+  return renderJecPdf(statementSheet(calculationReport), false, launch, true);
 }
 
 export async function createUnsignedPreview(document) {
@@ -703,10 +703,10 @@ export async function createUnsignedPreview(document) {
 }
 
 export function createCardReportPdf(audit, prepared) {
-  return renderJecPdf(cardAuditHtml(audit, prepared), false, launchJecPdfBrowser);
+  return renderJecPdf(cardSheet(audit), false, launchJecPdfBrowser, true);
 }
 
-async function renderJecPdf(html, revision, launch) {
+async function renderJecPdf(html, revision, launch, compact = false) {
   const browser = await launch({ headless: true });
   try {
     const page = await browser.newPage();
@@ -720,13 +720,13 @@ async function renderJecPdf(html, revision, launch) {
       preferCSSPageSize: true,
       displayHeaderFooter: true,
       headerTemplate: "<span></span>",
-      footerTemplate: `
+      footerTemplate: compact ? '<div style="width:100%;padding:0 10mm;font:9px Arial;color:#465f75">IA AUDITA &nbsp; / &nbsp; <span class="pageNumber"></span> de <span class="totalPages"></span></div>' : `
         <div style="width:100%;padding:0 22mm 6mm 30mm;font:8px Arial,sans-serif;color:#667085;display:flex;justify-content:space-between;">
           <span>${revision ? "Minuta de petição e relatório" : "Relatório Técnico"} - IA AUDITA - revisar antes do protocolo</span>
           <span><span class="pageNumber"></span>/<span class="totalPages"></span></span>
         </div>
       `,
-      margin: {
+      margin: compact ? {top:"10mm",right:"10mm",bottom:"16mm",left:"10mm"} : {
         top: "25mm",
         right: "22mm",
         bottom: "24mm",

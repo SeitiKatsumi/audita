@@ -672,6 +672,7 @@ export function buildCalculationReport(calculation = {}) {
       }
       return [{
         date: cleanText(item?.date, 10),
+        description: cleanText(item?.description || item?.label, 180),
         amount,
         interest,
         correction,

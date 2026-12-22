@@ -1,3 +1,4 @@
+import { cardSimulation, cardInterestOnly } from './card-adjustment.mjs';
 import { readFileSync } from 'node:fs';
 import { itauCardPetitionText } from './jec-petition-itau-final.mjs';
 
@@ -17,10 +18,14 @@ export function identifyCardIssuer(files) {
 export function cardSummary(audit) {
   const included = audit.fees.filter(f=>f.included);
   const {adjustment} = audit;
+  const simulation = cardSimulation(audit, true);
+  const interestOnly = !adjustment && cardInterestOnly(audit);
   return {
+    ...(simulation && {simulation}),
+    ...(interestOnly && {interestOnly}),
     values:audit.totals, items:audit.items, issuer:audit.issuer,
     ...(audit.automatic && {automatic:true}),
-    ...(adjustment && {adjustment:{asOf:adjustment.asOf, monetaryAdjustment:adjustment.monetaryAdjustment,
+    ...(adjustment && {adjustment:{asOf:adjustment.asOf, adjustedDouble:adjustment.adjustedDouble, monetaryAdjustment:adjustment.monetaryAdjustment,
       estimatedInterest:adjustment.estimatedInterest, projected:adjustment.projected}}),
     period:[audit.invoices[0],audit.invoices.at(-1)].map(i=>month(i.month)).join(' a '),
     feeLabels:[...new Set(included.map(f=>f.label))],

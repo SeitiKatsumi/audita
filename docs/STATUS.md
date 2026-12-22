@@ -1607,3 +1607,14 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 - Codex em codex/publicar-local-2112 sobre main 80d3e20. Em validação a versão consolidada de Outros bancos, extensão 0.9.0, filtros móveis e vídeo explicativo. Arquivos compartilhados em app.js, index.html, charge-analysis.js, styles.css, server.mjs, serviços, extensão, testes e empacotamento. Mantidos fora os artefatos temporários e de teste.
 - Incorporada a revisão de cenários já integrada à main local. Primeira rodada com 859 testes e pacote 0.9.0 aprovados. Validação consolidada em andamento.
 - Publicação confirmada em 21/12. PR 44 integrada em c18751b na main local e remota, CI 50891048922 e 50891447722 aprovados. Validação consolidada com PGlite em 864 testes sem falha ou salto. CapRover 223 confirmado em HTTPS após 502 temporário. Saúde e banco prontos, autenticação obrigatória, versão conferida também na porta 3000. Smoke, seis arquivos públicos, filtros móveis, botão do vídeo, proteção das rotas e ZIP 0.9.0 por API e botão em 390 e 1366 px conferidos. Cinco faturas fictícias retornaram duas operações completas e laudo de dez páginas com cenários. Sem pagamento, assinatura ou protocolo. Ainda depende do ambiente do advogado a geração real com chave própria. Registro pós-publicação local.
+
+# Resumo final de cartões
+- Codex em codex/resumo-juros, base main com a prévia atual (develop 313 commits atrás). Integrado localmente em charge-analysis.js, index.html, services/card-adjustment.mjs, services/card-petition.mjs e testes.
+- Main local na 3000 verificada (chat, módulo e saúde), 78 testes passaram e git diff --check sem erros. Cenário condicional separado e estimativa de juros sem IPCA para novos resumos. Sem push/deploy. Pendente conferir caso autenticado com banco configurado.
+
+# Laudos compactos por lançamento
+- Codex em codex/pdf-sintese, a partir da main local com os ajustes pendentes (develop anterior aos cenários). Integrado na main local nos serviços de PDF e cálculo, server.mjs, testes e status. Manter documentos privados e petições.
+- Porta 3000 validada. 154 testes com PGlite passaram. Extrato simulado com 36 linhas e cartão fictício renderizados em uma página cada. Laudo separado dos anexos em novas solicitações, pacote completo preservado. Sem push ou deploy. Falta conferir download autenticado com banco configurado.
+
+# Relatório financeiro em duas páginas
+- Codex em codex/pdf-sintese. Versão final na main local com resumo, valores atualizados, cenários e memória por lançamento em página própria. Substitui o formato de uma página. Extrato e cartão de teste renderizados em duas páginas. 154 testes passaram. Commit e push solicitados. Download autenticado e deploy ainda não verificados.

@@ -575,7 +575,7 @@ export function buildCardReviewMarkup({ audit, canExport, simulation, case: card
           ${warnings.length ? `<ul>${warnings.map(item => `<li>${escapeChargeHtml(item)}</li>`).join("")}</ul>` : ""}
           ${metrics([["Cobranças consideradas", totals.fees], ["Encargos proporcionais", totals.allocated], ["Excesso estimado", totals.excess], ["Cenário simples", totals.simple], ["Pedido principal com IOF simples", totals.double], ["Dano moral sugerido", totals.moralDamages], ["Valor estimado da causa", totals.claim], ["Saldo incontroverso da última fatura", totals.undisputed]])}
           ${adjustment ? metrics([["Correção pelo IPCA", adjustment.monetaryAdjustment], ["Juros simples de 1% ao mês", adjustment.estimatedInterest], ["Projeção com dano moral sugerido", adjustment.projected]]) : ""}
-          <button type="button" class="secondary-action" data-charge-action="card-pdf">Baixar PDF com faturas</button>
+          <button type="button" class="secondary-action" data-charge-action="card-pdf">Baixar relatório</button>
           <p role="status" data-card-status></p>
           <h4>Encargos por operação</h4>
           ${operations.length ? `<p>Comparações concluídas · ${completed} de ${operations.length}</p>` : ""}
@@ -599,6 +599,9 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
   const pdfUrl = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     ? `/api/jec/petitions/${encodeURIComponent(id)}/pdf` : '';
   const summary = job?.analysisSummary;
+  const update = summary?.adjustment || summary?.interestOnly;
+  const simulation = card && conditionalCardResult(summary?.simulation, true);
+  const compactUrl = summary?.reportPages ? pdfUrl + "?compact=1" : pdfUrl;
   const documentTitle = card ? "Seus documentos" : "Sua petição completa";
   const icon = path => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
   const metric = (label, value, money = false, emphasis = false) => typeof value === 'number' && Number.isFinite(value)
@@ -613,7 +616,7 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
     </header>
     <section class="charge-completion-summary" aria-label="Resumo da análise">
       <h3 class="charge-completion-section-title">${icon("M8 3h8v4H8zM8 5H5v16h14V5h-3M8 12h8M8 16h5")}Resumo da análise</h3>
-      ${card ? `<p>Estimativas do cartão. Os resultados dependem da análise dos documentos.</p>
+      ${card ? `<p>Pedido base em valores nominais. Os cenários são alternativos e não devem ser somados.</p>
       <dl class="charge-completion-values">
         ${metric('Documentos analisados', summary?.documentCount)}
         ${metric('Cobranças consideradas', summary?.values?.fees, true)}
@@ -622,11 +625,17 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
         ${metric('Cenário simples', summary?.values?.simple, true)}
         ${metric(summary?.values?.iof == null ? 'Cenário em dobro' : 'Pedido principal com IOF simples', summary?.values?.double, true)}
         ${metric('Dano moral sugerido', summary?.values?.moralDamages, true)}
-        ${metric('Valor estimado da causa', summary?.values?.claim, true, true)}
-        ${metric('Simulação de correção pelo IPCA', summary?.adjustment?.monetaryAdjustment, true)}
-        ${metric('Juros simulados', summary?.adjustment?.estimatedInterest, true)}
-        ${metric('Projeção com dano moral sugerido', summary?.adjustment?.projected, true)}
-      </dl>` : summary ? `<p>${summary.documentaryCoverage === 'partial' ? 'Apuração parcial, limitada aos documentos enviados.' : 'Apuração baseada nos documentos enviados e nos lançamentos que você não reconheceu.'}</p>
+        ${metric('Valor nominal da causa', summary?.values?.claim, true)}
+      </dl>
+      ${update ? `<h4>Pedido base com juros até ${escapeChargeHtml(update.asOf?.split('-').reverse().join('/') || '')}</h4>
+      ${summary.interestOnly ? '<p>IPCA pendente. A estimativa inclui juros sem correção monetária.</p>' : ''}
+      <dl class="charge-completion-values">
+        ${metric('Correção pelo IPCA', update.monetaryAdjustment, true)}
+        ${metric('Juros simples de 1% ao mês', update.estimatedInterest, true)}
+        ${metric('Principal com atualização', update.adjustedDouble, true)}
+        ${metric('Total com juros e dano moral sugerido', update.projected, true, true)}
+      </dl>` : '<p>Juros e IPCA pendentes. Confira as datas e os valores dos lançamentos.</p>'}
+      ${simulation ? `<h4>Cenário condicional da prévia</h4>${simulation.explanation}` : ''}` : summary ? `<p>${summary.documentaryCoverage === 'partial' ? 'Apuração parcial, limitada aos documentos enviados.' : 'Apuração baseada nos documentos enviados e nos lançamentos que você não reconheceu.'}</p>
       <dl class="charge-completion-values">
         ${metric('Documentos analisados', summary.documentCount)}
         ${metric('Lançamentos não reconhecidos', summary.disputedCount)}
@@ -646,10 +655,10 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
       </div>
       <div class="charge-completion-actions">
         <a class="primary-action" href="${pdfUrl}" target="_blank" rel="noopener noreferrer">${icon("M15 3h6v6M10 14 21 3M21 14v7H3V3h7")}Abrir PDF completo</a>
-        <a class="secondary-action" href="${pdfUrl}?download=1" download="${card ? 'revisao-cartao.pdf' : 'peticao-completa-itau.pdf'}">${icon("M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4")}Baixar PDF</a>
+        <a class="secondary-action" href="${summary?.reportPages ? compactUrl + '&download=1' : pdfUrl + '?download=1'}" download="${summary?.reportPages ? 'relatorio-audita.pdf' : card ? 'revisao-cartao.pdf' : 'peticao-completa-itau.pdf'}">${icon("M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4")}${summary?.reportPages ? "Baixar relatório" : "Baixar PDF"}</a>
       </div>
       </div>
-      <iframe class="charge-completion-pdf" src="${pdfUrl}" title="${card ? 'Prévia dos documentos do cartão' : 'Prévia da petição completa e relatório técnico'}" loading="lazy"></iframe>
+      <iframe class="charge-completion-pdf" src="${compactUrl}" title="${card ? 'Prévia dos documentos do cartão' : 'Prévia da petição completa e relatório técnico'}" loading="lazy"></iframe>
       <p class="charge-completion-note">Se a prévia não aparecer no seu navegador, use “Abrir PDF completo”. Este documento está sujeito à revisão do advogado; a solicitação ainda não é um protocolo judicial.</p>
     </section>` : ''}
     <footer class="charge-completion-footer"><button type="button" class="secondary-action" data-charge-action="restart">${icon("M12 5v14M5 12h14")}Iniciar nova análise</button></footer>

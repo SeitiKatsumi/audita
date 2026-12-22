@@ -5008,11 +5008,12 @@ async function handleApi(request, response, pathname) {
   if (customerPetitionPdf && request.method === "GET") {
     try {
       const user = await getSessionUser(request);
-      const pdf = await lawyerQueue.customerReport(user, customerPetitionPdf[1]);
+      const compact = new URL(request.url, "http://localhost").searchParams.get("compact") === "1";
+      const pdf = await lawyerQueue.customerReport(user, customerPetitionPdf[1], compact);
       const download = new URL(request.url, 'http://localhost').searchParams.get('download') === '1';
       response.writeHead(200, {
         'content-type': 'application/pdf', 'content-length': pdf.length,
-        'content-disposition': `${download ? 'attachment' : 'inline'}; filename="peticao-completa-itau.pdf"`,
+        'content-disposition': `${download ? 'attachment' : 'inline'}; filename="${compact ? "relatorio-audita.pdf" : "peticao-completa-itau.pdf"}"`,
         'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
         'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'self'",
       });
@@ -5335,7 +5336,7 @@ async function handleApi(request, response, pathname) {
           powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance,
         });
       }
-      let basePdf;
+      let basePdf, reportPages;
       if (caseData.cardAudit) {
         if (sources.length !== caseData.sourceHashes.length ||
             sources.some((s,i)=>crypto.createHash("sha256").update(s.base64,"base64").digest("hex") !== caseData.sourceHashes[i])) {
@@ -5343,6 +5344,7 @@ async function handleApi(request, response, pathname) {
           return true;
         }
         basePdf = await createCardReportPdf(caseData.cardAudit, prepared);
+        reportPages = {start:0, count:(await PDFDocument.load(basePdf)).getPageCount()};
       } else {
         const generated = await jecTestimonyService.generateFromCaseData({
           caseData: { ...caseData, calculation },
@@ -5368,7 +5370,14 @@ async function handleApi(request, response, pathname) {
           uf: body.uf,
           city: body.city,
         });
-        basePdf = await createJecPetitionPdf(prepared);
+        if (prepared.calculationReport?.items?.length) {
+          const petition = await createJecPetitionPdf({...prepared, calculationReport:null});
+          const compact = await createItauReportPdf(prepared.calculationReport);
+          reportPages = {start:(await PDFDocument.load(petition)).getPageCount(), count:(await PDFDocument.load(compact)).getPageCount()};
+          basePdf = await appendJecPetitionAttachments(petition,[{label:"Relatório técnico",bytes:compact}]);
+        } else {
+          basePdf = await createJecPetitionPdf(prepared);
+        }
       }
       const pdf = Buffer.from(
         await appendJecPetitionAttachments(basePdf, attachments),
@@ -5384,6 +5393,7 @@ async function handleApi(request, response, pathname) {
         const key = JSON.stringify([body.caseIds || body.caseData || {}, body.caseId || "", prepared.claimant.document]);
         const report = prepared.calculationReport;
         const analysisSummary = {
+          ...(reportPages && {reportPages}),
           ...(acceptance.contract && { contract: acceptance.contract }),
           documentCount: prepared.attachments.evidenceFiles.length,
           disputedCount: prepared.disputedCount,
@@ -6343,8 +6353,7 @@ async function handleApi(request, response, pathname) {
       }
       if (body.pdf) {
         const report = await createCardReportPdf(audit);
-        const bytes = Buffer.from(await appendJecPetitionAttachments(report,
-          sources.map(s=>({name:s.name,label:"Fatura",bytes:Buffer.from(s.base64,"base64"),preserveOriginal:true}))));
+        const bytes = Buffer.from(report);
         response.writeHead(200,{"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=laudo-cartao.pdf","Cache-Control":"private, no-store"});
         response.end(bytes);
       } else {

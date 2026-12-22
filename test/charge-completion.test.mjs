@@ -35,3 +35,25 @@ test('owner PDF route only reads persisted bytes, authenticates the session and 
   assert.match(route, /attachment.*inline/);
   assert.doesNotMatch(route, /createJecPetitionPdf|generateFromCaseData|\.submit\(/);
 });
+
+test('cartão separa máximo condicional, juros e total nominal sem somar duas vezes', async () => {
+  const {cardSummary} = await import('../services/card-petition.mjs');
+  const {cardInterestOnly} = await import('../services/card-adjustment.mjs');
+  const audit = {automatic:true, invoices:[{month:'2025-01'}], operations:[],
+    fees:[{label:"Seguro",included:true,date:'2025-01-01',amount:100,month:'2025-01'}],
+    totals:{simple:100,double:200,moralDamages:4400,projectedClaim:4600,claim:4600},
+    prepayments:[{difference:1300}]};
+  const partial = cardInterestOnly(audit,'2025-02-01');
+  assert.equal(partial.projected,4601.02);
+  assert.equal(cardInterestOnly(audit,'2024-12-01'),null);
+  const summary = cardSummary(audit);
+  assert.equal(summary.simulation.projection,7200);
+  assert.equal(summary.values.claim,4600);
+  const html = buildChargeCompletionMarkup({id,analysisSummary:summary},true);
+  assert.match(html,/7\.200,00/);
+  assert.match(html,/IPCA pendente/);
+  audit.adjustment = {...partial, monetaryAdjustment:2, adjustedDouble:203.02, projected:4603.02};
+  const full = buildChargeCompletionMarkup({id,analysisSummary:cardSummary(audit)},true);
+  assert.match(full,/4\.603,02/);
+  assert.doesNotMatch(full,/IPCA pendente/);
+});
