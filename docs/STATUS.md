@@ -1618,3 +1618,7 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 
 # Relatório financeiro em duas páginas
 - Codex em codex/pdf-sintese. Versão final na main local com resumo, valores atualizados, cenários e memória por lançamento em página própria. Substitui o formato de uma página. Extrato e cartão de teste renderizados em duas páginas. 154 testes passaram. Commit e push solicitados. Download autenticado e deploy ainda não verificados.
+
+# Parecer técnico e memória discriminada
+- Codex em codex/parecer-pdf, base main com o novo laudo. Alterações em services/compact-audit.mjs, services/card-adjustment.mjs e testes de relatório.
+- Integrado na main local, porta 3000. Parecer a–d, quadro de referência, valores por extenso e tabela contínua com juros por data. 156 testes aprovados, PDFs conferidos em duas páginas. Commit e push na main solicitados. Testes repetidos sem falhas ou omissões e chat HTTP 200. Pendentes validação autenticada e confirmação de deploy.

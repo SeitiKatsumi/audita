@@ -33,3 +33,21 @@ test('o laudo isolado copia só o intervalo gravado pelo servidor',async()=>{
   reportPages.count=4;
   await assert.rejects(read(),{status:422});
 });
+
+test('parecer precede a memória, discrimina quatro pedidos e mantém o simples fora do total',()=>{
+  const html=statementSheet(buildCalculationReport({items:[{date:'2025-01-01',description:'Seguro Vida',amount:100,interest:1,correction:0.01}]}));
+  assert.match(html,/a\) Restituição[\s\S]+b\) Repetição[\s\S]+c\) Perdas[\s\S]+Fundamentação do valor-base[\s\S]+d\) Totalização[\s\S]+MEMÓRIA DE CÁLCULO DISCRIMINADA/);
+  assert.match(html,/quatro mil seiscentos e um reais e um centavo/);
+  assert.doesNotMatch(html,/break-before:page/);
+});
+
+test('cartão separa atualização da tarifa e dos encargos no vencimento',()=>{
+  const html=cardSheet({fees:[{label:'Tarifa individual',included:true,date:'2025-01-01',amount:10,interest:1,iof:0}],
+    operations:[{pending:true}],totals:{simple:11,double:22,moralDamages:4400,projectedClaim:4422,iof:0},
+    adjustment:{asOf:'2025-03-01',estimatedInterest:0.21,monetaryAdjustment:0.1,adjustedDouble:22.31,projected:4422.31,
+      items:[{date:'2025-01-01',label:'Tarifa individual',interest:0.20,correction:0.1},
+        {date:'2025-02-01',label:'Encargos proporcionais',interest:0.01,correction:0}]}});
+  assert.match(html,/Tarifa individual.*11,30.*22,30/);
+  assert.match(html,/Atualização: Encargos proporcionais.*0,01/);
+  assert.match(html,/class="total".*11,31.*22,31/);
+});

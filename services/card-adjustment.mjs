@@ -172,11 +172,12 @@ function cardCandidates(audit, asOf) {
 }
 
 // Simulação parcial na conclusão. Não altera o preço ou a petição.
-export function cardInterestOnly(audit, asOf = new Date().toISOString().slice(0,10)) {
+export function cardInterestOnly(audit, asOf = new Date().toISOString().slice(0,10), includeItems = false) {
   const candidates = cardCandidates(audit, asOf);
   const {double, moralDamages} = audit.totals;
   if (!candidates || !Number.isFinite(double) || !Number.isFinite(moralDamages)) return null;
-  const {estimatedInterest} = buildChargeCalculationSnapshot({candidates}, {asOf, ipcaRates:[]});
+  const {estimatedInterest, items} = buildChargeCalculationSnapshot({candidates}, {asOf, ipcaRates:[]});
   const adjustedDouble = round(double + estimatedInterest);
-  return {asOf, estimatedInterest, adjustedDouble, projected:round(adjustedDouble + moralDamages)};
+  return {asOf, estimatedInterest, adjustedDouble, projected:round(adjustedDouble + moralDamages),
+    ...(includeItems && {items})};
 }
