@@ -1704,3 +1704,7 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 - Codex em codex/upload-zip. Abertura local de ZIP para PDF, CSV e TXT no seletor e na área de arrastar. charge-analysis.js, assets/charge-zip.js, index.html, documentação e testes. Preservado o envio de documentos individuais e os limites após descompactação.
 - 207 testes passaram. Arquivo de referência validado no motor local. Navegador na porta 3000 com sessão simulada confirmou seleção e remoção individual. Sem contratação, push ou deploy. Recarregar as abas antigas para usar o novo módulo.
 - Integração solicitada na main para a comparação com a média do BC e o envio de ZIP. 207 testes revalidados e porta 3000 HTTP 200. Conferir a referência remota após o push. Deploy não verificado.
+
+# Cobertura mensal Santander PF
+- Codex em codex/meses-pf. services/card-audit.mjs e test/card-pdf-text.test.mjs. Contagem pelo resumo mensal Santander PF, preservando lacunas reais, valores e lançamentos. 132 testes aprovados na main local, porta 3000 HTTP 200. Sem push ou deploy. Pendente upload autenticado.
+- Push na main solicitado. 132 testes revalidados. Deploy pendente de verificação.

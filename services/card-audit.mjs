@@ -66,6 +66,11 @@ export function parseCardStatements(files) {
     if (!operations.has(key)) operations.set(key, {type, month, principal:null, entries:[], issues:new Set()});
     return operations.get(key);
   }
+  // O resumo mensal comprova a presença do extrato mesmo quando não há tarifa.
+  // Não usar o mês da conta para preencher lacunas de faturas de cartão.
+  const statementMonths = new Set();
+  const onlyStatements = files.length > 0 && files.every(pages =>
+    pages.some(page => /Extrato_PF_(?:A\d_)?Inteligente/i.test(page)));
   const pageSet = new Set(), billed = [], seen = new Set(), cardIds = new Set();
   const unknownColumns = new Map(), credits = [], statementCharges = [], ledgers = new Map();
   for (const [f, pages] of files.entries()) {
@@ -86,6 +91,11 @@ export function parseCardStatements(files) {
       return '';
     };
     for (const [i, original] of pages.entries()) {
+      if (onlyStatements && /Extrato_PF_(?:A\d_)?Inteligente/i.test(original)) {
+        const summary = /\bresumo\s*[-–]\s*([a-z]+)\s*\/\s*(20\d{2})\b/.exec(normalize(original));
+        const month = summary && months.indexOf(summary[1]) + 1;
+        if (month) statementMonths.add(summary[2] + '-' + String(month).padStart(2,'0'));
+      }
       const page=account ? account.linesByPage[i].join('\n') : original;
       const ref = {file:f+1, page:i+1};
       if (!original.trim()) { warnings.add('Há página sem texto. Confira o original e envie uma versão pesquisável.'); continue; }
@@ -292,6 +302,9 @@ export function parseCardStatements(files) {
     if (agreed && installmentPeriods({...op,entries}).length) op.entries=entries;
     else op.issues.add('Coluna sem identificação');
   }
+  if (![...invoices.values()].some(inv => inv.due) && !operations.size) {
+    for (const month of statementMonths) invoice(month).statement = true;
+  }
   return {invoices,fees,operations:[...operations.values()],warnings,credits,statementCharges,ledgers};
 }
 
@@ -436,8 +449,8 @@ function calculateBase(parsed, selected, rates) {
   }
   const missing = [];
   for (let m=months[0]; m<months.at(-1); m=shiftMonth(m,1)) if (!invoices.has(m)) missing.push(m);
-  if (missing.length) warnings.add('Sem fatura identificada em '+missing.join(', ')+'.');
-  const incomplete=months.filter(m=>!invoices.get(m).due || !invoices.get(m).total);
+  if (missing.length) warnings.add((months.some(m=>invoices.get(m).statement) ? 'Sem extrato identificado em ' : 'Sem fatura identificada em ')+missing.join(', ')+'.');
+  const incomplete=months.filter(m=>!invoices.get(m).statement && (!invoices.get(m).due || !invoices.get(m).total));
   if (incomplete.length) warnings.add('Confira vencimento e total da fatura em '+incomplete.join(', ')+'.');
   if (months.some(m=>invoices.get(m).total && sum(marked.filter(f=>f.month===m),'amount')>invoices.get(m).total))
     warnings.add('As cobranças marcadas ultrapassam o total de uma fatura. Confira pagamentos e créditos.');

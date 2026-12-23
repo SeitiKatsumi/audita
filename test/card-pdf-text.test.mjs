@@ -163,3 +163,20 @@ test('teto do cheque especial PF só em períodos integralmente abrangidos, sem 
     assert.equal(r.excess,year===2019 ? 0 : 200);
   }
 });
+
+test('Santander PF conta resumos sem tarifa, ignora duplicatas e preserva lacunas reais',()=>{
+  const jan='Extrato_PF_Inteligente - 03/02/2025\nResumo - janeiro/2025\n02/01/2025 Tarifa mensal R$ 12,00';
+  const feb='Extrato_PF_A4_Inteligente\nResumo - fevereiro/2025\nSaldo em 28/02';
+  const mar='Extrato_PF_A4_Inteligente\nResumo - março/2025';
+  const run=files=>{
+    const p=parseCardStatements(files);
+    return calculateCardAudit(p,p.fees.map(f=>f.id),{});
+  };
+  const full=run([[jan,feb,feb,mar]]);
+  assert.deepEqual(full.invoices.map(i=>i.month),['2025-01','2025-02','2025-03']);
+  assert.deepEqual(full.missingMonths,[]);
+  assert.equal(full.totals.simple,12);
+  assert.ok(!full.warnings.some(w=>w.includes('vencimento e total')));
+  assert.deepEqual(run([[jan],[mar]]).missingMonths,['2025-02']);
+  assert.deepEqual(run([['Vencimento: 05/01/2025'],[feb],['Vencimento: 05/03/2025']]).missingMonths,['2025-02']);
+});
