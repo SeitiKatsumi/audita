@@ -1,3 +1,4 @@
+import { expandChargeFiles } from "./assets/charge-zip.js";
 import { payoutFields, readPayout, successNotice, payoutNotice, successVersion } from "./assets/jec-payout.js";
 import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
 import { ITAU_FAQ_ITEMS, ITAU_FAQ_LEGAL_NOTICE } from "./itau-faq.js?v=20261222-valores";
@@ -1520,7 +1521,7 @@ if (stage) {
       <div class="charge-analysis-conversation compact" data-charge-conversation>
         ${assistantMessage(`
           <p><strong>Envie as faturas de um único cartão</strong></p>
-          <p>Inclua os meses anteriores e posteriores ao parcelamento. Use PDF com texto selecionável, TXT ou CSV. Até 60 arquivos de 12 MB cada, com limite total de 25 MB.</p>
+          <p>Inclua os meses anteriores e posteriores ao parcelamento. Envie PDF com texto selecionável, TXT ou CSV, avulsos ou em ZIP. Após descompactar, o limite é de 60 documentos, 12 MB cada e 25 MB no total.</p>
           <p>A análise identifica possíveis cobranças indevidas e compara os juros por operação. Você verá a estimativa antes de contratar.</p>
         `, "IA AUDITA · Faturas do cartão")}
       </div>`;
@@ -1691,14 +1692,14 @@ if (stage) {
           id="chargeAnalysisFile"
           type="file"
           multiple
-          accept="${card ? ".pdf,.txt,.csv" : ".pdf,.png,.jpg,.jpeg,.csv,.txt,application/pdf,image/png,image/jpeg,text/csv,text/plain"}"
+          accept="${card ? ".pdf,.txt,.csv,.zip" : ".zip,.pdf,.png,.jpg,.jpeg,.csv,.txt,application/pdf,image/png,image/jpeg,text/csv,text/plain"}"
         />
         <label class="charge-upload-dropzone ${fileName ? "has-file" : ""}" for="chargeAnalysisFile" data-charge-upload-drop>
           <span class="charge-upload-icon" aria-hidden="true">
             <img src="assets/audita-logo-original.png" alt="" />
           </span>
           <strong>${fileName ? escapeChargeHtml(fileName) : card ? "Anexar faturas do cartão" : isCompleteHistory ? "Anexar faturas ou extratos" : "Anexar documentos ou prints"}</strong>
-          <small>${fileName ? "Clique para adicionar mais documentos" : card ? "PDF com texto, TXT ou CSV · até 25 MB no total" : "PDF, imagem, CSV ou TXT · até 12 MB por arquivo · seleção múltipla"}</small>
+          <small>${fileName ? "Clique para adicionar mais documentos" : card ? "PDF com texto, TXT, CSV ou ZIP · até 25 MB no total" : "PDF, imagem, CSV, TXT ou ZIP de documentos · até 12 MB por documento"}</small>
         </label>
 
         ${
@@ -2927,6 +2928,39 @@ if (stage) {
     }[extension] || "application/octet-stream";
   }
 
+  async function addUploadFiles(files) {
+    if (!files.length || state.busy) return;
+    const owner = recoveryOwner;
+    state.error = "";
+    setError();
+    if (files.some(file => /\.zip$/i.test(file.name))) {
+      const form = stage.querySelector("#chargeAnalysisUploadForm");
+      if (!form) return;
+      state.busy = true;
+      form.setAttribute("aria-busy", "true");
+      form.querySelectorAll("button, input").forEach(control => { control.disabled = true; });
+      const message = form.querySelector(".charge-upload-dropzone small");
+      message.setAttribute("role", "status");
+      message.textContent = "Abrindo ZIP e conferindo os documentos…";
+      try {
+        const result = await expandChargeFiles(state.selectedFiles, files);
+        if (owner !== recoveryOwner || !form.isConnected) return;
+        files = result.files;
+        if (result.ignored) state.error = "O ZIP também contém arquivos de outros formatos. Apenas PDF, TXT e CSV foram selecionados.";
+      } catch (error) {
+        if (owner !== recoveryOwner || !form.isConnected) return;
+        files = [];
+        state.error = error.message;
+      } finally {
+        if (owner === recoveryOwner) state.busy = false;
+      }
+    }
+    state.selectedFiles = mergeChargeAnalysisFiles(state.selectedFiles, files);
+    state.selectedFile = state.selectedFiles[0] || null;
+    renderUpload();
+    setError(state.error);
+  }
+
   async function analyzeDocuments() {
     const files = state.selectedFiles.length
       ? state.selectedFiles
@@ -3246,9 +3280,7 @@ if (stage) {
     }
     if (event.target.id === "chargeAnalysisFile") {
       const files = Array.from(event.target.files || []);
-      state.selectedFiles = mergeChargeAnalysisFiles(state.selectedFiles, files);
-      state.selectedFile = state.selectedFiles[0] || null;
-      renderUpload();
+      void addUploadFiles(files);
     }
   });
 
@@ -3289,9 +3321,7 @@ if (stage) {
     if (!dropzone) return;
     event.preventDefault();
     const files = Array.from(event.dataTransfer?.files || []);
-    state.selectedFiles = mergeChargeAnalysisFiles(state.selectedFiles, files);
-    state.selectedFile = state.selectedFiles[0] || null;
-    renderUpload();
+    void addUploadFiles(files);
   });
 
   document.addEventListener("audita:pagechange", (event) => {

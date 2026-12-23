@@ -94,7 +94,8 @@ import { readCardPages } from "./services/card-pdf-text.mjs";
 import { simulateCardAdjustment, cardReviewResponse, cardCaseReference, cardClaimCents } from "./services/card-adjustment.mjs";
 import { identifyCardIssuer, cardSummary } from "./services/card-petition.mjs";
 import { parseCardStatements, calculateCardAudit } from "./services/card-audit.mjs";
-import { fetchCardRates } from "./services/card-rates.mjs";
+import { overdraftComparison } from "./services/overdraft-comparison.mjs";
+import { fetchCardRates, fetchOverdraftRates } from "./services/card-rates.mjs";
 import {
   closeAssistedSession,
   getAssistedSessionView,
@@ -6361,8 +6362,15 @@ async function handleApi(request, response, pathname) {
         sendJson(response,422,{message:"Não localizei tarifas ou encargos datados. Confira o arquivo ou envie as faturas detalhadas em PDF com texto."});
         return true;
       }
+      const compareAccount = audit.statementCharges?.rows.some(r=>r.rate && parsed.ledgers.get(r.file)?.pf!==false);
+      const [ipca,overdraftRates] = await Promise.all([
+        audit.totals.simple>0 || compareAccount ? loadItauCheckoutIpcaRates().catch(() => []) : [],
+        compareAccount ? fetchOverdraftRates() : {}
+      ]);
+      if (compareAccount) {
+        audit.statementCharges.comparison=overdraftComparison(parsed,audit,overdraftRates,ipca);
+      }
       if (audit.totals.simple > 0) {
-        const ipca = await loadItauCheckoutIpcaRates().catch(() => []);
         audit.adjustment = simulateCardAdjustment(audit, ipca);
         if (!audit.adjustment) audit.warnings.push("Atualização pendente. Confira as datas e a série do IPCA. A simulação usa os valores nominais.");
       }

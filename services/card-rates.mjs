@@ -39,3 +39,17 @@ export async function fetchCardRates({ fetchImpl = fetch } = {}) {
       && cache.get(fetchImpl)?.result === result) cache.delete(fetchImpl);
   return loaded;
 }
+
+const overdraftCache = new WeakMap();
+
+// SGS 25463 é mensal. O intervalo fixo inclui extratos anteriores à janela dos cartões.
+export async function fetchOverdraftRates({fetchImpl=fetch}={}) {
+  const cached=overdraftCache.get(fetchImpl);
+  if (cached?.expires>Date.now()) return cached.result;
+  const result=series(25463,'dataInicial=01/01/2011',fetchImpl).then(Object.freeze);
+  overdraftCache.set(fetchImpl,{expires:Date.now()+300_000,result});
+  const rates=await result;
+  if (!Object.keys(rates).length && overdraftCache.get(fetchImpl)?.result===result)
+    overdraftCache.delete(fetchImpl);
+  return rates;
+}

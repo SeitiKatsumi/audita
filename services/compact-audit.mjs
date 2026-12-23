@@ -188,6 +188,7 @@ function feeInventory(audit) {
       <tbody>${[...groups].map(([name,rows])=>summary(name,rows)).join('')}
       ${debits.length ? (fees.length ? summary('Subtotal das cobranças',fees,true) : '')+summary('Encargos da conta',debits,true) : summary('Total',entries,true)}</tbody></table>
     ${overdraftMemory(debits)}
+    ${marketMemory(audit.statementCharges?.comparison)}
     <h3>Lançamentos por data e página de origem</h3>
     <table><thead><tr><th>Data</th><th>${debits.length?'Descrição no documento':'Descrição na fatura'}</th><th>Valor</th><th>${multiple?'Arquivo / pág.':'Pág.'}</th><th>Situação</th></tr></thead>
     <tbody>${entries.map(f=>`<tr><td>${date(f.date)}</td><td>${escape(f.label)}</td><td>${money(f.amount)}</td>
@@ -356,6 +357,28 @@ export function statementSheet(r, client='') {
     totals:[r.principal,r.interest,r.correction,r.updatedPrincipal,r.doubleWithAdjustments]});
 }
 
+function marketMemory(comparison) {
+  if (!comparison) return '';
+  const {rows,totals:t,missing,excluded,update}=comparison;
+  const warning=excluded ? '<small>Fora da comparação: '+excluded+(excluded===1 ? ' débito' : ' débitos')+' sem base conciliada ou referência mensal aplicável.'+
+    (missing.length ? ' Série indisponível em '+missing.map(date).join(', ')+'.' : '')+'</small>' : '';
+  const heading='<h3>Cheque especial • Comparação com o Banco Central</h3>';
+  if (!rows.length) return heading+warning;
+  const cells=r=>[r.paid,r.contract,r.market,r.difference,r.overlap,r.additional].map(v=>'<td>'+number(v)+'</td>').join('');
+  return '<section style="break-inside:avoid">'+heading+`<p>Banco Central do Brasil • SGS 25463 • Cheque especial de pessoas físicas. Cada saldo devedor diário original é multiplicado pela taxa do respectivo mês e dividido por 30. O arredondamento ocorre no fechamento do período. O cálculo inclui o uso acima do limite quando sujeito à mesma taxa. Exclui mora, multa e IOF.</p>
+    <table><thead><tr><th>Período</th><th>Taxa do extrato</th><th>Média BC</th><th>Débito</th><th>À taxa do<br>extrato</th><th>Pela<br>média</th><th>Diferença</th><th>Já na<br>base</th><th>Adicional</th></tr></thead>
+    <tbody>${rows.map(r=>'<tr><td>'+r.period.split('/').map(date).join('<br>')+'</td><td>'+number(r.rate)+'%</td><td>'+
+      r.months.map(m=>(r.months.length>1 ? m.month.slice(5)+': ' : '')+number(m.rate)+'%').join('<br>')+'</td>'+cells(r)+'</tr>').join('')}
+    <tr class="total"><td colspan="3">Total em reais</td>${cells(t)}</tr></tbody></table>
+    ${warning}
+    <p>Débitos menos juros pela média: ${money(t.paid)} − ${money(t.market)} = <b>${money(t.difference)}</b>. A troca de taxa representa ${money(sum([t.contract,-t.market]))}. A diferença entre os débitos e o cálculo à taxa do extrato é de ${money(sum([t.paid,-t.contract]))}.</p>
+    <p>O adicional considera apenas diferenças positivas por período, descontados os juros já atribuídos às tarifas e o excesso já incluído na base, até o limite de cada diferença. Restituição nominal simples de ${money(t.additional)} ou em dobro de ${money(2*t.additional)}.</p>
+    ${update ? '<p>Atualização até '+date(update.asOf)+' desde cada débito. Juros simples de 1% ao mês de '+money(update.interest)+
+      (update.correction==null ? '. IPCA indisponível, sem correção monetária' : ' e correção pelo IPCA de '+money(update.correction))+
+      '. Valor simples de <b>'+money(update.simple)+'</b> ou em dobro de <b>'+money(update.double)+'</b>, com duplicação do principal atualizado.</p>' : ''}
+    <small>A média é referência de mercado. Os cenários são alternativos e não integram o total do pedido.</small></section>`;
+}
+
 function overdraftMemory(debits) {
   const groups=new Map();
   for(const r of debits) {
@@ -379,10 +402,15 @@ function overdraftMemory(debits) {
 
 function accountSummary(charges, update) {
   if (!charges) return '';
-  const {rows,interest,fine,iof,total}=charges;
+  const {rows,interest,fine,iof,total,comparison}=charges;
+  const market=comparison?.rows.length ? '<p>Na comparação com a média do Banco Central, os juros debitados somam '+money(comparison.totals.paid)+
+    ' e os recalculados somam '+money(comparison.totals.market)+'. Diferença de <b>'+money(comparison.totals.difference)+
+    '</b>. Após a dedução das parcelas coincidentes por período, o adicional nominal é de '+money(comparison.totals.additional)+
+    ', fora do total do pedido.'+(comparison.update ? ' A atualização resulta em '+money(comparison.update.simple)+
+      ' na forma simples ou '+money(comparison.update.double)+' em dobro.' : '')+'</p>' : '';
   const text='<p>O extrato da conta registra '+rows.length+' débitos de encargos, no total de '+money(total)+
     ', dos quais '+money(interest)+' de juros, inclusive mora, '+money(fine)+' de multas e '+money(iof)+
-    ' de IOF.</p>'+ (charges.allocated || charges.excess ?
+    ' de IOF.</p>'+market+ (charges.allocated || charges.excess ?
     '<p>O recálculo atribui '+money(charges.allocated)+' às tarifas contestadas, incluindo '+money(charges.iofShare)+
     ' de IOF. A diferença adicional de juros do cheque especial soma '+money(charges.excess)+
     '. A base adicional é de '+money(sum([charges.allocated,charges.excess]))+
