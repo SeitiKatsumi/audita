@@ -57,3 +57,19 @@ test('cartão separa máximo condicional, juros e total nominal sem somar duas v
   assert.match(full,/4\.603,02/);
   assert.doesNotMatch(full,/IPCA pendente/);
 });
+
+test('conclusão destaca a projeção salva antes da base, sem somar os cenários', () => {
+  const summary = {
+    adjustment: {projected:5124.14, adjustedDouble:724.14, monetaryAdjustment:15.67, estimatedInterest:43.30},
+    simulation: {tier:{id:'itau-cobrancas-faixa-2'}, projection:10178.19, moral:4400,
+      pending:true, advances:true, credits:true, indexed:true}
+  };
+  const render = () => buildChargeCompletionMarkup({id, analysisSummary:summary}, true);
+  const html = render();
+  assert.match(html,/charge-completion-total"><dt>Projeção condicional da prévia<\/dt><dd>[^<]*10\.178,19/);
+  assert.equal(html.split('10.178,19').length, 2);
+  assert.match(html,/10\.178,19.*parcelamentos.*quitações antecipadas.*origem dos créditos.*5\.124,14/s);
+  assert.equal(html.split('charge-completion-total').length, 2);
+  delete summary.simulation;
+  assert.match(render(),/charge-completion-total"><dt>Pedido base[^<]*<\/dt><dd>[^<]*5\.124,14/);
+});

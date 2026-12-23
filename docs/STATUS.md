@@ -1635,3 +1635,6 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 
 # Tarifas em faturas de cartão
 - Codex em codex/tarifas-cartao. services/card-audit.mjs e test/card-audit.test.mjs. SCP completo, abreviações e tarifas de saques e pagamentos. Pagamentos de contas sem indicação de tarifa ficam para conferência fora dos totais. Main local na porta 3000, chat HTTP 200 e saúde ok. 62 testes de cartões e Itaú aprovados e git diff --check. Push na main solicitado. Deploy e upload autenticado pendentes de verificação.
+
+# Projeção na conclusão de cartões
+- Codex em codex/resumo-projecao. charge-analysis.js, index.html e test/charge-completion.test.mjs. Projeção condicional salva destacada antes do pedido base, sem alterar cálculos. Main local na 3000, HTTP 200, conferência visual com resumo simulado, 105 testes aprovados e git diff --check. Push na main solicitado. Deploy e fluxo autenticado pendentes de verificação.

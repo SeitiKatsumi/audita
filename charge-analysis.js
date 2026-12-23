@@ -600,7 +600,8 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
     ? `/api/jec/petitions/${encodeURIComponent(id)}/pdf` : '';
   const summary = job?.analysisSummary;
   const update = summary?.adjustment || summary?.interestOnly;
-  const simulation = card && conditionalCardResult(summary?.simulation, true);
+  const simulation = card && conditionalCardResult(summary?.simulation, false);
+  const showProjection = simulation && Number.isFinite(summary.simulation.projection);
   const compactUrl = summary?.reportPages ? pdfUrl + "?compact=1" : pdfUrl;
   const documentTitle = card ? "Seus documentos" : "Sua petição completa";
   const icon = path => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
@@ -616,7 +617,13 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
     </header>
     <section class="charge-completion-summary" aria-label="Resumo da análise">
       <h3 class="charge-completion-section-title">${icon("M8 3h8v4H8zM8 5H5v16h14V5h-3M8 12h8M8 16h5")}Resumo da análise</h3>
-      ${card ? `<p>Pedido base em valores nominais. Os cenários são alternativos e não devem ser somados.</p>
+      ${card ? `${showProjection ? `<dl class="charge-completion-values">
+        ${metric('Projeção condicional da prévia', summary.simulation.projection, true, true)}
+        ${metric('Dano moral sugerido já incluído', summary.simulation.moral, true)}
+      </dl>` : ''}
+      ${simulation ? simulation.explanation : ''}
+      <h4>Pedido base em valores nominais</h4>
+      <p>Os cenários são alternativos e não devem ser somados.</p>
       <dl class="charge-completion-values">
         ${metric('Documentos analisados', summary?.documentCount)}
         ${metric('Cobranças consideradas', summary?.values?.fees, true)}
@@ -633,9 +640,9 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
         ${metric('Correção pelo IPCA', update.monetaryAdjustment, true)}
         ${metric('Juros simples de 1% ao mês', update.estimatedInterest, true)}
         ${metric('Principal com atualização', update.adjustedDouble, true)}
-        ${metric('Total com juros e dano moral sugerido', update.projected, true, true)}
+        ${metric('Pedido base com juros e dano moral sugerido', update.projected, true, !showProjection)}
       </dl>` : '<p>Juros e IPCA pendentes. Confira as datas e os valores dos lançamentos.</p>'}
-      ${simulation ? `<h4>Cenário condicional da prévia</h4>${simulation.explanation}` : ''}` : summary ? `<p>${summary.documentaryCoverage === 'partial' ? 'Apuração parcial, limitada aos documentos enviados.' : 'Apuração baseada nos documentos enviados e nos lançamentos que você não reconheceu.'}</p>
+      ` : summary ? `<p>${summary.documentaryCoverage === 'partial' ? 'Apuração parcial, limitada aos documentos enviados.' : 'Apuração baseada nos documentos enviados e nos lançamentos que você não reconheceu.'}</p>
       <dl class="charge-completion-values">
         ${metric('Documentos analisados', summary.documentCount)}
         ${metric('Lançamentos não reconhecidos', summary.disputedCount)}
