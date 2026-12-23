@@ -58,6 +58,7 @@ export function parseCardStatements(files) {
     // Em extratos da conta, o sinal negativo indica saída. Na fatura, indica crédito.
     const bankStatement = pages.some(p => /(?:^|\n)\s*extrato\b/im.test(p)) &&
       !pages.some(p => /resumo da fatura|^\s*fatura\b|vencimento\s*:?\s*\d\d\//im.test(p));
+    const santander = pages.some(p => /fatura do seu cart[aã]o santander/i.test(p));
     let due = '';
     const dueDate = text => {
       const match = /vencimento\s*:?\s*(\d{2})\/(\d{2})\/(\d{4})\b/i.exec(text);
@@ -70,6 +71,11 @@ export function parseCardStatements(files) {
     for (const [i, page] of pages.entries()) {
       const ref = {file:f+1, page:i+1};
       if (!page.trim()) { warnings.add('Há página sem texto. Confira o original e envie uma versão pesquisável.'); continue; }
+      // O folheto Santander tem seu próprio "Total a Pagar", referente à oferta.
+      // Não atribuir esse total ao vencimento da próxima fatura.
+      if (/santander/i.test(page) && /sugestão de parcelamento de fatura/i.test(page) &&
+          /valor desta fatura/i.test(page) && /parcelas mensais fixas/i.test(page) &&
+          !/vencimento\s*:?\s*\d{2}\/|resumo da fatura|^\s*(?:\d{2}\/\d{2}|(?:fatura (?:do )?)?cart[aã]o\b)/im.test(page)) continue;
       const header = /resumo da fatura|^total a pagar\s*:?\s*R\$/im.test(page) && /(?:^|\n)\s*Total(?: a pagar)?\s*:?\s*R\$\s*([\d.]+,\d\d)\s*(?:$|\n)/i.exec(page);
       due = dueDate(page) ?? (header ? dueDate(pages[i+1] || '') ?? '' : due);
       const cycle = due.slice(0,7);
@@ -124,6 +130,12 @@ export function parseCardStatements(files) {
           if (op.month > cycle || !entry.number || entry.number > entry.count)
             op.issues.add('Conferir data ou numeração do parcelamento');
           continue;
+        }
+        // O Santander imprime o pagamento com sinal negativo, como crédito na fatura.
+        // Encaminhar só as descrições inequívocas ao leitor de pagamentos.
+        if (santander && cycle) {
+          line = line.replace(/^(\d\d\/\d\d(?:\/20\d\d)?)\s*(?:PAGAMENTO DE FATURA(?:-INTERNET)?|DEB\. AUTOM\. DE FATURA EM C\/)\s*-\s*([\d.]+,\d\d)$/i,
+            '$1 Pagamento da fatura R$ $2');
         }
         const dated = /^\d\d\/\d\d/.test(line);
         const creditLine = normalize(line).replace(/r\$\s*[\d.]+,\d\d\s*$/, '').replace(/^\d\d\/\d\d(?:\/\d{4})?[\s;,]*/,'');

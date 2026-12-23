@@ -1656,3 +1656,28 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 # Colunas de valores em faturas
 - Codex em codex/colunas-cartao. services/card-pdf-text.mjs e test/card-pdf-text.test.mjs. Separação de valores por posição na página. Leitura e cálculo locais conferidos, 140 testes aprovados, main local na 3000 HTTP 200. Sem push ou deploy. Pendente conferir upload autenticado.
 - Push na main solicitado para leitura de colunas, parecer sem item d e detalhamento da projeção por operação. 140 testes revalidados. Deploy a verificar.
+
+# Composição da revisão condicional
+- Codex em codex/detalhe-revisao, base main com parecer local preservado. services/compact-audit.mjs e test/compact-audit.test.mjs. Memória do acréscimo por operação, ajustes e deduções conforme dados disponíveis. Cálculos preservados.
+- Main local reiniciada na porta 3000, chat HTTP 200. PDF sintético conferido. 113 testes passaram. Sem push ou deploy. Falta validar com operações completas em sessão autenticada.
+
+# Subtotais na memória de cálculo
+- Codex em codex/memoria-subtotais a partir da main atual, preservado ajuste local. services/compact-audit.mjs e test/compact-audit.test.mjs. Quadro de conciliação por grupo e parcelamento, sem alteração do cálculo.
+- 114 testes passaram. PDF sintético conferido, main local reiniciada e chat HTTP 200 na 3000. Falta validar download autenticado. Sem push ou deploy.
+
+# Resumo executivo do laudo compacto
+- Codex em codex/resumo-executivo-laudo, base main com subtotais locais preservados. services/compact-audit.mjs e test/compact-audit.test.mjs. Conclusão dinâmica com período, rubricas, composição e estimativa por extenso. Sem mudança de cálculo.
+- 128 testes passaram. PDF simulado conferido, conclusão na página 4. Main local reiniciada na porta 3000, chat HTTP 200. Sem push ou deploy. Download autenticado não validado.
+
+# Leitura do extrato PF Santander
+- Codex em codex/extrato-santander-pf. services/card-pdf-text.mjs e test/card-pdf-text.test.mjs. Colunas de movimento, sinal de débito, data compartilhada e competência. Main local reiniciada na porta 3000.
+- 129 testes passaram. Envio autenticado HTTP 200 e prévia confirmada no navegador local. Sem contratação, push ou deploy. A análise parcial ainda usa avisos de fatura para extratos de conta. Conferir possíveis abatimentos.
+
+# Ofertas de parcelamento Santander
+- Codex em codex/oferta-santander a partir da main, preservados ajustes locais. services/card-audit.mjs e test/card-audit.test.mjs. Separação de folhetos de oferta, pagamentos de fatura e possíveis abatimentos.
+- 130 testes passaram. Main local reiniciada e chat HTTP 200 na porta 3000. Envio autenticado isolado HTTP 200 e prévia gerada. Seletor de arquivo do navegador indisponível para teste visual. Sem contratação, push ou deploy.
+
+# Levantamento de cobranças por rubrica
+- Codex em codex/inventario-scp. Base main com ajustes locais preservados. services/compact-audit.mjs e test/compact-audit.test.mjs. Separação de lançamentos incluídos e pendentes, períodos, páginas e subtotais. Sem alterar a fórmula.
+- 131 testes passaram, lista de categorias reconhecida e PDF conferido. Main local reiniciada na porta 3000 com chat HTTP 200. Sem push ou deploy. Relatórios antigos precisam ser gerados novamente.
+- Integração na main solicitada para os subtotais, resumo executivo, leitura Santander e levantamento por rubrica. 131 testes revalidados, PDF com 19 categorias conferido e chat local HTTP 200. Deploy não verificado.

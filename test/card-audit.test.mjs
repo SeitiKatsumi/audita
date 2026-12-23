@@ -342,3 +342,18 @@ test('fatura separa serviços, tarifas e pagamentos de contas sem tarifa identif
   assert.equal(audit.totals.simple, charges.length * 2.5);
   assert.equal(audit.items.find(item => item.label === 'Seguros e proteções').simple, 2.5);
 });
+
+test('Santander separa o folheto da fatura, preserva pagamentos e confere abatimentos',()=>{
+  const offer='Santander\nVeja uma sugestão de Parcelamento de Fatura\nValor desta fatura Parcelas Mensais fixas\nTotal a Pagar R$ 550,00';
+  const bill='Esta é a fatura do seu cartão Santander\nCartão final 1234\nVencimento 10/04/2025\nTotal a Pagar R$ 100,00';
+  const pages=[offer,bill,'01/04PAGAMENTO DE FATURA-INTERNET -70,00\n02/04 SCP COMPLETO -MAR/25 10,00',
+    offer,bill.replace('10/04','10/05'),'01/05 DEB. AUTOM. DE FATURA EM C/ -100,00\n02/05 Tarifa mensal 9,00\n03/05 Estorno de tarifa -9,00'];
+  const parsed=parseCardStatements([pages]);
+  assert.deepEqual([...parsed.invoices.values()].map(i=>i.total),[10000,10000]);
+  assert.deepEqual([...parsed.invoices.values()].map(i=>i.payments[0].value),[7000,10000]);
+  assert.equal(parsed.credits.length,1);
+  const a=calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{});
+  assert.deepEqual(a.fees.map(f=>[f.page,f.included]),[[3,true],[6,false]]);
+  assert.throws(()=>parseCardStatements([[bill,offer,bill.replace('1234','9876')]]),/multiple_cards/);
+  assert.throws(()=>parseCardStatements([[bill,bill.replace('100,00','150,00')]]),/multiple_cards/);
+});

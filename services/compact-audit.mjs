@@ -54,8 +54,13 @@ function reviewDetails(audit, best, update, difference) {
   const source=best?.credits ? audit.creditReview : audit;
   const adj=best?.credits ? audit.adjustment?.creditAdjustment : audit.adjustment;
   const scenario=cardScenarios({...source,adjustment:adj});
-  const rows=[];
-  const add=(label,amount)=>{ if (amount) rows.push([label,amount]); };
+  const groups=[];
+  function group(title) {
+    const rows=[];
+    groups.push({title,rows});
+    return (label,amount)=>{ if (amount) rows.push([label,amount]); };
+  }
+  const add=group(best?.credits ? 'Revisão dos créditos e recálculo da base' : 'Ajuste da base inicial');
   const ref=r=>r.file && r.page ? ' · arquivo '+r.file+', pág. '+r.page : '';
   const rate=r=>Number.isFinite(r?.rate) ? ' · BCB '+String(r.rate).replace('.',',')+'% a.m.' : '';
   for (const [key,label] of [['estimatedInterest','Juros de atualização'],['monetaryAdjustment','IPCA']]) {
@@ -78,35 +83,116 @@ function reviewDetails(audit, best, update, difference) {
     add('Ajuste do IOF para incidência única',sum([base.iof,-t.iof]));
     add('Variação das perdas e danos',sum([t.moralDamages,-base.moralDamages]));
   }
+  const advance=group('Quitações antecipadas');
   for (const r of scenario.extra) {
     const detail=Number.isFinite(r.expected) ? ' · juros cobrados '+money(r.interest)+' menos referência '+money(r.expected) : '';
-    add('Quitação antecipada '+date(r.due || r.month)+ref(r)+rate(source.operations[r.index])+detail+
+    advance('Quitação antecipada'+(r.due || r.month ? ' '+date(r.due || r.month) : '')+ref(r)+rate(source.operations[r.index])+detail+
       ' · 2 × '+money(r.difference),sum([r.difference,r.difference]));
   }
   if (scenario.indexed && scenario.extra.length) {
-    add('Antecipações · juros de atualização',adj.prepayments.interest);
-    add('Antecipações · IPCA',adj.prepayments.correction);
+    advance('Antecipações · juros de atualização',adj.prepayments.interest);
+    advance('Antecipações · IPCA',adj.prepayments.correction);
   }
+  const installment=group('Parcelamentos pendentes');
   const maximum=best?.pending && audit.adjustment.pendingMaximum;
   if (maximum?.rows?.length) {
     for (const [i,r] of maximum.rows.entries()) {
       const plan=audit.pendingInstallments?.[i];
       const comparison=plan?.month===r.month ? ref(plan)+rate(plan)+' · parcelas '+money(plan.total)+' menos referência '+money(plan.reference) : '';
       const label='Parcelamento '+date(r.month);
-      add(label+comparison+' · 2 × '+money(r.nominal),r.doubled);
-      add(label+' · juros de atualização',r.interest);
-      add(label+' · IPCA',r.correction);
-      add(label+' · dedução já incluída na base',-r.counted);
+      installment(label+comparison+' · 2 × '+money(r.nominal),r.doubled);
+      installment(label+' · juros de atualização',r.interest);
+      installment(label+' · IPCA',r.correction);
+      installment(label+' · dedução já incluída na base',-r.counted);
     }
   } else if (maximum) {
-    add('Parcelamentos · acréscimo líquido sem discriminação por contrato disponível',maximum.increase);
+    installment('Parcelamentos · acréscimo líquido sem discriminação por contrato disponível',maximum.increase);
   }
   const credits=best?.credits ? source.rows || [] : [];
-  const gap=sum([difference,...rows.map(([,v])=>-v)]);
-  return {rows,credits,gap};
+  const active=groups.filter(g=>g.rows.length);
+  for (const g of active) g.total=sum(g.rows.map(([,v])=>v));
+  const gap=sum([difference,...active.map(g=>-g.total)]);
+  const original=sum([audit.totals.double,update?.estimatedInterest,update?.monetaryAdjustment,
+    update?.estimatedInterest,update?.monetaryAdjustment]);
+  const base=best?.credits ? [
+    ['Tarifas, encargos e excessos revistos em dobro, com IOF simples',source.totals.double],
+    ['Correção e juros da base revista',sum([scenario.base,-source.totals.double])],
+    ['Base financeira já incluída no cálculo inicial',-original]
+  ] : [];
+  const advanceTotal=scenario.additional;
+  return {groups:active,credits,gap,base,advanceTotal,plans:maximum?.rows || []};
 }
 
-function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,card=false}) {
+function reviewTables(details,line) {
+  const {groups,credits,gap,base,advanceTotal,plans}=details;
+  const total=(label,value)=>`<tr class="total"><td>${escape(label)}</td><td>${money(value)}</td></tr>`;
+  const table=(title,rows,footer='')=>`<table class="summary review"><thead><tr><th>${escape(title)}</th><th>Valor</th></tr></thead>
+    <tbody>${rows.map(([label,value])=>line(label,value)).join('')}${footer}</tbody></table>`;
+  const breakdown=groups.map(g=>{
+    let note='';
+    if (g.title==='Quitações antecipadas') note=`<p>Diferenças de juros de ${money(advanceTotal)}, mais ${money(advanceTotal)} de repetição. A atualização entra uma única vez.</p>`;
+    if (g.title==='Revisão dos créditos e recálculo da base') {
+      note=table('Conferência da base financeira',base);
+      if (credits.length) note+=`<p>Os ${credits.length} créditos somam ${money(sum(credits.map(r=>r.amount)))}. A revisão pressupõe que não sejam estornos das cobranças. Esses créditos não são somados ao acréscimo.</p>`+
+        table('Créditos a confirmar',credits.map(r=>['Crédito de '+date(r.date || r.month)+' · arquivo '+(r.file ?? '—')+', pág. '+(r.page ?? '—'),r.amount]));
+    }
+    return `<h3>${escape(g.title)}</h3>${note}${table('Operação e critério',g.rows,total('Subtotal · '+g.title,g.total))}`;
+  }).join('');
+  const fields=['nominal','doubled','correction','interest','counted','increase'];
+  const values=plans.map(r=>[r.nominal,r.doubled,r.correction,r.interest,r.counted,
+    sum([r.doubled,r.correction,r.interest,-r.counted])]);
+  const cells=vs=>vs.map(v=>'<td>'+number(v)+'</td>').join('');
+  const schedule=plans.length ? `<h3>Conferência por parcelamento · valores em reais</h3>
+    <table class="schedule"><thead><tr><th>Origem</th><th>Diferença</th><th>Dobro</th><th>IPCA</th><th>Juros</th><th>Dedução</th><th>Líquido</th></tr></thead>
+    <tbody>${plans.map((r,i)=>'<tr><td>'+date(r.month)+'</td>'+cells(values[i])+'</tr>').join('')}
+    <tr class="total"><td>Total</td>${cells(fields.map((_,i)=>sum(values.map(row=>row[i]))))}</tr></tbody></table>
+    <small>Líquido = dobro da diferença + IPCA + juros − dedução de valores já incluídos. Esta tabela confere o subtotal acima.</small>` : '';
+  return breakdown+schedule+table('Origem do acréscimo líquido',groups.map(g=>[g.title,g.total]),
+    (gap ? line('Diferença não conciliada · conferir documentos e memória original',gap) : '')+
+    total('Acréscimo líquido',sum([...groups.map(g=>g.total),gap])));
+
+}
+
+function feeInventory(audit) {
+  const entries=audit.fees.filter(f=>f.included || f.selected || (audit.automatic && f.selected!==false))
+    .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  if (!entries.length) return '';
+  const groups=new Map();
+  for (const f of entries) {
+    const label=f.label.trim();
+    const family=/^s\.?\s*c\.?\s*p\.?[\s-]+completo\b/i.test(label) ? 'SCP Completo' :
+      /^anuid(?:ade)?s?\b/i.test(label) ? 'Anuidade' :
+      /^seguro prestamista\b/i.test(label) ? 'Seguro prestamista' : label;
+    if (!groups.has(family)) groups.set(family,[]);
+    groups.get(family).push(f);
+  }
+  const amount=rows=>money(sum(rows.map(f=>f.amount)));
+  const summary=(label,rows,isTotal=false)=>{
+    const included=rows.filter(f=>f.included);
+    const pending=rows.filter(f=>!f.included);
+    const period=rows.length>1 && !isTotal && rows[0].date && rows.at(-1).date ?
+      '<small>'+date(rows[0].date)+' a '+date(rows.at(-1).date)+'</small>' : '';
+    return `<tr${isTotal?' class="total"':''}><td>${escape(label)}${period}</td><td>${rows.length}</td><td>${amount(rows)}</td>
+      <td>${included.length} · ${amount(included)}</td><td>${pending.length} · ${amount(pending)}</td></tr>`;
+  };
+  const multiple=new Set(entries.map(f=>f.file)).size>1;
+  const status=f=>f.included ? 'Incluído' : /abatimento/i.test(f.pending) ? 'Possível abatimento' :
+    /duplicidade/i.test(f.pending) ? 'Possível duplicidade' : /pagamento de contas/i.test(f.pending) ? 'Conferir tarifa' : 'A conferir';
+  return `<section class="inventory">
+    <h2>Resumo das cobranças encontradas</h2>
+    <p>Valores originais dos lançamentos. Os itens a conferir ficam fora do cálculo. A presença de uma cobrança na fatura não comprova falta de autorização.</p>
+    <table><thead><tr><th>Rubrica</th><th>Qtd.</th><th>Identificado</th><th>Incluído na base</th><th>A conferir</th></tr></thead>
+      <tbody>${[...groups].map(([name,rows])=>summary(name,rows)).join('')}
+      ${summary('Total',entries,true)}</tbody></table>
+    <h3>Lançamentos por data e página de origem</h3>
+    <table><thead><tr><th>Data</th><th>Descrição na fatura</th><th>Valor</th><th>${multiple?'Arquivo / pág.':'Pág.'}</th><th>Situação</th></tr></thead>
+    <tbody>${entries.map(f=>`<tr><td>${date(f.date)}</td><td>${escape(f.label)}</td><td>${money(f.amount)}</td>
+      <td>${multiple ? escape(f.file)+' / ' : ''}${escape(f.page ?? '—')}</td><td class="${f.included?'ok':'pending'}">${status(f)}</td></tr>`).join('')}</tbody></table>
+    ${entries.some(f=>!f.included) ? '<small>Confira os créditos, estornos e comprovantes antes de incluir qualquer valor pendente. Os subtotais acima não devem ser somados novamente à memória de cálculo.</small>' : ''}
+  </section>`;
+}
+
+function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,card=false,inventory=''}) {
   const [simple,double,damages,total]=values;
   const extra=Number.isFinite(double) && Number.isFinite(simple) ? sum([double,-simple]) : null;
   const iofOffset=card ? estimate?.iofOffset ?? 0 : 0;
@@ -177,6 +263,11 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,
   .opinion ul{list-style:none;padding:0}.opinion li{padding:0;margin:10px 0}
   a{color:inherit;text-decoration:none}
   .basis{font-size:9.1pt;color:#3e596e;margin:9px 0;padding:9px 12px;background:#f3f7f8;border-left:2px solid #5ba5a2}
+  h3{font-size:10.5pt;color:#143550;break-after:avoid;margin:14px 0 6px}
+  .review,.schedule{margin:6px 0 10px;font-size:8.7pt}
+  .review td,.schedule td,.schedule th{padding:5px 6px}
+  .schedule :is(td,th){text-align:right;white-space:nowrap}
+  .schedule :is(td,th):first-child{text-align:left}
   .memory{font-size:${card?'8.2':'9.1'}pt}
   .memory td+td{border-left:1px solid #d5e1e8}
   .memory th+th{border-left:1px solid #537188}
@@ -188,7 +279,16 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,
   .memory td:nth-child(2){width:${card?'21':'24'}%}
   .memory tbody tr:nth-child(even):not(.total){background:#f6f9fb}
   small{display:block;font-size:8.7pt;color:#50697b;margin:8px 0}
-  .closing{break-inside:avoid}
+  .inventory{break-inside:avoid;overflow-wrap:anywhere}
+  .inventory h2{margin-top:0}
+  .inventory table{font-size:8.5pt}
+  .inventory :is(th,td){padding:5px 6px}
+  .inventory :is(th,td):nth-child(n+3){text-align:right;white-space:nowrap}
+  .inventory .ok{color:#086453}
+  .inventory .pending{color:#894708;font-weight:bold}
+  .closing,.conclusion{break-inside:avoid}
+  .conclusion{overflow-wrap:anywhere}
+  .conclusion h2{border-bottom:1px solid #143550;padding-bottom:5px}
   </style><header>
   <div class="brand"><svg width="26" height="25" viewBox="0 0 26 25" aria-hidden="true"><path d="M0 23L11 2H16L5 23Z" fill="#143953"/><path d="M14.5 9L22 23H16.5L12 14Z" fill="#178780"/><path d="M8 23L10.5 18H13L15.5 23Z" fill="#79bab5"/></svg>IA AUDITA<span>FINANCEIRO &nbsp; / &nbsp; ${card ? "CARTÃO" : "EXTRATO"}</span></div>
   <h1 aria-label="RELATÓRIO TÉCNICO DE AUDITORIA FINANCEIRA">Relatório técnico de auditoria financeira</h1>
@@ -211,6 +311,7 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,
   <li><b>Súmulas 43 e 54 do STJ:</b> a primeira trata da correção desde o prejuízo efetivo em dívida por ato ilícito. A segunda trata do início dos juros na responsabilidade extracontratual. A taxa de 1% ao mês é uma hipótese da simulação.</li>
   <li><b>Código Civil, arts. 389, 395, 402 e 403:</b> verificar o inadimplemento, a mora e os prejuízos demonstrados no caso concreto.</li></ul>
   ${opinion([simple,sum([double,-iofOffset]),damages],notes)}
+  ${inventory}
   <h2>Memória de Cálculo Discriminada (Parcela por Parcela)</h2>
   <table class="memory">
 <thead><tr><th>Data</th><th>Cobrança analisada</th>${headers.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
@@ -218,12 +319,7 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,
   <tr class="total"><td colspan="2">Total em reais</td>${cells(totals)}</tr></tbody></table>
   <small>Valores em reais. A repetição corresponde à parcela adicional. ${card ? 'A repetição equivale ao principal atualizado de cada linha.' : 'Juros de atualização e correção entram uma única vez, no principal.'} O traço indica valor indisponível ou não aplicável.</small>
   ${difference ? `<h2>Composição da revisão condicional</h2>
-  <table class="summary"><thead><tr><th>Operação e critério</th><th>Efeito no total</th></tr></thead>
-  <tbody>${estimate.details.rows.map(([label,v])=>line(label,v)).join('')}
-  ${estimate.details.gap ? line('Diferença não conciliada · conferir documentos e memória original',estimate.details.gap) : ''}
-  <tr class="total"><td>Acréscimo líquido</td><td>${fmt(difference)}</td></tr></tbody></table>
-  ${estimate.details.credits.length ? `<p>Créditos a confirmar, sem soma direta ao acréscimo. A revisão pressupõe que não são estornos das cobranças.</p>
-  <table class="summary"><tbody>${estimate.details.credits.map(r=>line('Crédito de '+date(r.date || r.month)+' · arquivo '+(r.file ?? '—')+', pág. '+(r.page ?? '—'),r.amount)).join('')}</tbody></table>` : ''}
+  ${reviewTables(estimate.details,line)}
   <div class="basis closing">
     <strong>Como calculamos a diferença de ${fmt(difference)}</strong><br>
     A revisão ${escape(estimate.subject)} pode elevar a estimativa de ${fmt(total)} para ${fmt(final)}.
@@ -231,11 +327,13 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,
     ${fmt(final)} − ${fmt(total)} = <strong>${fmt(difference)}</strong>.<br>
     Esse acréscimo depende da confirmação das revisões e já está incluído na projeção final.
   </div>` : ''}
+  <section class="conclusion">
   <h2>Resumo Executivo e Conclusão</h2>
-  <p><b>1. Escopo da análise.</b> Foram considerados ${entries.length} lançamentos no período de ${period}. A inclusão no cálculo não comprova, por si só, que a cobrança foi indevida. Confira contratos, pagamentos e estornos.</p>
-  <p><b>2. Resultado da conferência financeira.</b> O valor original soma ${fmt(totals[0])}.${card?' Encargos da fatura: '+fmt(totals[1])+'. IOF: '+fmt(totals[2])+'.':''} Juros de atualização: ${fmt(interest)}. Correção monetária: ${fmt(correction)}. O principal apurado é de <b>${fmt(simple)}</b>.</p>
-  <p style="overflow-wrap:anywhere"><b>3. Identificação da base.</b> ${escape(names.join(' · ')||title)}.</p>
-  ${difference ? '<p>A memória acima detalha a base. O total final depende da revisão indicada no resumo.</p>' : `<p>Com a parcela adicional de ${fmt(extra)} e os danos morais sugeridos de ${fmt(damages)}, o total estimado é de <b>${fmt(total)}</b>, sujeito à revisão jurídica.</p>`}
+  <p><b>1. Escopo da análise.</b> A auditoria examinou ${entries.length===1 ? 'um lançamento' : entries.length+' lançamentos'}${dates.length ? (dates[0]===dates.at(-1) ? ' em '+date(dates[0]) : ' no período de '+period) : ' sem data confirmada'}${description ? ', com destaque para <b>'+escape(description)+'</b>' : ''}. Para confirmar se houve cobrança indevida, é preciso confrontar os lançamentos com os contratos, as autorizações, os comprovantes de pagamento e os eventuais estornos.</p>
+  <p><b>2. Resultado da conferência financeira.</b> Os lançamentos somam ${fmt(totals[0])}${card ? ', com encargos de fatura de '+fmt(totals[1])+' e IOF de '+fmt(totals[2])+' contabilizados à parte' : ''}. ${Number.isFinite(interest) ? 'Os juros de atualização somam '+fmt(interest)+'.' : 'Os juros de atualização estão pendentes.'} ${Number.isFinite(correction) ? 'A correção monetária soma '+fmt(correction)+'.' : 'A correção monetária está pendente.'} Com os valores disponíveis, o principal chega a <b>${fmt(simple)}</b>.</p>
+  ${Number.isFinite(total) ? `<p>Ao principal somam-se ${fmt(extra)} de repetição do indébito e ${fmt(damages)} de perdas e danos sugeridos${iofOffset ? ', com dedução de '+fmt(iofOffset)+' para contar o IOF uma única vez' : ''}. ${difference ? 'A estimativa inicial de '+fmt(total)+' pode aumentar em '+fmt(difference)+' se a revisão '+escape(estimate.subject)+' for confirmada. A projeção condicional chega a' : 'A estimativa total chega a'} <b>${fmt(final)}</b> (${currencyWords(final)}). O valor depende da comprovação dos fatos e da análise jurídica.</p>` : '<p>A estimativa total permanece pendente até a conferência dos dados.</p>'}
+  <p><b>3. Identificação da base.</b> ${names.length ? (names.length===1 ? 'Rubrica analisada' : 'Rubricas analisadas')+' — '+escape(names.join(' · '))+'.' : 'Nenhuma rubrica identificada.'} A memória de cálculo discrimina os valores por lançamento para permitir a conferência documental e subsidiar eventual apuração judicial.</p>
+  </section>
   ${estimate ? `<section class="closing"><h2>Valor final estimado</h2>
     <p class="basis"><strong>${money(estimate.value)}</strong> · ${escape(estimate.description)}</p>
   </section>` : ""}
@@ -315,7 +413,7 @@ export function cardSheet(audit, client='') {
   const notes=[t.claim==null && 'Projeção parcial. O valor da causa depende da conciliação.',t.iof!=null && 'O IOF entra uma vez.', 'Encargos incluem juros, multa e mora da fatura.',
     !a && 'IPCA pendente. A projeção não inclui correção monetária.', a?.lastMonth && 'IPCA até '+date(a.lastMonth)+'.',update && 'Até '+date(update.asOf)+': juros de 1% ao mês de '+money(update.estimatedInterest)+(a?', IPCA de '+money(a.monetaryAdjustment):'')+'.',
     !update && t.simple>0 && 'Juros de atualização pendentes.',scenario.pending && scenario.pending+(scenario.pending===1 ? ' operação pendente.' : ' operações pendentes.')];
-  return sheet({client,card:true,title:(audit.issuer || 'Cartão')+' • Revisão de cobranças',
+  return sheet({client,card:true,inventory:feeInventory(audit),title:(audit.issuer || 'Cartão')+' • Revisão de cobranças',
     subtitle:(audit.invoiceCount ?? audit.invoices?.length ?? 0)+' faturas  •  '+rows.length+' lançamentos',
     values:[simpleTotal,doubleTotal,t.moralDamages,baseTotal],
     notes:notes.filter(Boolean).join(' '),headers:['Valor orig.','Encargos','IOF','Juros (1%/mês)','Corr. mon.','Principal atu.','Repetição'],rows:lines,

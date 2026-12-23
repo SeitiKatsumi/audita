@@ -48,3 +48,37 @@ test("separa a competência do SCP do valor na coluna seguinte e ignora compras 
   assert.deepEqual(parsed.fees.map(f=>[f.date,f.label,f.page,f.amount]), [["2025-03-15","SCP COMPLETO -MAR/25",2,1890]]);
   assert.equal(calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{}).totals.simple,18.9);
 });
+
+test("extrato PF do Santander usa movimento, competência e data da página anterior, sem somar saldos",async()=>{
+  const doc=await PDFDocument.create();
+  function sheet(summary) {
+    const page=doc.addPage();
+    const write=(x,y,text)=>page.drawText(text,{x,y,size:8});
+    write(30,790,"Extrato_PF_A1_Inteligente");
+    if(summary) write(30,760,summary);
+    for(const [x,t] of [[30,"Data"],[60,"Descrição"],[230,"Nº Documento"],[300,"Movimento (R$)"],[410,"Saldo (R$)"]]) write(x,700,t);
+    return write;
+  }
+  let draw=sheet("Resumo - março/2025");
+  draw(30,680,"10/03    DEPOSITO");
+  draw(52,660,"    TARIFA MENSALIDADE PACOTE SERVICOS");
+  draw(60,651,"JANEIRO / 2025");
+  draw(325,660,"15,90");
+  draw(346,660,"-");
+  draw(418,660,"999,00-");
+  draw=sheet();
+  draw(60,680,"TARIFA MENSALIDADE PACOTE SERVICOS");
+  draw(60,671,"FEVEREIRO / 2025");
+  draw(325,680,"15,90-");
+  draw(30,640,"11/03");
+  draw(60,640,"TARIFA TESTE");
+  draw(325,640,"99,00");
+  draw(418,640,"120,00-");
+  draw=sheet("Resumo - abril/2025");
+  draw(60,680,"TARIFA SEM DATA");
+  draw(325,680,"8,90-");
+  const pages=await readCardPages(Buffer.from(await doc.save()));
+  const parsed=parseCardStatements([pages]);
+  assert.deepEqual(parsed.fees.map(f=>[f.page,f.date,f.amount]),[[1,"2025-03-10",1590],[2,"2025-03-10",1590]]);
+  assert.equal(calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{}).totals.simple,31.8);
+});

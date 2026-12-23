@@ -57,6 +57,11 @@ test('modelo financeiro separa o acréscimo da repetição e identifica o client
   const r=buildCalculationReport({items:[{date:'2025-03-05',description:'Seguro A',amount:89.90,interest:38.66,correction:12.28}]});
   const html=statementSheet(r,'Cliente <Teste>');
   assert.match(html,/Cliente &lt;Teste&gt;/);
+  const conclusion=html.split('Resumo Executivo e Conclusão')[1];
+  assert.ok(conclusion.includes('um lançamento em 05/03/2025'));
+  assert.ok(conclusion.includes('Rubrica analisada — Seguro A'));
+  assert.ok(conclusion.includes('4.630,74</b>'));
+  assert.doesNotMatch(conclusion,/projeção condicional/i);
   assert.match(html,/Fundamentação Legal e Normativa[\s\S]*Memória de Cálculo[\s\S]*Resumo Executivo e Conclusão/);
   assert.match(html,/Seguro A<\/td><td>89,90<\/td><td>38,66<\/td><td>12,28<\/td><td>140,84<\/td><td>89,90/);
   assert.match(html,/4\.630,74/);
@@ -85,6 +90,10 @@ test('encerramento mostra somente a projeção final e as condições da revisã
   audit.adjustment.pendingMaximum={previous:5804.92,increase:4374.18,projection:10179.10};
   assert.match(cardSheet(audit),/10\.179,10 − R\$ 5\.183,37 = <strong>R\$ 4\.995,73/);
   const revised=cardSheet(audit);
+  const conclusion=revised.split('Resumo Executivo e Conclusão')[1];
+  assert.ok(conclusion.includes('5.183,37 pode aumentar em R$ 4.995,73'));
+  assert.ok(conclusion.includes('10.179,10</b> (dez mil cento e setenta e nove reais e dez centavos)'));
+  assert.ok(conclusion.includes('dedução de R$ 0,23'));
   assert.match(revised,/segunda incidência[^<]*<\/td><td>R\$ -43,43/);
   assert.match(revised,/IPCA · retirar[^<]*<\/td><td>R\$ -15,67/);
   assert.match(revised,/Quitação antecipada.*680,64/);
@@ -99,4 +108,41 @@ test('encerramento mostra somente a projeção final e as condições da revisã
   const closing=html.split('<section class="closing">')[1].split('</section>')[0];
   assert.match(closing,/Valor final estimado[\s\S]+10\.178,19[\s\S]+antecipações e dos parcelamentos/);
   assert.equal(closing.split('R$').length,2);
+});
+
+test('concilia os três subtotais com a base, sem somar créditos ou indenização duas vezes',()=>{
+  const audit={automatic:true,operations:[],fees:[{date:'2025-01-01',label:'Tarifa',included:true,amount:332.47,iof:0.23}],
+    totals:{simple:332.70,iof:0.23,double:665.17,moralDamages:4400,projectedClaim:5065.17,claim:null},
+    creditReview:{rows:[{month:'2025-01',amount:177.24}],fees:[],operations:[],
+      totals:{simple:986.15,double:1971.83,iof:0.47,moralDamages:4400},
+      prepayments:[{difference:234.81},{difference:87.11},{difference:136.96}]},
+    adjustment:{estimatedInterest:43.30,monetaryAdjustment:15.67,projected:5124.14,
+      creditAdjustment:{estimatedInterest:150,monetaryAdjustment:55.84,prepayments:{interest:40,correction:7.27}},
+      pendingMaximum:{previous:7542.70,increase:2635.49,projection:10178.19,rows:[
+        ['2024-03',67.85,8.13,20.96,0],['2024-08',44.04,4.40,11.17,0],
+        ['2024-10',571.44,50.79,133.52,0],['2024-12',316.37,24.09,67.62,8.78],
+        ['2025-01',146.10,10.65,30.50,9.16]
+      ].map(([month,nominal,correction,interest,counted])=>({month,nominal,doubled:2*nominal,correction,interest,counted}))}}};
+  const html=cardSheet(audit);
+  const summary=html.split('Origem do acréscimo líquido')[1].split('</table>')[0];
+  for (const amount of ['1.394,56','965,03','2.635,49','4.995,08']) assert.ok(summary.includes(amount));
+  assert.match(html,/1.145,80.*2.291,60.*98,06.*263,77.*17,94.*2.635,49/);
+  assert.match(html,/1.971,83.*205,84.*-783,11/);
+  assert.doesNotMatch(html,/não conciliada/);
+});
+
+test('PDF mostra todos os SCP por data e página, sem somar abatimentos pendentes',()=>{
+  const fees=Array.from({length:13},(_,i)=>({
+    date:new Date(Date.UTC(2023,i,10)).toISOString().slice(0,10),page:i+1,file:1,
+    label:i?'SCP COMPLETO - TESTE':'S.C.P. COMPLETO',amount:i===12?21.44:19.49,
+    selected:true,included:i>=4,pending:i<4?'Possível abatimento.':undefined
+  })).reverse();
+  const html=cardSheet({fees,operations:[],totals:{simple:177.36,double:354.72,iof:0,moralDamages:4400,projectedClaim:4754.72}});
+  const inventory=html.split('<section class="inventory">')[1].split('</section>')[0];
+  assert.ok(inventory.includes('SCP Completo<small>10/01/2023 a 10/01/2024</small></td><td>13</td><td>R$ 255,32'));
+  assert.ok(inventory.includes('9 · R$ 177,36'));
+  assert.ok(inventory.includes('4 · R$ 77,96'));
+  assert.equal(inventory.match(/Possível abatimento/g).length,4);
+  assert.ok(inventory.indexOf('10/01/2023')<inventory.indexOf('10/01/2024'));
+  assert.ok(inventory.includes('<td>13</td><td class="ok">'));
 });

@@ -34,9 +34,59 @@ async function repairMissingLigature(buffer) {
   return repaired ? Buffer.from(await doc.save({ useObjectStreams: false })) : buffer;
 }
 
+// O extrato PF do Santander repete a data apenas quando muda o dia.
+// A coluna Movimento traz o sinal à direita e pode terminar antes do saldo.
+function santanderFees(items, text, state) {
+  const summary = /Resumo\s*-\s*([a-zç]+)\/(20\d{2})/i.exec(text);
+  if (summary) {
+    state.day = null;
+    state.year = summary[2];
+    state.month = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro"
+      .split(" ").indexOf(summary[1].toLowerCase()) + 1;
+  }
+  const movement = items.find(i => /^Movimento\s*\(R\$\)$/i.test(i.str.trim()));
+  const header = movement && items.filter(i => Math.abs(i.transform[5]-movement.transform[5]) < 1);
+  const column = pattern => header?.find(i => pattern.test(i.str.trim()))?.transform[4];
+  const day = column(/^Data$/i), label = column(/^Descri/i), doc = column(/Documento/i);
+  const amount = movement?.transform[4], balance = column(/^Saldo\s*\(R\$\)$/i);
+  if (!state.month || !(day < label && label < doc && doc < amount && amount < balance)) {
+    state.day = null;
+    return [];
+  }
+  const rows = new Map();
+  for (const {str,transform:[,,,,x,y]} of items) {
+    if (y >= movement.transform[5] || !str.trim()) continue;
+    const key = [Math.round(y), Math.round(y)-1, Math.round(y)+1].find(k=>rows.has(k)) ?? Math.round(y);
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push({x,s:str.trim()});
+  }
+  const lines = [...rows].sort(([a],[b])=>b-a).map(([,cells])=>{
+    cells.sort((a,b)=>a.x-b.x);
+    const read = (start,end,sep=" ")=>cells.filter(c=>c.x>=start-2 && c.x<end-2).map(c=>c.s).join(sep);
+    return {date:read(day,(day+label)/2), name:read((day+label)/2,doc), value:read(amount,balance,"")};
+  });
+  const fees = [];
+  for (const [i,row] of lines.entries()) {
+    if (row.date) {
+      const stamp = /^\d{2}\/\d{2}(?=\s|$)/.exec(row.date);
+      if (!stamp) { state.day = null; continue; }
+      state.day = Number(stamp[0].slice(3)) === state.month ? stamp[0] : null;
+    }
+    if (!state.day || !/^(?:TARIFA |TAR |ESTORNO TAR)/i.test(row.name)) continue;
+    const debit = /^([\d.]+,\d{2})-$/.exec(row.value);
+    const reversal = /^ESTORNO TAR/i.test(row.name) && /^[\d.]+,\d{2}$/.test(row.value);
+    if (!debit && !reversal) continue;
+    const next = lines[i+1];
+    const period = next && !next.date && !next.value && /^[A-ZÇ]+ *\/ *20\d{2}$/i.test(next.name) ? " "+next.name : "";
+    fees.push(state.day+"/"+state.year+" "+row.name+period+" R$ "+(debit ? debit[1] : row.value));
+  }
+  return fees;
+}
+
 export async function readCardPages(buffer) {
   const source = await repairMissingLigature(buffer).catch(() => buffer);
   const pages = [];
+  const statement = {};
   const { numpages } = await pdf(new Uint8Array(source), {
     async pagerender(page) {
       const { items } = await page.getTextContent();
@@ -51,6 +101,12 @@ export async function readCardPages(buffer) {
         right = item.transform[4] + item.width;
         y = item.transform[5];
         text += item.str;
+      }
+      if (/Extrato_PF_(?:A\d_)?Inteligente/i.test(text)) {
+        if (statement.page !== page.pageNumber-1) statement.month = null;
+        statement.page = page.pageNumber;
+        const fees = santanderFees(items, text, statement);
+        if (fees.length) text += "\n"+fees.join("\n");
       }
       pages[page.pageNumber - 1] = text;
       return "";
