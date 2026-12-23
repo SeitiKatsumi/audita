@@ -43,9 +43,8 @@ function opinion([simple,double,damages,total], notes, conditional) {
     <ul>
       <li><strong>a) Restituição do principal atualizado:</strong> caso não seja acolhida a devolução em dobro, requerer a restituição simples dos pagamentos indevidos comprovados, no valor estimado de ${amount(simple)}. ${escape(notes)}</li>
       <li><strong>b) Repetição do indébito em dobro:</strong> requerer, como pedido principal, a devolução de ${amount(double)}, se comprovados os pagamentos indevidos e atendidos os requisitos do <a href="https://planalto.gov.br/ccivil_03/leis/l8078compilado.htm#art42">art. 42, parágrafo único, do CDC</a>, ressalvado o engano justificável.</li>
-      <li><strong>c) Perdas e danos / Danos morais:</strong> se demonstrado o dano, requerer indenização estimada em ${amount(damages)}, sujeita à avaliação do caso concreto.
-      <div class="basis"><strong>Perdas e Danos / Dano Emergente decorrentes de débitos não autorizados</strong></div></li>
-      <li><strong>d) Totalização do pedido${conditional ? " base, sem as revisões pendentes" : ""}:</strong> ${Number.isFinite(total) ? 'o pedido em dobro (b) e o dano moral sugerido (c) totalizam '+amount(total)+'.' : 'total pendente de apuração.'} O valor simples (a) é subsidiário e não integra essa soma.</li>
+      <li><strong>c) ${money(damages)}</strong> — Perdas e danos / dano emergente decorrentes de débitos não autorizados (arts. 186, 402, 403 e 927 do CC).</li>
+      <li><strong>d) Totalização do pedido${conditional ? " base, sem as revisões pendentes" : ""}:</strong> ${Number.isFinite(total) ? 'o pedido em dobro (b) e a indenização estimada (c) totalizam '+amount(total)+'.' : 'total pendente de apuração.'} O valor simples (a) é subsidiário e não integra essa soma.</li>
     </ul>
   </section>`;
 }

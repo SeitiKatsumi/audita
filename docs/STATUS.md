@@ -1644,3 +1644,7 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 - Codex na mesma branch e arquivos. Seção final com uma projeção e condições de revisão. 42 testes passaram, main local na 3000 HTTP 200. Sem push ou deploy. Pendente verificar PDF autenticado.
 - Codex na mesma branch e arquivos. Repetição do principal atualizado no PDF de cartões, IOF único e diferença até a projeção. Juros preservados. 112 testes aprovados, PDF simulado conferido e main local na 3000 HTTP 200. Sem push ou deploy. Pendente conferir faturas reais.
 - Push das três alterações do relatório na main solicitado. 112 testes revalidados e git diff --check aprovado. Deploy pendente de verificação.
+
+# Redação do item c do parecer
+- Codex em codex/parecer-cc. services/compact-audit.mjs e test/compact-audit.test.mjs. Item c com valor dinâmico e redação fornecida, sem bloco duplicado. 112 testes passaram. Main local na 3000 HTTP 200. Sem push ou deploy. Pendente conferir PDF autenticado.
+- Push na main solicitado. 112 testes revalidados e git diff --check aprovado. Deploy pendente de verificação.

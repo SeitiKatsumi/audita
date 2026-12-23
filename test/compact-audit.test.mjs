@@ -36,7 +36,7 @@ test('o laudo isolado copia só o intervalo gravado pelo servidor',async()=>{
 
 test('parecer precede a memória, discrimina quatro pedidos e mantém o simples fora do total',()=>{
   const html=statementSheet(buildCalculationReport({items:[{date:'2025-01-01',description:'Seguro Vida',amount:100,interest:1,correction:0.01}]}));
-  assert.match(html,/a\) Restituição[\s\S]+b\) Repetição[\s\S]+c\) Perdas[\s\S]+Perdas e Danos \/ Dano Emergente decorrentes de débitos não autorizados[\s\S]+d\) Totalização[\s\S]+Memória de Cálculo Discriminada/);
+  assert.match(html,/a\) Restituição[\s\S]+b\) Repetição[\s\S]+c\) R\$ 4\.400,00<\/strong> — Perdas e danos \/ dano emergente decorrentes de débitos não autorizados \(arts\. 186, 402, 403 e 927 do CC\)\.[\s\S]+d\) Totalização[\s\S]+Memória de Cálculo Discriminada/);
   assert.match(html,/quatro mil seiscentos e um reais e um centavo/);
   assert.doesNotMatch(html,/break-before:page/);
 });
