@@ -40,9 +40,15 @@ export async function readCardPages(buffer) {
   const { numpages } = await pdf(new Uint8Array(source), {
     async pagerender(page) {
       const { items } = await page.getTextContent();
-      let text = "", y;
+      let text = "", y, right;
       for (const item of items) {
         if (y !== undefined && item.transform[5] !== y) text += "\n";
+        // O PDF pode posicionar o valor em outra coluna sem um espaço no texto.
+        else if (item.transform[4] - right > Math.max(2, item.height * 0.35) &&
+                 /\S$/.test(text) && /^(?:R\$\s*)?[-−–]?[\d.]+,\d{2}(?:\s*(?:D|C|CR|-))?\s*$/i.test(item.str)) {
+          text += " ";
+        }
+        right = item.transform[4] + item.width;
         y = item.transform[5];
         text += item.str;
       }

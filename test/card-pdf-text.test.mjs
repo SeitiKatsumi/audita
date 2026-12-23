@@ -1,3 +1,4 @@
+import { parseCardStatements, calculateCardAudit } from "../services/card-audit.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument, PDFName } from "pdf-lib";
@@ -30,4 +31,20 @@ endcmap`));
   const original = Buffer.from(bytes);
   assert.deepEqual(await readCardPages(bytes), ["fim R$ 23,00", "", "01/02Tarifa de testeR$ 25,90\nOutra linha"]);
   assert.deepEqual(bytes, original);
+});
+
+test("separa a competência do SCP do valor na coluna seguinte e ignora compras e avisos", async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage().drawText("Vencimento: 10/04/2025");
+  const page = doc.addPage();
+  page.drawText("Seguro Prestamista 1,25% | Tarifa de saque R$ 12,00", {x:30,y:700,size:9});
+  for (const [y, label, value] of [[620,"SCP COMPLETO     -MAR/25","18,90"],[600,"LOJA TESTE","34,50"]]) {
+    page.drawText("15/03", {x:30,y,size:8});
+    page.drawText(label, {x:60,y,size:8});
+    page.drawText(value, {x:215,y,size:8});
+  }
+  const pages = await readCardPages(Buffer.from(await doc.save()));
+  const parsed = parseCardStatements([pages]);
+  assert.deepEqual(parsed.fees.map(f=>[f.date,f.label,f.page,f.amount]), [["2025-03-15","SCP COMPLETO -MAR/25",2,1890]]);
+  assert.equal(calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{}).totals.simple,18.9);
 });

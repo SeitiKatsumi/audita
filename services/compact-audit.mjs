@@ -33,7 +33,7 @@ function currencyWords(value) {
   ].filter(Boolean).join(' e ');
 }
 
-function opinion([simple,double,damages,total], notes, conditional) {
+function opinion([simple,double,damages], notes) {
   const amount = v => {
     const text=Number.isFinite(v) ? currencyWords(v) : '';
     return '<strong>'+money(v)+'</strong>'+(text ? ' ('+text+')' : '');
@@ -44,9 +44,66 @@ function opinion([simple,double,damages,total], notes, conditional) {
       <li><strong>a) Restituição do principal atualizado:</strong> caso não seja acolhida a devolução em dobro, requerer a restituição simples dos pagamentos indevidos comprovados, no valor estimado de ${amount(simple)}. ${escape(notes)}</li>
       <li><strong>b) Repetição do indébito em dobro:</strong> requerer, como pedido principal, a devolução de ${amount(double)}, se comprovados os pagamentos indevidos e atendidos os requisitos do <a href="https://planalto.gov.br/ccivil_03/leis/l8078compilado.htm#art42">art. 42, parágrafo único, do CDC</a>, ressalvado o engano justificável.</li>
       <li><strong>c) ${money(damages)}</strong> — Perdas e danos / dano emergente decorrentes de débitos não autorizados (arts. 186, 402, 403 e 927 do CC).</li>
-      <li><strong>d) Totalização do pedido${conditional ? " base, sem as revisões pendentes" : ""}:</strong> ${Number.isFinite(total) ? 'o pedido em dobro (b) e a indenização estimada (c) totalizam '+amount(total)+'.' : 'total pendente de apuração.'} O valor simples (a) é subsidiário e não integra essa soma.</li>
     </ul>
   </section>`;
+}
+
+// Reconcilia o PDF (principal atualizado repetido) com a alternativa escolhida
+// pelo motor (atualização única). Não altera a elegibilidade nem a projeção.
+function reviewDetails(audit, best, update, difference) {
+  const source=best?.credits ? audit.creditReview : audit;
+  const adj=best?.credits ? audit.adjustment?.creditAdjustment : audit.adjustment;
+  const scenario=cardScenarios({...source,adjustment:adj});
+  const rows=[];
+  const add=(label,amount)=>{ if (amount) rows.push([label,amount]); };
+  const ref=r=>r.file && r.page ? ' · arquivo '+r.file+', pág. '+r.page : '';
+  const rate=r=>Number.isFinite(r?.rate) ? ' · BCB '+String(r.rate).replace('.',',')+'% a.m.' : '';
+  for (const [key,label] of [['estimatedInterest','Juros de atualização'],['monetaryAdjustment','IPCA']]) {
+    const original=update?.[key] ?? 0;
+    add(label+' · retirar a segunda incidência da base inicial',-original);
+    add(label+' · diferença entre a atualização revisada e a inicial',
+      sum([scenario.indexed ? adj[key] : 0,-original]));
+  }
+  if (best?.credits) {
+    const t=source.totals, base=audit.totals;
+    const before=audit.operations, after=source.operations;
+    const deltas=after.map((op,i)=>sum([op.excess,-(before[i]?.excess ?? 0)]));
+    deltas.forEach((delta,i)=>{
+      const op=after[i];
+      add('Revisão dos créditos · operação '+(i+1)+' de '+date(op.month)+rate(op)+
+        ' · excesso anterior '+money(before[i]?.excess ?? 0)+' e revisado '+money(op.excess ?? 0)+' · em dobro',sum([delta,delta]));
+    });
+    const other=sum([t.simple,-base.simple,...deltas.map(v=>-v)]);
+    add('Revisão dos créditos · tarifas e encargos proporcionais · 2 × '+money(other),sum([other,other]));
+    add('Ajuste do IOF para incidência única',sum([base.iof,-t.iof]));
+    add('Variação das perdas e danos',sum([t.moralDamages,-base.moralDamages]));
+  }
+  for (const r of scenario.extra) {
+    const detail=Number.isFinite(r.expected) ? ' · juros cobrados '+money(r.interest)+' menos referência '+money(r.expected) : '';
+    add('Quitação antecipada '+date(r.due || r.month)+ref(r)+rate(source.operations[r.index])+detail+
+      ' · 2 × '+money(r.difference),sum([r.difference,r.difference]));
+  }
+  if (scenario.indexed && scenario.extra.length) {
+    add('Antecipações · juros de atualização',adj.prepayments.interest);
+    add('Antecipações · IPCA',adj.prepayments.correction);
+  }
+  const maximum=best?.pending && audit.adjustment.pendingMaximum;
+  if (maximum?.rows?.length) {
+    for (const [i,r] of maximum.rows.entries()) {
+      const plan=audit.pendingInstallments?.[i];
+      const comparison=plan?.month===r.month ? ref(plan)+rate(plan)+' · parcelas '+money(plan.total)+' menos referência '+money(plan.reference) : '';
+      const label='Parcelamento '+date(r.month);
+      add(label+comparison+' · 2 × '+money(r.nominal),r.doubled);
+      add(label+' · juros de atualização',r.interest);
+      add(label+' · IPCA',r.correction);
+      add(label+' · dedução já incluída na base',-r.counted);
+    }
+  } else if (maximum) {
+    add('Parcelamentos · acréscimo líquido sem discriminação por contrato disponível',maximum.increase);
+  }
+  const credits=best?.credits ? source.rows || [] : [];
+  const gap=sum([difference,...rows.map(([,v])=>-v)]);
+  return {rows,credits,gap};
 }
 
 function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,card=false}) {
@@ -153,13 +210,27 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,
   <li><b>CDC, art. 42, parágrafo único:</b> a devolução em dobro depende do pagamento indevido e ressalva o engano justificável.</li>
   <li><b>Súmulas 43 e 54 do STJ:</b> a primeira trata da correção desde o prejuízo efetivo em dívida por ato ilícito. A segunda trata do início dos juros na responsabilidade extracontratual. A taxa de 1% ao mês é uma hipótese da simulação.</li>
   <li><b>Código Civil, arts. 389, 395, 402 e 403:</b> verificar o inadimplemento, a mora e os prejuízos demonstrados no caso concreto.</li></ul>
-  ${opinion([simple,sum([double,-iofOffset]),damages,total],notes,difference)}
+  ${opinion([simple,sum([double,-iofOffset]),damages],notes)}
   <h2>Memória de Cálculo Discriminada (Parcela por Parcela)</h2>
   <table class="memory">
 <thead><tr><th>Data</th><th>Cobrança analisada</th>${headers.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
   <tbody>${sorted.map(([d,n,...vs])=>'<tr><td>'+date(d)+'</td><td>'+escape(n)+'</td>'+cells(vs)+'</tr>').join('')}
   <tr class="total"><td colspan="2">Total em reais</td>${cells(totals)}</tr></tbody></table>
   <small>Valores em reais. A repetição corresponde à parcela adicional. ${card ? 'A repetição equivale ao principal atualizado de cada linha.' : 'Juros de atualização e correção entram uma única vez, no principal.'} O traço indica valor indisponível ou não aplicável.</small>
+  ${difference ? `<h2>Composição da revisão condicional</h2>
+  <table class="summary"><thead><tr><th>Operação e critério</th><th>Efeito no total</th></tr></thead>
+  <tbody>${estimate.details.rows.map(([label,v])=>line(label,v)).join('')}
+  ${estimate.details.gap ? line('Diferença não conciliada · conferir documentos e memória original',estimate.details.gap) : ''}
+  <tr class="total"><td>Acréscimo líquido</td><td>${fmt(difference)}</td></tr></tbody></table>
+  ${estimate.details.credits.length ? `<p>Créditos a confirmar, sem soma direta ao acréscimo. A revisão pressupõe que não são estornos das cobranças.</p>
+  <table class="summary"><tbody>${estimate.details.credits.map(r=>line('Crédito de '+date(r.date || r.month)+' · arquivo '+(r.file ?? '—')+', pág. '+(r.page ?? '—'),r.amount)).join('')}</tbody></table>` : ''}
+  <div class="basis closing">
+    <strong>Como calculamos a diferença de ${fmt(difference)}</strong><br>
+    A revisão ${escape(estimate.subject)} pode elevar a estimativa de ${fmt(total)} para ${fmt(final)}.
+    O valor base inclui o principal atualizado, a repetição e as perdas e danos${iofOffset ? ', com o IOF contado uma única vez' : ''}.<br>
+    ${fmt(final)} − ${fmt(total)} = <strong>${fmt(difference)}</strong>.<br>
+    Esse acréscimo depende da confirmação das revisões e já está incluído na projeção final.
+  </div>` : ''}
   <h2>Resumo Executivo e Conclusão</h2>
   <p><b>1. Escopo da análise.</b> Foram considerados ${entries.length} lançamentos no período de ${period}. A inclusão no cálculo não comprova, por si só, que a cobrança foi indevida. Confira contratos, pagamentos e estornos.</p>
   <p><b>2. Resultado da conferência financeira.</b> O valor original soma ${fmt(totals[0])}.${card?' Encargos da fatura: '+fmt(totals[1])+'. IOF: '+fmt(totals[2])+'.':''} Juros de atualização: ${fmt(interest)}. Correção monetária: ${fmt(correction)}. O principal apurado é de <b>${fmt(simple)}</b>.</p>
@@ -235,7 +306,8 @@ export function cardSheet(audit, client='') {
   const value=difference ? projection : baseTotal;
   const subject=checks.length ? checks.join(', ').replace(/, ([^,]+)$/, ' e $1') : 'das antecipações';
   const estimate=Number.isFinite(value) ? {
-    value, difference, iofOffset,
+    value, difference, iofOffset, subject,
+    details:difference ? reviewDetails(audit,best,update,difference) : null,
     description:'O total já inclui o dano moral sugerido. '+(difference
       ? 'A estimativa depende da confirmação '+subject+' e da análise jurídica.'
       : 'A estimativa está sujeita à análise jurídica.')

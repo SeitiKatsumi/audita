@@ -1648,3 +1648,11 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 # Redação do item c do parecer
 - Codex em codex/parecer-cc. services/compact-audit.mjs e test/compact-audit.test.mjs. Item c com valor dinâmico e redação fornecida, sem bloco duplicado. 112 testes passaram. Main local na 3000 HTTP 200. Sem push ou deploy. Pendente conferir PDF autenticado.
 - Push na main solicitado. 112 testes revalidados e git diff --check aprovado. Deploy pendente de verificação.
+
+# Parecer com três itens
+- Codex em codex/parecer-abc. services/compact-audit.mjs e test/compact-audit.test.mjs. Removida a totalização do item d, preservado o resumo. 112 testes passaram. Main local na 3000 HTTP 200. Sem push ou deploy. Pendente conferir PDF autenticado.
+- Codex na mesma branch e arquivos. Memória com a diferença entre projeção e base e as condições aplicáveis. 112 testes passaram, main local na 3000 HTTP 200. Sem push ou deploy. Pendente validar PDF autenticado.
+
+# Colunas de valores em faturas
+- Codex em codex/colunas-cartao. services/card-pdf-text.mjs e test/card-pdf-text.test.mjs. Separação de valores por posição na página. Leitura e cálculo locais conferidos, 140 testes aprovados, main local na 3000 HTTP 200. Sem push ou deploy. Pendente conferir upload autenticado.
+- Push na main solicitado para leitura de colunas, parecer sem item d e detalhamento da projeção por operação. 140 testes revalidados. Deploy a verificar.

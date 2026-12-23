@@ -19,7 +19,7 @@ test('cartão discrimina o IOF simples e exclui lançamentos fora da apuração'
   const html=cardSheet({fees:[{label:'Tarifa X',date:'2025-01-01',included:true,amount:10,iof:1},
     {label:'Seguro excluído',included:false}],operations:[],totals:{simple:11,double:21,iof:1,projectedClaim:4421,moralDamages:4400}});
   assert.match(html,/Tarifa X.*11,00.*11,00/);
-  assert.doesNotMatch(html,/Seguro excluído/);
+  assert.doesNotMatch(html,/Seguro excluído|Como calculamos a diferença/);
 });
 
 test('o laudo isolado copia só o intervalo gravado pelo servidor',async()=>{
@@ -34,10 +34,11 @@ test('o laudo isolado copia só o intervalo gravado pelo servidor',async()=>{
   await assert.rejects(read(),{status:422});
 });
 
-test('parecer precede a memória, discrimina quatro pedidos e mantém o simples fora do total',()=>{
+test('parecer precede a memória, termina no item c e preserva o total no resumo',()=>{
   const html=statementSheet(buildCalculationReport({items:[{date:'2025-01-01',description:'Seguro Vida',amount:100,interest:1,correction:0.01}]}));
-  assert.match(html,/a\) Restituição[\s\S]+b\) Repetição[\s\S]+c\) R\$ 4\.400,00<\/strong> — Perdas e danos \/ dano emergente decorrentes de débitos não autorizados \(arts\. 186, 402, 403 e 927 do CC\)\.[\s\S]+d\) Totalização[\s\S]+Memória de Cálculo Discriminada/);
-  assert.match(html,/quatro mil seiscentos e um reais e um centavo/);
+  assert.match(html,/a\) Restituição[\s\S]+b\) Repetição[\s\S]+c\) R\$ 4\.400,00<\/strong> — Perdas e danos \/ dano emergente decorrentes de débitos não autorizados \(arts\. 186, 402, 403 e 927 do CC\)\.[\s\S]+Memória de Cálculo Discriminada/);
+  assert.doesNotMatch(html,/d\) Totalização/);
+  assert.match(html,/Total geral apurado em auditoria.*4\.601,01/);
   assert.doesNotMatch(html,/break-before:page/);
 });
 
@@ -75,6 +76,26 @@ test('encerramento mostra somente a projeção final e as condições da revisã
   const summary=html.split('<table class="summary">')[1].split('</table>')[0];
   assert.match(summary,/-0,23[\s\S]+4\.995,08[\s\S]+10\.178,19/);
   assert.match(html,/43,30.*15,67.*391,67.*391,67/);
+  const memory=html.split('Memória de Cálculo Discriminada')[1].split('Resumo Executivo')[0];
+  assert.match(memory,/A revisão das antecipações e dos parcelamentos/);
+  assert.match(memory,/10\.178,19 − R\$ 5\.183,11 = <strong>R\$ 4\.995,08/);
+  audit.adjustment.estimatedInterest=43.43;
+  audit.adjustment.adjustedDouble=724.27;
+  audit.adjustment.projected=5124.27;
+  audit.adjustment.pendingMaximum={previous:5804.92,increase:4374.18,projection:10179.10};
+  assert.match(cardSheet(audit),/10\.179,10 − R\$ 5\.183,37 = <strong>R\$ 4\.995,73/);
+  const revised=cardSheet(audit);
+  assert.match(revised,/segunda incidência[^<]*<\/td><td>R\$ -43,43/);
+  assert.match(revised,/IPCA · retirar[^<]*<\/td><td>R\$ -15,67/);
+  assert.match(revised,/Quitação antecipada.*680,64/);
+  assert.match(revised,/sem discriminação por contrato disponível.*4\.374,18/);
+  assert.doesNotMatch(revised,/não conciliada/);
+  audit.pendingInstallments=[{month:'2025-01',rate:10,total:2300,reference:200}];
+  audit.adjustment.pendingMaximum.rows=[{month:'2025-01',nominal:2100,doubled:4200,interest:160,correction:30,counted:15.82}];
+  const detailed=cardSheet(audit);
+  assert.match(detailed,/BCB 10% a.m.*4\.200,00/);
+  assert.match(detailed,/dedução já incluída.*-15,82/);
+  assert.doesNotMatch(detailed,/não conciliada|sem discriminação/);
   const closing=html.split('<section class="closing">')[1].split('</section>')[0];
   assert.match(closing,/Valor final estimado[\s\S]+10\.178,19[\s\S]+antecipações e dos parcelamentos/);
   assert.equal(closing.split('R$').length,2);
