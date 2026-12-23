@@ -13154,9 +13154,6 @@ body:has(.login-screen:not(.hidden)) .mobile-bottom-nav { display: none; }
 .charge-analysis-content .charge-recovery-complete { display: block; width: 100%; max-width: none; margin-left: 0; padding: 28px; box-sizing: border-box; text-align: left; }
 .charge-recovery-complete > p strong { overflow-wrap: anywhere; }
 .charge-completion-summary, .charge-completion-document { margin: 28px 0; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: #061b2b; }
-.charge-completion-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; margin: 20px 0; }
-.charge-completion-values dt { color: var(--muted); font-size: .85rem; }
-.charge-completion-values dd { margin: 6px 0 0; color: var(--text); font-size: 1.25rem; font-weight: 700; }
 .charge-completion-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
 .charge-completion-pdf { display: block; width: 100%; height: 70vh; min-height: 360px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .charge-recovery-complete .charge-completion-note { font-size: .85rem; color: var(--muted); }
@@ -13266,12 +13263,6 @@ html:not(.app-booting) .app-boot.charge-recovery-loading { visibility: visible; 
 .charge-completion-section-title { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 1.1rem; }
 .charge-completion-section-title svg { flex-shrink: 0; width: 24px; height: 24px; color: var(--aqua); }
 .charge-completion-summary > p, .charge-completion-document-copy > p { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.7; }
-.charge-completion-values { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 24px 0; }
-.charge-completion-values > div { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: #0b2536; }
-.charge-completion-values dt { font-size: .75rem; line-height: 1.5; }
-.charge-completion-values dd { margin: 10px 0 0; font-size: 1.15rem; overflow-wrap: anywhere; }
-.charge-completion-values .charge-completion-total { grid-column: 1 / -1; border-color: #347268; background: #10342f; }
-.charge-completion-total dd { color: #8af4bb; }
 .charge-completion-document-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
 .charge-completion-document-copy { flex: 1 1 340px; min-width: 0; }
 .charge-completion-actions { flex-wrap: wrap; gap: 10px; margin: 0; }
@@ -13282,8 +13273,7 @@ html:not(.app-booting) .app-boot.charge-recovery-loading { visibility: visible; 
 .charge-completion-actions a:hover, .charge-completion-footer button:hover { filter: brightness(1.1); }
 .charge-completion-actions a:focus-visible, .charge-completion-footer button:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
 .charge-completion-footer { display: flex; justify-content: flex-end; padding-top: 8px; }
-@media (max-width: 1100px) { .charge-completion-values { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .charge-completion-hero { flex-direction: column; gap: 18px; padding: 24px 20px; } .charge-completion-values { grid-template-columns: minmax(0, 1fr); } .charge-completion-values .charge-completion-total { grid-column: auto; } .charge-completion-actions, .charge-completion-actions a, .charge-completion-footer button { width: 100%; } .charge-completion-summary, .charge-completion-document { padding: 20px 16px; } }
+@media (max-width: 600px) { .charge-completion-hero { flex-direction: column; gap: 18px; padding: 24px 20px; } .charge-completion-actions, .charge-completion-actions a, .charge-completion-footer button { width: 100%; } .charge-completion-summary, .charge-completion-document { padding: 20px 16px; } }
 
 .charge-recovery-upload-title .charge-required-badge { display: inline-block; margin-left: 6px; padding: 3px 7px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--aqua); font-size: .65rem; font-weight: 600; vertical-align: middle; }
 .charge-recovery-form-grid label.charge-recovery-file-drop:has([aria-invalid="true"]) { border: 2px solid #ff8995; background: #351e2b; }

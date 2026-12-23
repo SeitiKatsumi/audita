@@ -599,9 +599,6 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
   const pdfUrl = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     ? `/api/jec/petitions/${encodeURIComponent(id)}/pdf` : '';
   const summary = job?.analysisSummary;
-  const principal = card
-    ? [summary?.adjustment?.adjustedDouble, summary?.interestOnly?.adjustedDouble, summary?.values?.double, summary?.values?.simple].find(Number.isFinite)
-    : summary?.values?.updatedPrincipal;
   const compactUrl = summary?.reportPages ? pdfUrl + "?compact=1" : pdfUrl;
   const documentTitle = card ? "Seus documentos" : "Sua petição completa";
   const icon = path => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
@@ -613,9 +610,6 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
     <p class="charge-completion-id">Solicitação: <strong>${escapeChargeHtml(id)}</strong></p>
       </div>
     </header>
-    ${Number.isFinite(principal) ? `<dl class="charge-completion-values">
-      <div class="charge-completion-total"><dt>Valor principal</dt><dd>${escapeChargeHtml(formatChargeCurrency(principal))}</dd></div>
-    </dl>` : ''}
     ${pdfUrl ? `<section class="charge-completion-document" aria-label="${documentTitle} em PDF">
       <div class="charge-completion-document-heading">
       <div class="charge-completion-document-copy">

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import OpenAI from "openai";
 
 import { extractOpenAIUsage } from "./api-usage.service.mjs";
+import { readCardPages } from "./card-pdf-text.mjs";
 import { parseCardStatements } from "./card-audit.mjs";
 import { extractPdfText } from "./pdf.service.mjs";
 import { normalizeUserProfile } from "./user-profile.service.mjs";
@@ -916,6 +917,19 @@ export function createItauRefundService({
 
     const normalizedFileName = safeFileName(fileName);
     const extractedText = await extractDocumentText(buffer, normalizedType);
+    // A leitura linear de PDF perde as colunas de crédito e débito.
+    if (normalizedType==='application/pdf' && /extrato|saldo/i.test(extractedText) &&
+        /juros|cheque especial|encargos|iof|mora/i.test(extractedText)) {
+      const pages=await readCardPages(buffer).catch(()=>[]);
+      if (pages.length) {
+        try {
+          if (parseCardStatements([pages]).statementCharges.length) return { cardReviewRequired:true };
+        } catch (error) {
+          if (error.message==='multiple_cards') return { cardReviewRequired:true };
+          throw error;
+        }
+      }
+    }
     // Uma fatura de outro emissor não pode gerar a petição do acordo Itaú.
     if (/fatura/i.test(extractedText) && (
         /pague sua fatura pelo app mercado pago|cart[aã]o de cr[eé]dito mercado pago|acesse o app mercado pago|fatura (?:do )?mercado pago/i.test(extractedText) ||
@@ -924,8 +938,8 @@ export function createItauRefundService({
     }
     if (extractedText) {
       try {
-        const { fees, operations } = parseCardStatements([[extractedText]]);
-        if (operations.length || (fees.length && /(?:^|\n)\s*(?:fatura|resumo da fatura)\b/im.test(extractedText)) ||
+        const { fees, operations, statementCharges } = parseCardStatements([[extractedText]]);
+        if (statementCharges.length || operations.length || (fees.length && /(?:^|\n)\s*(?:fatura|resumo da fatura)\b/im.test(extractedText)) ||
             fees.some(fee => !findCatalogDefinition(fee.label))) {
           return { cardReviewRequired: true };
         }

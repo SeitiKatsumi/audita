@@ -160,6 +160,7 @@ function cardCandidates(audit, asOf) {
     if (amount > 0) candidates.push({ label, date, amount, answer: 'not_recognized' });
   }
   for (const fee of fees) if (fee.included) add(fee.label, fee.date, fee.amount);
+  for (const r of audit.statementCharges?.rows ?? []) add(r.label,r.date,round(r.allocated+r.excess));
   for (const [i, op] of operations.entries()) {
     for (const row of op.adjustments ?? []) {
       add('Encargos proporcionais · operação ' + (i + 1), row.due, row.allocated);

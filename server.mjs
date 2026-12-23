@@ -6342,7 +6342,7 @@ async function handleApi(request, response, pathname) {
         files.push(pages);
       }
       const parsed = parseCardStatements(files);
-      if (parsed.fees.length>3000 || parsed.operations.length>500 || parsed.operations.reduce((n,op)=>n+op.entries.length,0)>5000) {
+      if (parsed.fees.length + parsed.statementCharges.length>3000 || parsed.operations.length>500 || parsed.operations.reduce((n,op)=>n+op.entries.length,0)>5000) {
         sendJson(response,422,{message:"Divida os documentos em períodos menores para conferir as operações."});
         return true;
       }
@@ -6357,7 +6357,7 @@ async function handleApi(request, response, pathname) {
       }
       audit.issuer = issuer;
       audit.creditPartner = issuer === "Mercado Pago" && files.some(pages=>pages.some(p=>/mercado cr[eé]dito\s+sociedade de cr[eé]dito,?\s+financiamento e investimento/i.test(p)));
-      if (!audit.fees.length && !audit.operations.length) {
+      if (!audit.fees.length && !audit.operations.length && !audit.statementCharges) {
         sendJson(response,422,{message:"Não localizei tarifas ou encargos datados. Confira o arquivo ou envie as faturas detalhadas em PDF com texto."});
         return true;
       }

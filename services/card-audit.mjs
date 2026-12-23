@@ -1,3 +1,6 @@
+import { accountStatement } from './account-statement.mjs';
+import { reviewOverdraft } from './overdraft.mjs';
+import { statementLedger, chargePeriod } from './santander-overdraft.mjs';
 import { reviewPrepayments, pendingInstallmentReview } from './card-scenarios.mjs';
 
 // Valores internos em centavos. Apenas lançamentos datados e quadros de contratos ativos.
@@ -41,6 +44,17 @@ export function isCardFee(description) {
   return !refund.test(label) && !/\b(?:cancelamento|cancelad[ao]|cashback)\b/.test(label) && feePatterns.some(pattern => pattern.test(label));
 }
 
+// Débitos da conta são distintos dos encargos proporcionais da fatura.
+export function statementChargeType(label) {
+  const key=normalize(label).trim().replace(/\s+/g,' ');
+  if (/^juros saldo utiliz(?:ado)? ate (?:o )?limite$/.test(key)) return 'limit';
+  if (/^juros saldo utiliz(?:ado)? periodo (?:de )?excesso$/.test(key)) return 'excess';
+  if (key==='juros sobre contrato vencido') return 'overdue';
+  if (/^juros de mora\s*-\s*atraso$/.test(key)) return 'late';
+  if (/^multa moratoria\s*-\s*atraso$/.test(key)) return 'fine';
+  if (/^iof (?:imposto operacoes financeiras|adicional\s*-\s*automatico)$/.test(key)) return 'iof';
+}
+
 export function parseCardStatements(files) {
   const invoices = new Map(), fees = [], operations = new Map(), warnings = new Set();
   function invoice(month) {
@@ -53,8 +67,11 @@ export function parseCardStatements(files) {
     return operations.get(key);
   }
   const pageSet = new Set(), billed = [], seen = new Set(), cardIds = new Set();
-  const unknownColumns = new Map(), credits = [];
+  const unknownColumns = new Map(), credits = [], statementCharges = [], ledgers = new Map();
   for (const [f, pages] of files.entries()) {
+    const account=accountStatement(pages);
+    if (account) ledgers.set(f+1,account);
+    else if (pages.some(p=>p.includes('DEBITO_CONTA '))) ledgers.set(f+1,statementLedger(pages));
     // Em extratos da conta, o sinal negativo indica saída. Na fatura, indica crédito.
     const bankStatement = pages.some(p => /(?:^|\n)\s*extrato\b/im.test(p)) &&
       !pages.some(p => /resumo da fatura|^\s*fatura\b|vencimento\s*:?\s*\d\d\//im.test(p));
@@ -68,9 +85,10 @@ export function parseCardStatements(files) {
       warnings.add('Vencimento inválido. Confira o mês da fatura.');
       return '';
     };
-    for (const [i, page] of pages.entries()) {
+    for (const [i, original] of pages.entries()) {
+      const page=account ? account.linesByPage[i].join('\n') : original;
       const ref = {file:f+1, page:i+1};
-      if (!page.trim()) { warnings.add('Há página sem texto. Confira o original e envie uma versão pesquisável.'); continue; }
+      if (!original.trim()) { warnings.add('Há página sem texto. Confira o original e envie uma versão pesquisável.'); continue; }
       // O folheto Santander tem seu próprio "Total a Pagar", referente à oferta.
       // Não atribuir esse total ao vencimento da próxima fatura.
       if (/santander/i.test(page) && /sugestão de parcelamento de fatura/i.test(page) &&
@@ -84,9 +102,12 @@ export function parseCardStatements(files) {
         cardIds.add(id[1]);
       }
       if (cardIds.size>1) throw new Error('multiple_cards');
-      const pageKey = cycle + '\n' + page;
+      const pageKey = cycle + '\n' + original;
       if (pageSet.has(pageKey)) { warnings.add('Página repetida ignorada. Confira se há faturas em duplicidade.'); continue; }
       pageSet.add(pageKey);
+      if (account) {
+        for (const charge of account.charges) if (charge.page===i+1) statementCharges.push({...charge,file:f+1});
+      }
       if (cycle) {
         const inv = invoice(cycle);
         if (inv.due && inv.due!==due) throw new Error('multiple_cards');
@@ -164,6 +185,9 @@ export function parseCardStatements(files) {
           warnings.add('Crédito ou antecipação em '+(cycle || 'fatura sem data')+'. Concilie o abatimento antes de fechar o pedido.');
           continue;
         }
+        const accountDebit = line.startsWith('DEBITO_CONTA ');
+        const range=accountDebit && /^DEBITO_CONTA (\d\d\/\d\d A \d\d\/\d\d\/(?:20)?\d\d) /.exec(line);
+        if (accountDebit) line = line.slice(range ? range[0].length : 'DEBITO_CONTA '.length);
         const tx = /^(\d\d)\/(\d\d)(?:\/(20\d\d))?[\s;,]*([^;]{2,160}?)[\s;]*(?:R\$\s*|\s+|;)([\d.]+,\d{2})(?:\s*D)?$/i.exec(line);
         if (!tx) continue;
         const [,day,mo,year,rawLabel,amount] = tx;
@@ -171,6 +195,12 @@ export function parseCardStatements(files) {
         const month = cycle || (isDate(date) && date.slice(0,7)), value = cents(amount);
         const label = rawLabel.trim(), key = normalize(label).replace(/\s+/g, ' ');
         if (!Number.isSafeInteger(value) || value<=0 || value>1e11 || /[-–]$/.test(key)) continue;
+        if (accountDebit) {
+          const type = statementChargeType(label);
+          if (type && year && isDate(date) && /Extrato_PF_(?:A\d_)?Inteligente/i.test(page))
+            statementCharges.push({...ref,source:'Santander',date,label,type,amount:value,period:chargePeriod(range?.[1],date)});
+          continue;
+        }
         const part = /^parcela da fatura de .+?parcela (\d{1,3}) de (\d{1,3})$/i.exec(key);
         const fee = isCardFee(label);
         if (!month || !isDate(date) || /^\/\d/.test(rawLabel) || (due && date>due) ||
@@ -262,7 +292,7 @@ export function parseCardStatements(files) {
     if (agreed && installmentPeriods({...op,entries}).length) op.entries=entries;
     else op.issues.add('Coluna sem identificação');
   }
-  return {invoices,fees,operations:[...operations.values()],warnings,credits};
+  return {invoices,fees,operations:[...operations.values()],warnings,credits,statementCharges,ledgers};
 }
 
 // O valor em aberto é reconstruído só quando existem vencimento, total e pagamentos.
@@ -474,17 +504,22 @@ function calculateBase(parsed, selected, rates) {
       entries:entries.map(e=>({...e,due:invoices.get(e.month)?.due ?? null,...amounts(e),amount:money(e.amount)}))};
   }).sort((a,b)=>a.month.localeCompare(b.month));
   const latest=months.at(-1), last=invoices.get(latest);
-  const allocated=fields.reduce((s,k)=>s+sum(marked,k),0);
+  const account=reviewOverdraft(parsed,marked);
+  const allocated=fields.reduce((s,k)=>s+sum(marked,k),0)+sum(account,'allocated');
   const byType=type=>results.filter(o=>o.type===type).reduce((total,o)=>total+Math.round((o.excess??0)*100),0);
   const revolving=byType('revolving'), installment=byType('installment');
-  const excess=revolving+installment;
+  const accountExcess=sum(account,'excess');
+  const excess=revolving+installment+accountExcess;
   const insurance=sum(marked.filter(f=>/\b(pagam contrato|itau vida|seg|seguros?|prestamista|protecao|protecoes|protegid[ao]|assistencias?|perda(?: e |\/)roubo|perda de renda|acidentes pessoais)\b/.test(normalize(f.label))),'amount');
-  const iof=sum(marked,'iof');
+  const accountIof=sum(account.filter(r=>r.type==='iof'),'allocated');
+  const iof=sum(marked,'iof')+accountIof;
   const items=[
     ['Seguros e proteções',insurance],['Tarifas e serviços',sum(marked,'amount')-insurance],
     ['Juros proporcionais',sum(marked,'interest')],['Multa proporcional',sum(marked,'fine')],
     ['Mora proporcional',sum(marked,'late')],['IOF proporcional',iof,true],
-    ['Excesso do rotativo',revolving],['Excesso do parcelamento',installment]
+    ['Excesso do rotativo',revolving],['Excesso do parcelamento',installment],
+    ...(account.length ? [['Encargos da conta proporcionais',sum(account,'allocated')-accountIof],
+      ['Excesso do cheque especial',accountExcess]] : [])
   ].map(([label,value,singleOnly=false])=>({label,singleOnly,simple:money(value),double:money(singleOnly ? value : 2*value)}));
   const simple=sum(marked,'amount')+allocated+excess;
   // Na alínea i, somente o IOF é reparado na forma simples nos dois cenários.
@@ -495,12 +530,12 @@ function calculateBase(parsed, selected, rates) {
   const lastFees=sum(marked.filter(f=>f.month===latest),'amount');
   if (pending) warnings.add('Há operações incompletas. Os excessos pendentes não entram na soma. Solicite o demonstrativo de crédito e os comprovantes de pagamento.');
   if (results.some(o=>o.iofInferred)) warnings.add('IOF inferido por conciliação com parcelas identificadas e principal. Confirme no contrato.');
-  if (!fees.length && !results.length) warnings.add('Nenhum lançamento compatível identificado. Confira a leitura do arquivo.');
+  if (!fees.length && !results.length && !account.length) warnings.add('Nenhum lançamento compatível identificado. Confira a leitura do arquivo.');
   const undisputed=!warnings.size && last?.total>0 && last.total>=lastFees && !last.credit &&
     !results.some(o=>o.entries.some(e=>e.month===latest)&&(o.excess||marked.some(f=>f.month===o.month)))
     ? money(last.total-lastFees) : null;
   const prepayments = reviewPrepayments(parsed, results);
-  return {items,invoiceCount:months.length,missingMonths:missing,prepayments,invoices:months.map(month=>{
+  const audit={items,invoiceCount:months.length,missingMonths:missing,prepayments,invoices:months.map(month=>{
       const inv=invoices.get(month);
       return {month,due:inv.due,total:money(inv.total),credit:!!inv.credit,available:!!(inv.due && inv.total && !inv.uncertain)};
     }),
@@ -508,4 +543,16 @@ function calculateBase(parsed, selected, rates) {
     totals:{fees:money(sum(marked,'amount')),allocated:money(allocated),excess:money(excess),simple:money(simple),
       double:money(double),iof:money(iof),moralDamages:money(moralDamages),projectedClaim,
       undisputed,claim:undisputed==null ? null : projectedClaim}};
+  if (account.length) {
+    const rows = account;
+    const subtotal = (...types) => money(sum(rows.filter(r => types.includes(r.type)), 'amount'));
+    audit.statementCharges = {
+      source:rows.every(r=>r.source==='Santander') ? 'Santander' : null,
+      rows:rows.map(r=>({...r,amount:money(r.amount),allocated:money(r.allocated),excess:money(r.excess),expected:money(r.expected),limit:money(r.limit),included:r.allocated+r.excess>0})),
+      allocated:money(sum(rows,'allocated')),excess:money(accountExcess),iofShare:money(accountIof),
+      interest:subtotal('limit','excess','overdue','late'),
+      fine:subtotal('fine'),iof:subtotal('iof'),total:money(sum(rows,'amount'))
+    };
+  }
+  return audit;
 }

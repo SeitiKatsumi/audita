@@ -506,7 +506,7 @@ test("card results lead directly to contracting without a selection or a review 
   assert.doesNotMatch(resume, /view-itau-options/);
   const completion = buildChargeCompletionMarkup({ id, analysisSummary: { values: { simple: 21.5, damagesAmount: 4400 } } }, true);
   assert.match(completion, /Sua solicitação está completa/);
-  assert.match(completion, /Valor principal.*R\$\s*21,50/);
+  assert.doesNotMatch(completion, /Valor principal|R\$/);
   assert.doesNotMatch(completion, /Resumo da análise|Cenário simples|Itaú|itau|danos|petição completa|4\.400/i);
 });
 

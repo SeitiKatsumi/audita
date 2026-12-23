@@ -1,5 +1,14 @@
 # Revisao de cobrancas Itau
 
+## Encargos de conta corrente
+
+A revisão de cobranças lê extratos em PDF pesquisável, TXT e CSV, sem lista fechada de bancos. O leitor específico do Santander e o leitor comum fornecem saldos e débitos ao mesmo cálculo. O fluxo de extratos encaminha os documentos com encargos de conta identificados para essa revisão.
+
+- Usar uma conta por arquivo. Os saldos e tarifas de arquivos distintos permanecem separados. O leitor comum reconhece datas completas, valores em reais com vírgula decimal, sinal negativo, marca D ou coluna de débito. No CSV, usar Data, Histórico ou Descrição, Valor ou Débito e Crédito, Saldo e, quando disponível, Período.
+- A apuração usa o intervalo impresso no lançamento ou em um bloco com período de apuração dos juros. Só preenche dias intermediários quando os movimentos fecham com os saldos. O saldo sem tarifas desconsidera apenas as cobranças incluídas no mesmo arquivo. O transporte termina na quitação ou na interrupção da série.
+- A comparação de juros exige limite, taxa mensal e saldos conciliados. Respeita a isenção informada e exige taxa expressa para o excesso de limite. O teto de pessoa física não é aplicado pelo leitor comum sem identificação de PF. Taxas e totais divergentes, estornos e lacunas restringem a estimativa. O IOF proporcional entra uma vez.
+- A leitura depende dos campos e do formato disponíveis. O relatório conserva os lançamentos reconhecidos sem base suficiente fora do recálculo. Os relatórios já salvos não são recalculados automaticamente.
+
 ## Juros e tarifas de cartão
 
 Em **Analisar outros bancos**, a prévia automática compara a estimativa inicial com os cenários do relatório que têm base de atualização compatível. Se houver aumento, mostra “Você tem para receber entre” com os dois limites da faixa estimada e as condições necessárias, sem repetir a faixa inicial. Acima da última faixa, mantém a indicação “Acima de”. Créditos, antecipações e parcelamentos pendentes são avaliados em cenários alternativos. O valor exato é reservado a quem tem acesso à memória de cálculo. Elegibilidade, contratação e valor da causa continuam vinculados à base anterior.

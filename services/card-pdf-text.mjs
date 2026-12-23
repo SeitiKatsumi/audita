@@ -1,4 +1,6 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { accountStatement } from "./account-statement.mjs";
+import { statementChargeType } from "./card-audit.mjs";
 import pdf from "pdf-parse/lib/pdf-parse.js";
 
 // Algumas faturas antigas do Mercado Pago omitem o glifo "fi" no ToUnicode.
@@ -72,21 +74,59 @@ function santanderFees(items, text, state) {
       if (!stamp) { state.day = null; continue; }
       state.day = Number(stamp[0].slice(3)) === state.month ? stamp[0] : null;
     }
-    if (!state.day || !/^(?:TARIFA |TAR |ESTORNO TAR)/i.test(row.name)) continue;
+    if (!state.day) continue;
+    const charge = statementChargeType(row.name);
+    if (!charge && !/^(?:TARIFA |TAR |ESTORNO TAR)/i.test(row.name)) continue;
     const debit = /^([\d.]+,\d{2})-$/.exec(row.value);
     const reversal = /^ESTORNO TAR/i.test(row.name) && /^[\d.]+,\d{2}$/.test(row.value);
     if (!debit && !reversal) continue;
     const next = lines[i+1];
-    const period = next && !next.date && !next.value && /^[A-ZÇ]+ *\/ *20\d{2}$/i.test(next.name) ? " "+next.name : "";
-    fees.push(state.day+"/"+state.year+" "+row.name+period+" R$ "+(debit ? debit[1] : row.value));
+    const period = !charge && next && !next.date && !next.value && /^[A-ZÇ]+ *\/ *20\d{2}$/i.test(next.name) ? " "+next.name : "";
+    // Marcar apenas débitos validados na coluna Movimento, nunca o texto bruto.
+    const range = charge && next && !next.date && !next.value &&
+      /^PER[IÍ]ODO:\s*(\d\d\/\d\d A \d\d\/\d\d\/(?:20)?\d\d)$/i.exec(next.name);
+    fees.push((charge ? "DEBITO_CONTA "+(range ? range[1]+" " : "") : "")+state.day+"/"+state.year+" "+row.name+period+" R$ "+(debit ? debit[1] : row.value));
   }
   return fees;
+}
+
+
+// Cabeçalhos de extratos com colunas independentes. Conservar as células
+// vazias impede que um crédito ou o saldo migre para a coluna de débito.
+function accountTable(items) {
+  const rows=new Map();
+  for(const {str,transform:[,,,,x,y]} of items) {
+    if (!str.trim()) continue;
+    const key=Math.round(y);
+    if (!rows.has(key)) rows.set(key,[]);
+    rows.get(key).push({x,text:str.trim()});
+  }
+  const lines=[];
+  let columns,found=false;
+  for(const [,row] of [...rows].sort(([a],[b])=>b-a)) {
+    row.sort((a,b)=>a.x-b.x);
+    const has=re=>row.some(c=>re.test(c.text));
+    if (has(/^data\b/i) && has(/^(descri|hist[oó]rico|lan[cç]amento)/i) &&
+        has(/^(d[eé]bito|sa[ií]da|valor|movimento)/i) && has(/^saldo\b/i)) {
+      columns=row;
+      found=true;
+    }
+    if (columns && (columns===row || /^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/.test(row[0].text))) {
+      const cells=columns.map(()=>'');
+      for(const cell of row) {
+        const index=Math.max(0,columns.findLastIndex(col=>col.x<=cell.x+4));
+        cells[index]=(cells[index]+' '+cell.text).trim();
+      }
+      lines.push(cells.join('\t'));
+    } else lines.push(row.map(c=>c.text).join(' '));
+  }
+  return found ? lines.join('\n') : null;
 }
 
 export async function readCardPages(buffer) {
   const source = await repairMissingLigature(buffer).catch(() => buffer);
   const pages = [];
-  const statement = {};
+  const statement = {}, tables = [];
   const { numpages } = await pdf(new Uint8Array(source), {
     async pagerender(page) {
       const { items } = await page.getTextContent();
@@ -108,9 +148,17 @@ export async function readCardPages(buffer) {
         const fees = santanderFees(items, text, statement);
         if (fees.length) text += "\n"+fees.join("\n");
       }
+      else if (/saldo/i.test(text) && /hist[oó]rico|descri[cç]|lan[cç]amento/i.test(text)) {
+        tables[page.pageNumber-1]=accountTable(items);
+      }
       pages[page.pageNumber - 1] = text;
       return "";
     }
   });
-  return Array.from({ length: numpages }, (_, i) => pages[i] || "");
+  const original=Array.from({ length: numpages }, (_, i) => pages[i] || "");
+  if (tables.some(Boolean)) {
+    const structured=original.map((text,i)=>tables[i] || text);
+    if (accountStatement(structured)) return structured;
+  }
+  return original;
 }

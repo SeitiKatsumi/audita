@@ -1,4 +1,7 @@
 import { parseCardStatements, calculateCardAudit } from "../services/card-audit.mjs";
+import { cardSheet } from "../services/compact-audit.mjs";
+import { simulateCardAdjustment } from '../services/card-adjustment.mjs';
+import { reviewOverdraft } from '../services/overdraft.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument, PDFName } from "pdf-lib";
@@ -74,11 +77,89 @@ test("extrato PF do Santander usa movimento, competência e data da página ante
   draw(60,640,"TARIFA TESTE");
   draw(325,640,"99,00");
   draw(418,640,"120,00-");
+  for(const [i,label] of ['JUROS SALDO UTILIZ ATE LIMITE','JUROS SALDO UTILIZ PERIODO EXCESSO',
+    'JUROS DE MORA - ATRASO','MULTA MORATORIA - ATRASO','IOF IMPOSTO OPERACOES FINANCEIRAS',
+    'IOF ADICIONAL - AUTOMATICO','JUROS SOBRE CONTRATO VENCIDO'].entries()){
+    const y=620-i*20;
+    draw(60,y,label);
+    draw(325,y,(i+1)+',00-');
+    draw(418,y,'999,00-');
+  }
+  draw(60,460,'JUROS DE MORA - ATRASO');
+  draw(325,460,'30,00');
   draw=sheet("Resumo - abril/2025");
   draw(60,680,"TARIFA SEM DATA");
   draw(325,680,"8,90-");
   const pages=await readCardPages(Buffer.from(await doc.save()));
   const parsed=parseCardStatements([pages]);
   assert.deepEqual(parsed.fees.map(f=>[f.page,f.date,f.amount]),[[1,"2025-03-10",1590],[2,"2025-03-10",1590]]);
-  assert.equal(calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{}).totals.simple,31.8);
+  const audit=calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{});
+  assert.equal(audit.totals.simple,31.8);
+  const {rows,...totals}=audit.statementCharges;
+  assert.equal(rows.length,7);
+  assert.ok(rows.every(r=>r.date==='2025-03-11' && r.page===2));
+  assert.deepEqual(totals,{source:'Santander',interest:13,fine:4,iof:11,total:28,allocated:0,excess:0,iofShare:0});
+  audit.adjustment={asOf:'2025-04-09',estimatedInterest:0.32,monetaryAdjustment:2,
+    items:audit.fees.map(f=>({...f,interest:0.16,correction:1}))};
+  const html=cardSheet(audit);
+  assert.match(html,/JUROS SALDO UTILIZ PERIODO EXCESSO/);
+  assert.match(html,/7 débitos de encargos, no total de R\$ 28,00/);
+  assert.match(html,/originais, os juros somam R\$ 0,32.*corrigidos pelo IPCA, somam R\$ 0,34/);
+});
+
+function overdraftFixture({gap=false, free=0,rate='5,00',fee=20,contract=true}={}) {
+  const pages=[
+    'Extrato_PF_A1_Inteligente\nResumo - abril/2025\nSALDO EM 31/03 0,00\n'+
+    '01/04/2025 TARIFA MENSALIDADE PACOTE SERVICOS R$ '+fee+',00\nSALDO EM 30/04 100,00-\n'+
+    'Saldos por Período DiaSaldo de ContaMax Saldo Disponível (=) 01 100,00- 0,00 0,00 0,00 0,00 0,00 100,00- '+(gap?'':'* Valores'),
+    'Extrato_PF_A1_Inteligente\nResumo - maio/2025\n'+
+    ['JUROS SALDO UTILIZ ATE LIMITE R$ 7,00','JUROS DE MORA - ATRASO R$ 1,00',
+      'MULTA MORATORIA - ATRASO R$ 2,00','IOF ADICIONAL - AUTOMATICO R$ 1,00']
+      .map(s=>'DEBITO_CONTA 01/04 A 30/04/25 02/05/2025 '+s).join('\n')+
+    (contract?'\nJuros Período³ (R$) 90,00 19/06/25 0101/04/2025 a 30/04/2025 '+rate+' '+String(free).padStart(2,'0')+' 30 0,00 10,00 também sobre o valor excedido':'')
+  ];
+  const parsed=parseCardStatements([[...pages,pages[1]]]);
+  return calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{});
+}
+
+test('Santander reconcilia saldo-dia, mora, multa, excesso líquido e IOF simples sem duplicar páginas',()=>{
+  const audit=overdraftFixture();
+  const c=audit.statementCharges;
+  assert.equal(c.rows.length,4);
+  assert.deepEqual(c.rows.map(r=>r.allocated),[1.4,1,2,0.2]);
+  assert.equal(c.rows[0].expected,4);
+  assert.equal(c.excess,1.6);
+  assert.equal(audit.totals.simple,26.2);
+  assert.equal(audit.totals.double,52.2);
+  audit.adjustment=simulateCardAdjustment(audit,[{data:'01/04/2025',valor:'1'},{data:'01/05/2025',valor:'1'}],'2025-05-31');
+  assert.equal(audit.adjustment.items.length,5);
+  assert.equal(audit.adjustment.items[1].date,'2025-05-02');
+  assert.ok(audit.adjustment.items[1].correction>0 && audit.adjustment.items[1].interest>0);
+  assert.match(cardSheet(audit),/base adicional é de R\$ 6,20.*R\$ 12,20/);
+});
+
+test('Santander não presume saldos ausentes e respeita a isenção',()=>{
+  const gap=overdraftFixture({gap:true});
+  assert.equal(gap.totals.simple,20);
+  assert.equal(gap.statementCharges.excess,0);
+  const missing=overdraftFixture({contract:false});
+  assert.equal(missing.statementCharges.excess,0);
+  assert.equal(missing.statementCharges.allocated,1.6);
+  const free=overdraftFixture({free:30});
+  assert.equal(free.statementCharges.rows[0].allocated,7);
+  assert.equal(free.statementCharges.excess,0);
+  assert.equal(overdraftFixture({rate:'12,00'}).statementCharges.excess,0);
+  assert.equal(overdraftFixture({fee:100}).statementCharges.rows[0].allocated,7);
+});
+
+test('teto do cheque especial PF só em períodos integralmente abrangidos, sem misturar arquivos',()=>{
+  for(const year of [2019,2025]){
+    const period=year+'-04-01/'+year+'-04-30';
+    const balances=new Map(Array.from({length:30},(_,i)=>[year+'-04-'+String(i+1).padStart(2,'0'),-10000]));
+    const contracts=new Map([[period,{limit:20000,used:30,free:0,rate:1000,total:1000}]]);
+    const parsed={ledgers:new Map([[1,{balances,contracts}]]),statementCharges:[{period,file:1,amount:1000,type:'limit'}]};
+    const [r]=reviewOverdraft(parsed,[{file:2,date:year+'-04-01',amount:10000}]);
+    assert.equal(r.allocated,0);
+    assert.equal(r.excess,year===2019 ? 0 : 200);
+  }
 });
