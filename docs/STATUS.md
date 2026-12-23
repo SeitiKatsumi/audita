@@ -1632,3 +1632,6 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 - Codex em codex/conferencia-valores. Base main e modelo local pendente. Conferir cálculo, IPCA, prévia, PDF, petição e testes sem alterar contrato ou dados reais.
 - Main local na 3000. Validação da série e das datas, índices comuns à prévia e ao servidor, nova tentativa após falha das taxas, PDF com divisórias e conferência por centavo. Leitura de faturas corrigida. Suíte com PGlite 878 aprovados, zero falhas e 7 testes da extensão ignorados sem Chromium do Playwright. Conferência independente de juros e IPCA e anexos preservados. Sem push ou deploy. Pendente confirmar hipóteses documentais e fluxo autenticado.
 - Publicação na main solicitada. Revalidação local antes do envio com 169 testes aprovados, sem falhas ou omissões, chat HTTP 200 e git diff --check. Deploy ainda não verificado.
+
+# Tarifas em faturas de cartão
+- Codex em codex/tarifas-cartao. services/card-audit.mjs e test/card-audit.test.mjs. SCP completo, abreviações e tarifas de saques e pagamentos. Pagamentos de contas sem indicação de tarifa ficam para conferência fora dos totais. Main local na porta 3000, chat HTTP 200 e saúde ok. 62 testes de cartões e Itaú aprovados e git diff --check. Push na main solicitado. Deploy e upload autenticado pendentes de verificação.

@@ -325,3 +325,20 @@ test('atualização por data preserva IOF simples, memória nominal, sigilo do c
   assert.match(html,/Seguro &lt;b&gt;/);
   assert.doesNotMatch(html,/Seguro <b>/);
 });
+
+test('fatura separa serviços, tarifas e pagamentos de contas sem tarifa identificada', () => {
+  const charges = ['SCP completo', 'S.C.P. COMPLETO', 'Anuidade', 'Seguro Prestamista',
+    'Tarifas de saques à vista', 'TAR SAQUE A VISTA', 'Saque à vista - tarifa', 'TARIF PGTO CONTAS',
+    'Taxa de pagamento de contas', 'Pagamento de contas - tarifa', '2ªVIA CARTAO'];
+  assert.equal(isCardFee('SCP completo estornado'), false);
+  const review = ['Pagamentos de contas', 'PGTO. CONTA'];
+  const other = ['Saque à vista', 'Pagamento de conta de luz', 'SCP loja', 'SCP completo cancelado',
+    'Tarifa de saque cashback', 'Transferência Pix'];
+  const lines = [...charges, ...review, ...other].map(label => '02/04/2025 ' + label + ' R$ 2,50');
+  const parsed = parseCardStatements([['Vencimento: 10/04/2025\nTotal a pagar R$ 100,00\n' + lines.join('\n')]]);
+  assert.deepEqual(parsed.fees.map(f => f.label), [...charges, ...review]);
+  assert.deepEqual(parsed.fees.filter(f => f.pending).map(f => f.label), review);
+  const audit = calculateCardAudit(parsed, parsed.fees.map(f => f.id), {});
+  assert.equal(audit.totals.simple, charges.length * 2.5);
+  assert.equal(audit.items.find(item => item.label === 'Seguros e proteções').simple, 2.5);
+});

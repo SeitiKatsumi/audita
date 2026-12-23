@@ -19,9 +19,15 @@ const shiftMonth = (key, by) => {
 const isDate = date => /^20\d{2}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
   new Date(date).toISOString().startsWith(date);
 
+const billPayment = /^(?:pagamentos?|pagto|pgto|pagtos|pgtos|pag)\.? (?:de )?contas?\.?$/;
 const feePatterns = [
-  /^(?:tarifas?|tar|anuidades?|anuid|pacotes?|cestas?|inatividade)\b/,
-  /^(?:emissao|segunda via|2[ªa]? via).*cartao\b/,
+  billPayment,
+  /^s\.?\s*c\.?\s*p\.?[\s-]+completo\b/,
+  /^(?:pagamentos?|pagto|pgto|pag)\.? (?:de )?contas?[\s/-]+(?:tarifa|tar|taxa)\b/,
+  /^saques? (?:a )?vista[\s/-]+(?:tarifa|tar|taxa)\b/,
+  /^taxas? (?:de )?(?:pagamentos?|pagto|pgto|pag)\.? (?:de )?contas?\b/,
+  /^(?:tarifas?|tarif|tar|anuidades?|anuid|pacotes?|cestas?|inatividade)\b/,
+  /^(?:emissao|segunda via|2[ªa]?\s*via).*cartao\b/,
   /^(?:mensalidade (?:de |do )?(?:cartao|alerta|sms|pacote|clube)|manutencao (?:de |da )?conta)\b/,
   /^(?:aval(?:iacao)?[. ]+emer|credito (?:de )?emerg|(?:servicos? de )?(?:sms|alertas?)\b)/,
   /^(?:clubes? de beneficios|servicos? (?:de )?terceiros|outros servicos|outras? cobrancas? sem autorizacao)\b/,
@@ -31,8 +37,8 @@ const feePatterns = [
   /^(?:cartao\/bolsa protegida|perda(?: e |\/)roubo|perda de renda|acidentes pessoais|vida protegida)\b/,
 ];
 export function isCardFee(description) {
-  const label = normalize(description).trim();
-  return !refund.test(label) && !/\bcancelamento\b/.test(label) && feePatterns.some(pattern => pattern.test(label));
+  const label = normalize(description).trim().replace(/\s+/g, ' ');
+  return !refund.test(label) && !/\b(?:cancelamento|cancelad[ao]|cashback)\b/.test(label) && feePatterns.some(pattern => pattern.test(label));
 }
 
 export function parseCardStatements(files) {
@@ -151,7 +157,7 @@ export function parseCardStatements(files) {
         const [,day,mo,year,rawLabel,amount] = tx;
         const date = (year || (cycle && Number(cycle.slice(0,4)) - (mo>cycle.slice(5)?1:0)))+'-'+mo+'-'+day;
         const month = cycle || (isDate(date) && date.slice(0,7)), value = cents(amount);
-        const label = rawLabel.trim(), key = normalize(label);
+        const label = rawLabel.trim(), key = normalize(label).replace(/\s+/g, ' ');
         if (!Number.isSafeInteger(value) || value<=0 || value>1e11 || /[-–]$/.test(key)) continue;
         const part = /^parcela da fatura de .+?parcela (\d{1,3}) de (\d{1,3})$/i.exec(key);
         const fee = isCardFee(label);
@@ -183,7 +189,12 @@ export function parseCardStatements(files) {
           billed.push({...ref,...blank(),month,date,origin:date.slice(0,7),amount:value,number:+part[1],count:+part[2],
             part:part[1]+'/'+part[2],interest:null,iof:null});
         } else if (fee) {
-          fees.push({...ref,...blank(),id:[f+1,i+1,fees.length].join('-'),month,date,label,amount:value});
+          const entry = {...ref,...blank(),id:[f+1,i+1,fees.length].join('-'),month,date,label,amount:value};
+          if (billPayment.test(key)) {
+            entry.pending = 'Confira se o pagamento de contas é uma tarifa ou o valor da conta. Lançamento fora dos totais.';
+            warnings.add(entry.pending);
+          }
+          fees.push(entry);
         } else if (/^credito por parcelamento da fatura/.test(key)) {
           const op = operation('installment',date.slice(0,7));
           if (op.principal) op.issues.add('Mais de um crédito no mesmo mês');
