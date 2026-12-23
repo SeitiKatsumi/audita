@@ -599,14 +599,12 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
   const pdfUrl = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     ? `/api/jec/petitions/${encodeURIComponent(id)}/pdf` : '';
   const summary = job?.analysisSummary;
-  const update = summary?.adjustment || summary?.interestOnly;
-  const simulation = card && conditionalCardResult(summary?.simulation, false);
-  const showProjection = simulation && Number.isFinite(summary.simulation.projection);
+  const principal = card
+    ? [summary?.adjustment?.adjustedDouble, summary?.interestOnly?.adjustedDouble, summary?.values?.double, summary?.values?.simple].find(Number.isFinite)
+    : summary?.values?.updatedPrincipal;
   const compactUrl = summary?.reportPages ? pdfUrl + "?compact=1" : pdfUrl;
   const documentTitle = card ? "Seus documentos" : "Sua petição completa";
   const icon = path => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
-  const metric = (label, value, money = false, emphasis = false) => typeof value === 'number' && Number.isFinite(value)
-    ? `<div${emphasis ? ' class="charge-completion-total"' : ""}><dt>${escapeChargeHtml(label)}</dt><dd>${escapeChargeHtml(money ? formatChargeCurrency(value) : String(value))}</dd></div>` : '';
   return `<section class="charge-analysis-finish charge-recovery-complete">
     <header class="charge-completion-hero">
       <span class="charge-completion-success-icon">${icon("M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3")}</span>
@@ -615,45 +613,9 @@ export function buildChargeCompletionMarkup(job = {}, card = false) {
     <p class="charge-completion-id">Solicitação: <strong>${escapeChargeHtml(id)}</strong></p>
       </div>
     </header>
-    <section class="charge-completion-summary" aria-label="Resumo da análise">
-      <h3 class="charge-completion-section-title">${icon("M8 3h8v4H8zM8 5H5v16h14V5h-3M8 12h8M8 16h5")}Resumo da análise</h3>
-      ${card ? `${showProjection ? `<dl class="charge-completion-values">
-        ${metric('Projeção condicional da prévia', summary.simulation.projection, true, true)}
-        ${metric('Dano moral sugerido já incluído', summary.simulation.moral, true)}
-      </dl>` : ''}
-      ${simulation ? simulation.explanation : ''}
-      <h4>Pedido base em valores nominais</h4>
-      <p>Os cenários são alternativos e não devem ser somados.</p>
-      <dl class="charge-completion-values">
-        ${metric('Documentos analisados', summary?.documentCount)}
-        ${metric('Cobranças consideradas', summary?.values?.fees, true)}
-        ${metric('Encargos atribuídos a elas', summary?.values?.allocated, true)}
-        ${metric('Excesso estimado', summary?.values?.excess, true)}
-        ${metric('Cenário simples', summary?.values?.simple, true)}
-        ${metric(summary?.values?.iof == null ? 'Cenário em dobro' : 'Pedido principal com IOF simples', summary?.values?.double, true)}
-        ${metric('Dano moral sugerido', summary?.values?.moralDamages, true)}
-        ${metric('Valor nominal da causa', summary?.values?.claim, true)}
-      </dl>
-      ${update ? `<h4>Pedido base com juros até ${escapeChargeHtml(update.asOf?.split('-').reverse().join('/') || '')}</h4>
-      ${summary.interestOnly ? '<p>IPCA pendente. A estimativa inclui juros sem correção monetária.</p>' : ''}
-      <dl class="charge-completion-values">
-        ${metric('Correção pelo IPCA', update.monetaryAdjustment, true)}
-        ${metric('Juros simples de 1% ao mês', update.estimatedInterest, true)}
-        ${metric('Principal com atualização', update.adjustedDouble, true)}
-        ${metric('Pedido base com juros e dano moral sugerido', update.projected, true, !showProjection)}
-      </dl>` : '<p>Juros e IPCA pendentes. Confira as datas e os valores dos lançamentos.</p>'}
-      ` : summary ? `<p>${summary.documentaryCoverage === 'partial' ? 'Apuração parcial, limitada aos documentos enviados.' : 'Apuração baseada nos documentos enviados e nos lançamentos que você não reconheceu.'}</p>
-      <dl class="charge-completion-values">
-        ${metric('Documentos analisados', summary.documentCount)}
-        ${metric('Lançamentos não reconhecidos', summary.disputedCount)}
-        ${metric('Valor original identificado', summary.totalDisputed, true)}
-        ${metric(summary.contract?.revision === successVersion ? 'Alternativa simples, fora da soma' : 'Principal atualizado', summary.values?.updatedPrincipal, true)}
-        ${metric('Repetição em dobro com ajustes', summary.values?.doubleWithAdjustments, true)}
-        ${metric('Perdas e danos — referência para revisão', summary.values?.damagesAmount, true)}
-        ${metric('Valor estimado da causa', summary.values?.estimatedClaimValue, true, true)}
-      </dl><p class="charge-completion-note">Os valores constam no documento encaminhado e estão sujeitos à revisão do advogado. Não representam garantia de restituição ou indenização.</p>`
-      : '<p>Os detalhes desta solicitação estão disponíveis no PDF completo abaixo.</p>'}
-    </section>
+    ${Number.isFinite(principal) ? `<dl class="charge-completion-values">
+      <div class="charge-completion-total"><dt>Valor principal</dt><dd>${escapeChargeHtml(formatChargeCurrency(principal))}</dd></div>
+    </dl>` : ''}
     ${pdfUrl ? `<section class="charge-completion-document" aria-label="${documentTitle} em PDF">
       <div class="charge-completion-document-heading">
       <div class="charge-completion-document-copy">

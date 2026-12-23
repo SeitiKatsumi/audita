@@ -39,11 +39,11 @@ function opinion([simple,double,damages], notes) {
     return '<strong>'+money(v)+'</strong>'+(text ? ' ('+text+')' : '');
   };
   return `<section class="opinion">
-    <h2>Parecer Técnico e Minuta de Pedidos para Petição Inicial</h2>
+    <h2>Composição dos valores e critérios de cálculo</h2>
     <ul>
-      <li><strong>a) Restituição do principal atualizado:</strong> caso não seja acolhida a devolução em dobro, requerer a restituição simples dos pagamentos indevidos comprovados, no valor estimado de ${amount(simple)}. ${escape(notes)}</li>
-      <li><strong>b) Repetição do indébito em dobro:</strong> requerer, como pedido principal, a devolução de ${amount(double)}, se comprovados os pagamentos indevidos e atendidos os requisitos do <a href="https://planalto.gov.br/ccivil_03/leis/l8078compilado.htm#art42">art. 42, parágrafo único, do CDC</a>, ressalvado o engano justificável.</li>
-      <li><strong>c) ${money(damages)}</strong> — Perdas e danos / dano emergente decorrentes de débitos não autorizados (arts. 186, 402, 403 e 927 do CC).</li>
+      <li><strong>a) Restituição do principal atualizado:</strong> o cálculo da restituição simples resulta em ${amount(simple)}. ${escape(notes)}</li>
+      <li><strong>b) Repetição do indébito em dobro:</strong> o cálculo em dobro resulta em ${amount(double)}. Referência normativa — <a href="https://planalto.gov.br/ccivil_03/leis/l8078compilado.htm#art42">art. 42, parágrafo único, do CDC</a>, ressalvado o engano justificável.</li>
+      <li><strong>c) ${money(damages)}</strong> — Valor de referência para perdas e danos, distinto dos lançamentos bancários (arts. 186, 402, 403 e 927 do CC).</li>
     </ul>
   </section>`;
 }
@@ -65,7 +65,7 @@ function reviewDetails(audit, best, update, difference) {
   const rate=r=>Number.isFinite(r?.rate) ? ' · BCB '+String(r.rate).replace('.',',')+'% a.m.' : '';
   for (const [key,label] of [['estimatedInterest','Juros de atualização'],['monetaryAdjustment','IPCA']]) {
     const original=update?.[key] ?? 0;
-    add(label+' · retirar a segunda incidência da base inicial',-original);
+    add(label+' · dedução da segunda incidência da base inicial',-original);
     add(label+' · diferença entre a atualização revisada e a inicial',
       sum([scenario.indexed ? adj[key] : 0,-original]));
   }
@@ -133,8 +133,8 @@ function reviewTables(details,line) {
     if (g.title==='Quitações antecipadas') note=`<p>Diferenças de juros de ${money(advanceTotal)}, mais ${money(advanceTotal)} de repetição. A atualização entra uma única vez.</p>`;
     if (g.title==='Revisão dos créditos e recálculo da base') {
       note=table('Conferência da base financeira',base);
-      if (credits.length) note+=`<p>Os ${credits.length} créditos somam ${money(sum(credits.map(r=>r.amount)))}. A revisão pressupõe que não sejam estornos das cobranças. Esses créditos não são somados ao acréscimo.</p>`+
-        table('Créditos a confirmar',credits.map(r=>['Crédito de '+date(r.date || r.month)+' · arquivo '+(r.file ?? '—')+', pág. '+(r.page ?? '—'),r.amount]));
+      if (credits.length) note+=`<p>Os ${credits.length} créditos somam ${money(sum(credits.map(r=>r.amount)))}. O cenário revisado trata esses créditos como desvinculados das cobranças, sem adicioná-los ao total.</p>`+
+        table('Créditos sem vínculo identificado',credits.map(r=>['Crédito de '+date(r.date || r.month)+' · arquivo '+(r.file ?? '—')+', pág. '+(r.page ?? '—'),r.amount]));
     }
     return `<h3>${escape(g.title)}</h3>${note}${table('Operação e critério',g.rows,total('Subtotal · '+g.title,g.total))}`;
   }).join('');
@@ -148,7 +148,7 @@ function reviewTables(details,line) {
     <tr class="total"><td>Total</td>${cells(fields.map((_,i)=>sum(values.map(row=>row[i]))))}</tr></tbody></table>
     <small>Líquido = dobro da diferença + IPCA + juros − dedução de valores já incluídos. Esta tabela confere o subtotal acima.</small>` : '';
   return breakdown+schedule+table('Origem do acréscimo líquido',groups.map(g=>[g.title,g.total]),
-    (gap ? line('Diferença não conciliada · conferir documentos e memória original',gap) : '')+
+    (gap ? line('Diferença não conciliada na memória de cálculo',gap) : '')+
     total('Acréscimo líquido',sum([...groups.map(g=>g.total),gap])));
 
 }
@@ -176,19 +176,19 @@ function feeInventory(audit) {
       <td>${included.length} · ${amount(included)}</td><td>${pending.length} · ${amount(pending)}</td></tr>`;
   };
   const multiple=new Set(entries.map(f=>f.file)).size>1;
-  const status=f=>f.included ? 'Incluído' : /abatimento/i.test(f.pending) ? 'Possível abatimento' :
-    /duplicidade/i.test(f.pending) ? 'Possível duplicidade' : /pagamento de contas/i.test(f.pending) ? 'Conferir tarifa' : 'A conferir';
+  const status=f=>f.included ? 'Incluído' : /abatimento/i.test(f.pending) ? 'Abatimento não conciliado' :
+    /duplicidade/i.test(f.pending) ? 'Duplicidade em análise' : /pagamento de contas/i.test(f.pending) ? 'Natureza não definida' : 'Fora da base';
   return `<section class="inventory">
     <h2>Resumo das cobranças encontradas</h2>
-    <p>Valores originais dos lançamentos. Os itens a conferir ficam fora do cálculo. A presença de uma cobrança na fatura não comprova falta de autorização.</p>
-    <table><thead><tr><th>Rubrica</th><th>Qtd.</th><th>Identificado</th><th>Incluído na base</th><th>A conferir</th></tr></thead>
+    <p>O quadro discrimina os valores nominais por rubrica e separa os lançamentos incluídos na base de cálculo dos excluídos.</p>
+    <table><thead><tr><th>Rubrica</th><th>Qtd.</th><th>Identificado</th><th>Incluído na base</th><th>Fora da base</th></tr></thead>
       <tbody>${[...groups].map(([name,rows])=>summary(name,rows)).join('')}
       ${summary('Total',entries,true)}</tbody></table>
     <h3>Lançamentos por data e página de origem</h3>
     <table><thead><tr><th>Data</th><th>Descrição na fatura</th><th>Valor</th><th>${multiple?'Arquivo / pág.':'Pág.'}</th><th>Situação</th></tr></thead>
     <tbody>${entries.map(f=>`<tr><td>${date(f.date)}</td><td>${escape(f.label)}</td><td>${money(f.amount)}</td>
       <td>${multiple ? escape(f.file)+' / ' : ''}${escape(f.page ?? '—')}</td><td class="${f.included?'ok':'pending'}">${status(f)}</td></tr>`).join('')}</tbody></table>
-    ${entries.some(f=>!f.included) ? '<small>Confira os créditos, estornos e comprovantes antes de incluir qualquer valor pendente. Os subtotais acima não devem ser somados novamente à memória de cálculo.</small>' : ''}
+    ${entries.some(f=>!f.included) ? '<small>Os lançamentos excluídos não compõem o principal. Os subtotais têm caráter demonstrativo.</small>' : ''}
   </section>`;
 }
 
@@ -199,7 +199,7 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,
   const difference=estimate?.difference ?? 0;
   const final=estimate?.value ?? total;
   const amounts=[simple,extra,damages,final];
-  const labels=['1. Principal atualizado','2. Repetição do indébito','3. Perdas e danos',card ? (difference ? 'Projeção condicional' : 'Total estimado') : 'Soma total (1+2+3)'];
+  const labels=['1. Principal atualizado','2. Repetição do indébito','3. Perdas e danos',card ? (difference ? 'Cenário revisado' : 'Total calculado') : 'Soma total (1+2+3)'];
   const sorted=[...rows].sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
   const entries=sorted.filter(r=>Number.isFinite(r[2]));
   const names=[...new Set(entries.map(r=>r[1]))];
@@ -300,16 +300,15 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,
   <table class="summary"><thead><tr><th>Rubrica</th><th>Valor (R$)</th></tr></thead><tbody>
   ${line('(+) Principal atualizado — '+(names.length===1?names[0]:'cobranças consideradas'),simple)}
   ${line('(+) Repetição do indébito — parcela adicional do pedido em dobro',extra)}
-  ${line('(+) Perdas e danos / Danos morais sugeridos',damages)}
+  ${line('(+) Perdas e danos — valor de referência',damages)}
   ${iofOffset ? line('Desconto do IOF já incluído no principal',-iofOffset) : ''}
-  ${difference ? line('(+) Diferença até a projeção condicional após revisão',difference) : ''}
-  <tr class="total"><td>(=) ${difference ? 'Total estimado se as revisões forem confirmadas' : 'Total geral apurado em auditoria'}</td><td>${fmt(final)}</td></tr></tbody></table>
-  ${difference ? '<small>'+escape(estimate.description)+'</small>' : ''}
+  ${difference ? line('(+) Acréscimo líquido do cenário revisado',difference) : ''}
+  <tr class="total"><td>(=) ${difference ? 'Total do cenário revisado' : 'Total geral apurado em auditoria'}</td><td>${fmt(final)}</td></tr></tbody></table>
   <h2>Fundamentação Legal e Normativa</h2>
-  <ul>${card?'<li><b>Lei nº 14.690/2023:</b> verificar os limites dos encargos de crédito rotativo e parcelamento de fatura nas operações abrangidas.</li>':''}
+  <ul>${card?'<li><b>Lei nº 14.690/2023:</b> limites dos encargos de crédito rotativo e parcelamento de fatura nas operações abrangidas.</li>':''}
   <li><b>CDC, art. 42, parágrafo único:</b> a devolução em dobro depende do pagamento indevido e ressalva o engano justificável.</li>
-  <li><b>Súmulas 43 e 54 do STJ:</b> a primeira trata da correção desde o prejuízo efetivo em dívida por ato ilícito. A segunda trata do início dos juros na responsabilidade extracontratual. A taxa de 1% ao mês é uma hipótese da simulação.</li>
-  <li><b>Código Civil, arts. 389, 395, 402 e 403:</b> verificar o inadimplemento, a mora e os prejuízos demonstrados no caso concreto.</li></ul>
+  <li><b>Súmulas 43 e 54 do STJ:</b> a primeira trata da correção desde o prejuízo efetivo em dívida por ato ilícito. A segunda trata do início dos juros na responsabilidade extracontratual. A memória adota juros simples de 1% ao mês como parâmetro de cálculo.</li>
+  <li><b>Código Civil, arts. 389, 395, 402 e 403:</b> inadimplemento, mora e perdas e danos.</li></ul>
   ${opinion([simple,sum([double,-iofOffset]),damages],notes)}
   ${inventory}
   <h2>Memória de Cálculo Discriminada (Parcela por Parcela)</h2>
@@ -318,23 +317,17 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,
   <tbody>${sorted.map(([d,n,...vs])=>'<tr><td>'+date(d)+'</td><td>'+escape(n)+'</td>'+cells(vs)+'</tr>').join('')}
   <tr class="total"><td colspan="2">Total em reais</td>${cells(totals)}</tr></tbody></table>
   <small>Valores em reais. A repetição corresponde à parcela adicional. ${card ? 'A repetição equivale ao principal atualizado de cada linha.' : 'Juros de atualização e correção entram uma única vez, no principal.'} O traço indica valor indisponível ou não aplicável.</small>
-  ${difference ? `<h2>Composição da revisão condicional</h2>
-  ${reviewTables(estimate.details,line)}
-  <div class="basis closing">
-    <strong>Como calculamos a diferença de ${fmt(difference)}</strong><br>
-    A revisão ${escape(estimate.subject)} pode elevar a estimativa de ${fmt(total)} para ${fmt(final)}.
-    O valor base inclui o principal atualizado, a repetição e as perdas e danos${iofOffset ? ', com o IOF contado uma única vez' : ''}.<br>
-    ${fmt(final)} − ${fmt(total)} = <strong>${fmt(difference)}</strong>.<br>
-    Esse acréscimo depende da confirmação das revisões e já está incluído na projeção final.
-  </div>` : ''}
+  ${difference ? `<h2>Composição do cenário revisado</h2>
+  ${reviewTables(estimate.details,line)}` : ''}
   <section class="conclusion">
   <h2>Resumo Executivo e Conclusão</h2>
-  <p><b>1. Escopo da análise.</b> A auditoria examinou ${entries.length===1 ? 'um lançamento' : entries.length+' lançamentos'}${dates.length ? (dates[0]===dates.at(-1) ? ' em '+date(dates[0]) : ' no período de '+period) : ' sem data confirmada'}${description ? ', com destaque para <b>'+escape(description)+'</b>' : ''}. Para confirmar se houve cobrança indevida, é preciso confrontar os lançamentos com os contratos, as autorizações, os comprovantes de pagamento e os eventuais estornos.</p>
-  <p><b>2. Resultado da conferência financeira.</b> Os lançamentos somam ${fmt(totals[0])}${card ? ', com encargos de fatura de '+fmt(totals[1])+' e IOF de '+fmt(totals[2])+' contabilizados à parte' : ''}. ${Number.isFinite(interest) ? 'Os juros de atualização somam '+fmt(interest)+'.' : 'Os juros de atualização estão pendentes.'} ${Number.isFinite(correction) ? 'A correção monetária soma '+fmt(correction)+'.' : 'A correção monetária está pendente.'} Com os valores disponíveis, o principal chega a <b>${fmt(simple)}</b>.</p>
-  ${Number.isFinite(total) ? `<p>Ao principal somam-se ${fmt(extra)} de repetição do indébito e ${fmt(damages)} de perdas e danos sugeridos${iofOffset ? ', com dedução de '+fmt(iofOffset)+' para contar o IOF uma única vez' : ''}. ${difference ? 'A estimativa inicial de '+fmt(total)+' pode aumentar em '+fmt(difference)+' se a revisão '+escape(estimate.subject)+' for confirmada. A projeção condicional chega a' : 'A estimativa total chega a'} <b>${fmt(final)}</b> (${currencyWords(final)}). O valor depende da comprovação dos fatos e da análise jurídica.</p>` : '<p>A estimativa total permanece pendente até a conferência dos dados.</p>'}
-  <p><b>3. Identificação da base.</b> ${names.length ? (names.length===1 ? 'Rubrica analisada' : 'Rubricas analisadas')+' — '+escape(names.join(' · '))+'.' : 'Nenhuma rubrica identificada.'} A memória de cálculo discrimina os valores por lançamento para permitir a conferência documental e subsidiar eventual apuração judicial.</p>
+  <p><b>1. Escopo da análise.</b> A auditoria examinou ${entries.length===1 ? 'um lançamento' : entries.length+' lançamentos'}${dates.length ? (dates[0]===dates.at(-1) ? ' em '+date(dates[0]) : ' no período de '+period) : ' sem data confirmada'}${description ? ', com destaque para <b>'+escape(description)+'</b>' : ''}. O escopo da apuração é financeiro e documental.</p>
+  <p><b>2. Resultado da conferência financeira.</b> Os lançamentos em análise somam ${fmt(totals[0])}${card ? ', com encargos de fatura de '+fmt(totals[1])+' e IOF de '+fmt(totals[2])+' contabilizados à parte' : ''}. ${Number.isFinite(interest) ? 'Os juros de atualização somam '+fmt(interest)+'.' : 'Juros de atualização não apurados.'} ${Number.isFinite(correction) ? 'A correção monetária soma '+fmt(correction)+'.' : 'Correção monetária não apurada.'} O principal apurado totaliza <b>${fmt(simple)}</b>.</p>
+  ${difference && !estimate.details.gap ? `<p>A revisão de indébitos e juros compreende ${new Intl.ListFormat('pt-BR').format(estimate.details.groups.map(g=>escape(g.title.toLowerCase())+' ('+fmt(g.total)+')'))}.</p>` : ''}
+  ${Number.isFinite(total) ? `<p>Ao principal somam-se ${fmt(extra)} de repetição do indébito e ${fmt(damages)} a título de referência para perdas e danos${iofOffset ? ', com dedução de '+fmt(iofOffset)+' para contar o IOF uma única vez' : ''}. ${difference ? 'O cenário revisado soma a base de '+fmt(total)+' ao acréscimo líquido de '+fmt(difference)+', totalizando' : 'O total calculado corresponde a'} <b>${fmt(final)}</b> (${currencyWords(final)}).</p>` : '<p>Total não apurado por insuficiência de dados.</p>'}
+  <p><b>3. Identificação da base.</b> ${names.length ? (names.length===1 ? 'Rubrica analisada' : 'Rubricas analisadas')+' — '+escape(names.join(' · '))+'.' : 'Nenhuma rubrica identificada.'} A memória de cálculo discrimina os valores por lançamento.</p>
   </section>
-  ${estimate ? `<section class="closing"><h2>Valor final estimado</h2>
+  ${estimate ? `<section class="closing"><h2>${difference ? 'Total do cenário revisado' : 'Valor total apurado'}</h2>
     <p class="basis"><strong>${money(estimate.value)}</strong> · ${escape(estimate.description)}</p>
   </section>` : ""}
   </html>`;
@@ -404,15 +397,15 @@ export function cardSheet(audit, client='') {
   const value=difference ? projection : baseTotal;
   const subject=checks.length ? checks.join(', ').replace(/, ([^,]+)$/, ' e $1') : 'das antecipações';
   const estimate=Number.isFinite(value) ? {
-    value, difference, iofOffset, subject,
+    value, difference, iofOffset,
     details:difference ? reviewDetails(audit,best,update,difference) : null,
-    description:'O total já inclui o dano moral sugerido. '+(difference
-      ? 'A estimativa depende da confirmação '+subject+' e da análise jurídica.'
-      : 'A estimativa está sujeita à análise jurídica.')
+    description:difference
+      ? 'Premissa do cálculo ampliado — inclusão dos ajustes relativos à revisão '+subject+'.'
+      : 'Total composto pela restituição e pelo valor de referência para perdas e danos.'
   } : null;
-  const notes=[t.claim==null && 'Projeção parcial. O valor da causa depende da conciliação.',t.iof!=null && 'O IOF entra uma vez.', 'Encargos incluem juros, multa e mora da fatura.',
-    !a && 'IPCA pendente. A projeção não inclui correção monetária.', a?.lastMonth && 'IPCA até '+date(a.lastMonth)+'.',update && 'Até '+date(update.asOf)+': juros de 1% ao mês de '+money(update.estimatedInterest)+(a?', IPCA de '+money(a.monetaryAdjustment):'')+'.',
-    !update && t.simple>0 && 'Juros de atualização pendentes.',scenario.pending && scenario.pending+(scenario.pending===1 ? ' operação pendente.' : ' operações pendentes.')];
+  const notes=[t.claim==null && 'Apuração parcial. Valor da causa não consolidado.',t.iof!=null && 'O IOF entra uma vez.', 'Encargos incluem juros, multa e mora da fatura.',
+    !a && 'Correção pelo IPCA não incluída no cálculo.', a?.lastMonth && 'IPCA até '+date(a.lastMonth)+'.',update && 'Até '+date(update.asOf)+': juros de 1% ao mês de '+money(update.estimatedInterest)+(a?', IPCA de '+money(a.monetaryAdjustment):'')+'.',
+    !update && t.simple>0 && 'Juros de atualização não apurados.',scenario.pending && scenario.pending+(scenario.pending===1 ? ' operação pendente.' : ' operações pendentes.')];
   return sheet({client,card:true,inventory:feeInventory(audit),title:(audit.issuer || 'Cartão')+' • Revisão de cobranças',
     subtitle:(audit.invoiceCount ?? audit.invoices?.length ?? 0)+' faturas  •  '+rows.length+' lançamentos',
     values:[simpleTotal,doubleTotal,t.moralDamages,baseTotal],

@@ -13270,7 +13270,7 @@ html:not(.app-booting) .app-boot.charge-recovery-loading { visibility: visible; 
 .charge-completion-values > div { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: #0b2536; }
 .charge-completion-values dt { font-size: .75rem; line-height: 1.5; }
 .charge-completion-values dd { margin: 10px 0 0; font-size: 1.15rem; overflow-wrap: anywhere; }
-.charge-completion-values .charge-completion-total { grid-column: span 2; border-color: #347268; background: #10342f; }
+.charge-completion-values .charge-completion-total { grid-column: 1 / -1; border-color: #347268; background: #10342f; }
 .charge-completion-total dd { color: #8af4bb; }
 .charge-completion-document-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
 .charge-completion-document-copy { flex: 1 1 340px; min-width: 0; }

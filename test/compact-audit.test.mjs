@@ -36,7 +36,7 @@ test('o laudo isolado copia só o intervalo gravado pelo servidor',async()=>{
 
 test('parecer precede a memória, termina no item c e preserva o total no resumo',()=>{
   const html=statementSheet(buildCalculationReport({items:[{date:'2025-01-01',description:'Seguro Vida',amount:100,interest:1,correction:0.01}]}));
-  assert.match(html,/a\) Restituição[\s\S]+b\) Repetição[\s\S]+c\) R\$ 4\.400,00<\/strong> — Perdas e danos \/ dano emergente decorrentes de débitos não autorizados \(arts\. 186, 402, 403 e 927 do CC\)\.[\s\S]+Memória de Cálculo Discriminada/);
+  assert.match(html,/a\) Restituição[\s\S]+b\) Repetição[\s\S]+c\) R\$ 4\.400,00<\/strong> — Valor de referência para perdas e danos, distinto dos lançamentos bancários \(arts\. 186, 402, 403 e 927 do CC\)\.[\s\S]+Memória de Cálculo Discriminada/);
   assert.doesNotMatch(html,/d\) Totalização/);
   assert.match(html,/Total geral apurado em auditoria.*4\.601,01/);
   assert.doesNotMatch(html,/break-before:page/);
@@ -82,20 +82,22 @@ test('encerramento mostra somente a projeção final e as condições da revisã
   assert.match(summary,/-0,23[\s\S]+4\.995,08[\s\S]+10\.178,19/);
   assert.match(html,/43,30.*15,67.*391,67.*391,67/);
   const memory=html.split('Memória de Cálculo Discriminada')[1].split('Resumo Executivo')[0];
-  assert.match(memory,/A revisão das antecipações e dos parcelamentos/);
-  assert.match(memory,/10\.178,19 − R\$ 5\.183,11 = <strong>R\$ 4\.995,08/);
+  assert.doesNotMatch(html,/Como calculamos a diferença|Esse acréscimo depende/);
+  assert.ok(memory.includes('Origem do acréscimo líquido'));
+  assert.ok(html.includes('2. Resultado da conferência financeira.'));
   audit.adjustment.estimatedInterest=43.43;
   audit.adjustment.adjustedDouble=724.27;
   audit.adjustment.projected=5124.27;
   audit.adjustment.pendingMaximum={previous:5804.92,increase:4374.18,projection:10179.10};
-  assert.match(cardSheet(audit),/10\.179,10 − R\$ 5\.183,37 = <strong>R\$ 4\.995,73/);
   const revised=cardSheet(audit);
+  assert.doesNotMatch(revised,/O valor depende|análise jurídica|pode aumentar|se as revisões|requerer|confira|talvez|sugerid|hipótese da simulação/i);
+  assert.match(revised,/Premissa do cálculo ampliado/);
   const conclusion=revised.split('Resumo Executivo e Conclusão')[1];
-  assert.ok(conclusion.includes('5.183,37 pode aumentar em R$ 4.995,73'));
+  assert.ok(conclusion.includes('5.183,37 ao acréscimo líquido de R$ 4.995,73'));
   assert.ok(conclusion.includes('10.179,10</b> (dez mil cento e setenta e nove reais e dez centavos)'));
   assert.ok(conclusion.includes('dedução de R$ 0,23'));
   assert.match(revised,/segunda incidência[^<]*<\/td><td>R\$ -43,43/);
-  assert.match(revised,/IPCA · retirar[^<]*<\/td><td>R\$ -15,67/);
+  assert.match(revised,/IPCA · dedução[^<]*<\/td><td>R\$ -15,67/);
   assert.match(revised,/Quitação antecipada.*680,64/);
   assert.match(revised,/sem discriminação por contrato disponível.*4\.374,18/);
   assert.doesNotMatch(revised,/não conciliada/);
@@ -106,7 +108,7 @@ test('encerramento mostra somente a projeção final e as condições da revisã
   assert.match(detailed,/dedução já incluída.*-15,82/);
   assert.doesNotMatch(detailed,/não conciliada|sem discriminação/);
   const closing=html.split('<section class="closing">')[1].split('</section>')[0];
-  assert.match(closing,/Valor final estimado[\s\S]+10\.178,19[\s\S]+antecipações e dos parcelamentos/);
+  assert.match(closing,/Total do cenário revisado[\s\S]+10\.178,19[\s\S]+antecipações e dos parcelamentos/);
   assert.equal(closing.split('R$').length,2);
 });
 
@@ -124,6 +126,9 @@ test('concilia os três subtotais com a base, sem somar créditos ou indenizaç�
         ['2025-01',146.10,10.65,30.50,9.16]
       ].map(([month,nominal,correction,interest,counted])=>({month,nominal,doubled:2*nominal,correction,interest,counted}))}}};
   const html=cardSheet(audit);
+  const item=html.split('2. Resultado da conferência financeira.')[1].split('3. Identificação')[0];
+  assert.ok(item.includes('revisão de indébitos e juros'));
+  for (const value of ['43,30','1.394,56','965,03','2.635,49','4.995,08']) assert.ok(item.includes(value));
   const summary=html.split('Origem do acréscimo líquido')[1].split('</table>')[0];
   for (const amount of ['1.394,56','965,03','2.635,49','4.995,08']) assert.ok(summary.includes(amount));
   assert.match(html,/1.145,80.*2.291,60.*98,06.*263,77.*17,94.*2.635,49/);
@@ -142,7 +147,7 @@ test('PDF mostra todos os SCP por data e página, sem somar abatimentos pendente
   assert.ok(inventory.includes('SCP Completo<small>10/01/2023 a 10/01/2024</small></td><td>13</td><td>R$ 255,32'));
   assert.ok(inventory.includes('9 · R$ 177,36'));
   assert.ok(inventory.includes('4 · R$ 77,96'));
-  assert.equal(inventory.match(/Possível abatimento/g).length,4);
+  assert.equal(inventory.match(/Abatimento não conciliado/g).length,4);
   assert.ok(inventory.indexOf('10/01/2023')<inventory.indexOf('10/01/2024'));
   assert.ok(inventory.includes('<td>13</td><td class="ok">'));
 });

@@ -1681,3 +1681,14 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 - Codex em codex/inventario-scp. Base main com ajustes locais preservados. services/compact-audit.mjs e test/compact-audit.test.mjs. Separação de lançamentos incluídos e pendentes, períodos, páginas e subtotais. Sem alterar a fórmula.
 - 131 testes passaram, lista de categorias reconhecida e PDF conferido. Main local reiniciada na porta 3000 com chat HTTP 200. Sem push ou deploy. Relatórios antigos precisam ser gerados novamente.
 - Integração na main solicitada para os subtotais, resumo executivo, leitura Santander e levantamento por rubrica. 131 testes revalidados, PDF com 19 categorias conferido e chat local HTTP 200. Deploy não verificado.
+
+# Valor principal na conclusão
+- Codex em codex/principal-final. charge-analysis.js, styles.css, index.html e testes de conclusão e interface. A conclusão mostra apenas o principal, preservando a confirmação e os documentos. Cálculos e PDFs mantidos.
+- Main local na porta 3000 verificada, módulo e CSS iguais aos arquivos locais. 131 testes passaram. Sem push ou deploy. Conferência feita com dados fictícios, sem contratação.
+
+# Item 2 do resumo executivo
+- Codex em codex/resumo-indebitos. services/compact-audit.mjs e test/compact-audit.test.mjs. Removido o quadro explicativo duplicado. Revisão de indébitos e juros no item 2, com subtotais conciliados e cálculos preservados.
+- 131 testes passaram. PDF simulado conferido, main local na porta 3000 HTTP 200. Sem push ou deploy.
+- Restaurado o título Resultado da conferência financeira, com a revisão de indébitos e juros no texto. Prévia e 131 testes conferidos.
+- Codex em codex/resumo-indebitos. Redação técnica do laudo compacto e testes atualizados, mantidas premissas e cálculos. PDF simulado conferido, 131 testes passaram, main local HTTP 200. Sem push ou deploy. Próximo passo é revisar a prévia.
+- Integração solicitada na main para a conclusão com valor principal e a revisão do laudo. 131 testes aprovados e HTTP 200 na porta 3000. Conferir o envio no GitHub. Deploy não verificado.

@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildChargeCompletionMarkup} from '../charge-analysis.js';
 const id = '00000000-0000-4000-8000-000000000001';
-test('completion shows the saved amounts, partial coverage and original private PDF without new generation', () => {
+test('conclusão do extrato mostra apenas o principal e preserva o PDF privado', () => {
   const html = buildChargeCompletionMarkup({ id, analysisSummary: {
     documentCount: 2, disputedCount: 3, totalDisputed: 150, documentaryCoverage: 'partial',
     values: { updatedPrincipal: 180, doubleWithAdjustments: 330, damagesAmount: 0, estimatedClaimValue: 510 },
   } });
   assert.match(html, /Sua solicitação está completa/);
   assert.match(html, /O advogado responsável/);
-  assert.match(html, /Resumo da análise/);
-  assert.match(html, /Apuração parcial/);
-  assert.match(html, /R\$\s*150,00/); assert.match(html, /R\$\s*510,00/); assert.match(html, /R\$\s*0,00/);
+  assert.match(html, /Valor principal<\/dt><dd>R\$\s*180,00/);
+  assert.equal(html.split('R$').length,2);
+  assert.doesNotMatch(html,/Resumo da análise|danos|indenização/i);
   assert.match(html, new RegExp('<iframe[^>]+src="/api/jec/petitions/' + id + '/pdf"'));
   assert.match(html, /download=1/); assert.match(html, /target="_blank" rel="noopener noreferrer"/);
   assert.match(html, /não é um protocolo judicial/);
@@ -20,7 +20,7 @@ test('completion shows the saved amounts, partial coverage and original private 
 });
 test('old jobs retain the PDF link without inventing a monetary summary; invalid identifiers never become URLs', () => {
   const legacy = buildChargeCompletionMarkup({ id });
-  assert.match(legacy, /detalhes desta solicitação/); assert.match(legacy, /<iframe/); assert.doesNotMatch(legacy, /R\$/);
+  assert.doesNotMatch(legacy, /Valor principal/); assert.match(legacy, /<iframe/); assert.doesNotMatch(legacy, /R\$/);
   const unsafe = buildChargeCompletionMarkup({ id: '<img src=x onerror=alert(1)>' });
   assert.doesNotMatch(unsafe, /<img|<iframe|href=/); assert.match(unsafe, /&lt;img/);
 });
@@ -36,7 +36,7 @@ test('owner PDF route only reads persisted bytes, authenticates the session and 
   assert.doesNotMatch(route, /createJecPetitionPdf|generateFromCaseData|\.submit\(/);
 });
 
-test('cartão separa máximo condicional, juros e total nominal sem somar duas vezes', async () => {
+test('cartão exibe só o principal com a atualização disponível', async () => {
   const {cardSummary} = await import('../services/card-petition.mjs');
   const {cardInterestOnly} = await import('../services/card-adjustment.mjs');
   const audit = {automatic:true, invoices:[{month:'2025-01'}], operations:[],
@@ -50,26 +50,31 @@ test('cartão separa máximo condicional, juros e total nominal sem somar duas v
   assert.equal(summary.simulation.projection,7200);
   assert.equal(summary.values.claim,4600);
   const html = buildChargeCompletionMarkup({id,analysisSummary:summary},true);
-  assert.match(html,/7\.200,00/);
-  assert.match(html,/IPCA pendente/);
+  assert.ok(html.includes(summary.interestOnly.adjustedDouble.toLocaleString('pt-BR',{minimumFractionDigits:2})));
+  assert.equal(html.split('R$').length,2);
   audit.adjustment = {...partial, monetaryAdjustment:2, adjustedDouble:203.02, projected:4603.02};
   const full = buildChargeCompletionMarkup({id,analysisSummary:cardSummary(audit)},true);
-  assert.match(full,/4\.603,02/);
-  assert.doesNotMatch(full,/IPCA pendente/);
+  assert.ok(full.includes('203,02'));
+  assert.equal(full.split('R$').length,2);
 });
 
-test('conclusão destaca a projeção salva antes da base, sem somar os cenários', () => {
+test('conclusão oculta projeções e danos morais e aceita o principal nominal como alternativa', () => {
+  const check = (html,amount) => {
+    assert.ok(html.includes('Valor principal'));
+    assert.ok(html.includes(amount));
+    assert.equal(html.split('R$').length,2);
+    assert.doesNotMatch(html,/Resumo da análise|dano moral|danos morais|Projeção condicional|cenário|IPCA/i);
+  };
   const summary = {
     adjustment: {projected:5124.14, adjustedDouble:724.14, monetaryAdjustment:15.67, estimatedInterest:43.30},
     simulation: {tier:{id:'itau-cobrancas-faixa-2'}, projection:10178.19, moral:4400,
       pending:true, advances:true, credits:true, indexed:true}
   };
   const render = () => buildChargeCompletionMarkup({id, analysisSummary:summary}, true);
-  const html = render();
-  assert.match(html,/charge-completion-total"><dt>Projeção condicional da prévia<\/dt><dd>[^<]*10\.178,19/);
-  assert.equal(html.split('10.178,19').length, 2);
-  assert.match(html,/10\.178,19.*parcelamentos.*quitações antecipadas.*origem dos créditos.*5\.124,14/s);
-  assert.equal(html.split('charge-completion-total').length, 2);
-  delete summary.simulation;
-  assert.match(render(),/charge-completion-total"><dt>Pedido base[^<]*<\/dt><dd>[^<]*5\.124,14/);
+  check(render(),'724,14');
+  delete summary.adjustment;
+  summary.values = {double:665.17,claim:5065.17,moralDamages:4400};
+  check(render(),'665,17');
+  delete summary.values.double;
+  assert.doesNotMatch(render(),/Valor principal|R\$/);
 });
