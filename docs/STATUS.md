@@ -1638,3 +1638,9 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 
 # Projeção na conclusão de cartões
 - Codex em codex/resumo-projecao. charge-analysis.js, index.html e test/charge-completion.test.mjs. Projeção condicional salva destacada antes do pedido base, sem alterar cálculos. Main local na 3000, HTTP 200, conferência visual com resumo simulado, 105 testes aprovados e git diff --check. Push na main solicitado. Deploy e fluxo autenticado pendentes de verificação.
+
+# Texto do parecer técnico
+- Codex em codex/texto-base. services/compact-audit.mjs e test/compact-audit.test.mjs. Bloco de fundamentação substituído sem alterar cálculos. 41 testes aprovados. Main local na porta 3000, HTTP 200. Sem push ou deploy. Pendente validar PDF autenticado.
+- Codex na mesma branch e arquivos. Seção final com uma projeção e condições de revisão. 42 testes passaram, main local na 3000 HTTP 200. Sem push ou deploy. Pendente verificar PDF autenticado.
+- Codex na mesma branch e arquivos. Repetição do principal atualizado no PDF de cartões, IOF único e diferença até a projeção. Juros preservados. 112 testes aprovados, PDF simulado conferido e main local na 3000 HTTP 200. Sem push ou deploy. Pendente conferir faturas reais.
+- Push das três alterações do relatório na main solicitado. 112 testes revalidados e git diff --check aprovado. Deploy pendente de verificação.

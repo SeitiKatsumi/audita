@@ -33,31 +33,31 @@ function currencyWords(value) {
   ].filter(Boolean).join(' e ');
 }
 
-function opinion([simple,double,damages,total], notes) {
+function opinion([simple,double,damages,total], notes, conditional) {
   const amount = v => {
     const text=Number.isFinite(v) ? currencyWords(v) : '';
     return '<strong>'+money(v)+'</strong>'+(text ? ' ('+text+')' : '');
   };
-  const basis = damages === 4400
-    ? 'O modelo de referência informa 108 processos, 77 com valores indenizatórios expressos e 67 com dano moral quantificado. As médias informadas são R$ 4.402,83 para perdas e danos e R$ 4.440,30 para dano moral. A amostra não foi verificada nesta análise.'
-    : 'O valor foi informado para esta simulação e depende da avaliação das circunstâncias do caso.';
   return `<section class="opinion">
     <h2>Parecer Técnico e Minuta de Pedidos para Petição Inicial</h2>
     <ul>
       <li><strong>a) Restituição do principal atualizado:</strong> caso não seja acolhida a devolução em dobro, requerer a restituição simples dos pagamentos indevidos comprovados, no valor estimado de ${amount(simple)}. ${escape(notes)}</li>
       <li><strong>b) Repetição do indébito em dobro:</strong> requerer, como pedido principal, a devolução de ${amount(double)}, se comprovados os pagamentos indevidos e atendidos os requisitos do <a href="https://planalto.gov.br/ccivil_03/leis/l8078compilado.htm#art42">art. 42, parágrafo único, do CDC</a>, ressalvado o engano justificável.</li>
       <li><strong>c) Perdas e danos / Danos morais:</strong> se demonstrado o dano, requerer indenização estimada em ${amount(damages)}, sujeita à avaliação do caso concreto.
-      <div class="basis"><strong>Fundamentação do valor-base:</strong> ${basis} Adota-se <strong>${money(damages)}</strong> como referência, sem garantia de recebimento.</div></li>
-      <li><strong>d) Totalização do pedido:</strong> ${Number.isFinite(total) ? 'o pedido em dobro (b) e o dano moral sugerido (c) totalizam '+amount(total)+'.' : 'total pendente de apuração.'} O valor simples (a) é subsidiário e não integra essa soma.</li>
+      <div class="basis"><strong>Perdas e Danos / Dano Emergente decorrentes de débitos não autorizados</strong></div></li>
+      <li><strong>d) Totalização do pedido${conditional ? " base, sem as revisões pendentes" : ""}:</strong> ${Number.isFinite(total) ? 'o pedido em dobro (b) e o dano moral sugerido (c) totalizam '+amount(total)+'.' : 'total pendente de apuração.'} O valor simples (a) é subsidiário e não integra essa soma.</li>
     </ul>
   </section>`;
 }
 
-function sheet({title,subtitle,client,values,notes,headers,rows,totals,alternatives=[],card=false}) {
+function sheet({title,subtitle,client,values,notes,headers,rows,totals,estimate,card=false}) {
   const [simple,double,damages,total]=values;
   const extra=Number.isFinite(double) && Number.isFinite(simple) ? sum([double,-simple]) : null;
-  const amounts=[simple,extra,damages,total];
-  const labels=['1. Principal atualizado','2. Repetição do indébito','3. Perdas e danos','Soma total (1+2+3)'];
+  const iofOffset=card ? estimate?.iofOffset ?? 0 : 0;
+  const difference=estimate?.difference ?? 0;
+  const final=estimate?.value ?? total;
+  const amounts=[simple,extra,damages,final];
+  const labels=['1. Principal atualizado','2. Repetição do indébito','3. Perdas e danos',card ? (difference ? 'Projeção condicional' : 'Total estimado') : 'Soma total (1+2+3)'];
   const sorted=[...rows].sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
   const entries=sorted.filter(r=>Number.isFinite(r[2]));
   const names=[...new Set(entries.map(r=>r[1]))];
@@ -78,7 +78,8 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,alternati
     const actual = sorted.reduce((n,row)=>n+cents(row[column+2] ?? 0),0);
     if (!Number.isSafeInteger(actual) || actual !== cents(expected)) throw new Error('audit_column_mismatch');
   }
-  if (Number.isFinite(total) && (cents(simple)+cents(extra)+cents(damages)!==cents(total) ||
+  if (Number.isFinite(total) && (cents(simple)+cents(extra)+cents(damages)-cents(iofOffset)!==cents(total) ||
+      cents(total)+cents(difference)!==cents(final) ||
       cents(simple)!==cents(totals.at(-2)) || cents(double)!==cents(totals.at(-1)))) {
     throw new Error('audit_total_mismatch');
   }
@@ -144,25 +145,30 @@ function sheet({title,subtitle,client,values,notes,headers,rows,totals,alternati
   ${line('(+) Principal atualizado — '+(names.length===1?names[0]:'cobranças consideradas'),simple)}
   ${line('(+) Repetição do indébito — parcela adicional do pedido em dobro',extra)}
   ${line('(+) Perdas e danos / Danos morais sugeridos',damages)}
-  <tr class="total"><td>(=) Total geral apurado em auditoria</td><td>${fmt(total)}</td></tr></tbody></table>
+  ${iofOffset ? line('Desconto do IOF já incluído no principal',-iofOffset) : ''}
+  ${difference ? line('(+) Diferença até a projeção condicional após revisão',difference) : ''}
+  <tr class="total"><td>(=) ${difference ? 'Total estimado se as revisões forem confirmadas' : 'Total geral apurado em auditoria'}</td><td>${fmt(final)}</td></tr></tbody></table>
+  ${difference ? '<small>'+escape(estimate.description)+'</small>' : ''}
   <h2>Fundamentação Legal e Normativa</h2>
   <ul>${card?'<li><b>Lei nº 14.690/2023:</b> verificar os limites dos encargos de crédito rotativo e parcelamento de fatura nas operações abrangidas.</li>':''}
   <li><b>CDC, art. 42, parágrafo único:</b> a devolução em dobro depende do pagamento indevido e ressalva o engano justificável.</li>
   <li><b>Súmulas 43 e 54 do STJ:</b> a primeira trata da correção desde o prejuízo efetivo em dívida por ato ilícito. A segunda trata do início dos juros na responsabilidade extracontratual. A taxa de 1% ao mês é uma hipótese da simulação.</li>
   <li><b>Código Civil, arts. 389, 395, 402 e 403:</b> verificar o inadimplemento, a mora e os prejuízos demonstrados no caso concreto.</li></ul>
-  ${opinion(values,notes)}
+  ${opinion([simple,sum([double,-iofOffset]),damages,total],notes,difference)}
   <h2>Memória de Cálculo Discriminada (Parcela por Parcela)</h2>
   <table class="memory">
 <thead><tr><th>Data</th><th>Cobrança analisada</th>${headers.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
   <tbody>${sorted.map(([d,n,...vs])=>'<tr><td>'+date(d)+'</td><td>'+escape(n)+'</td>'+cells(vs)+'</tr>').join('')}
   <tr class="total"><td colspan="2">Total em reais</td>${cells(totals)}</tr></tbody></table>
-  <small>Valores em reais. A repetição corresponde à parcela adicional. Juros de atualização e correção entram uma única vez, no principal. O traço indica valor indisponível ou não aplicável.</small>
+  <small>Valores em reais. A repetição corresponde à parcela adicional. ${card ? 'A repetição equivale ao principal atualizado de cada linha.' : 'Juros de atualização e correção entram uma única vez, no principal.'} O traço indica valor indisponível ou não aplicável.</small>
   <h2>Resumo Executivo e Conclusão</h2>
   <p><b>1. Escopo da análise.</b> Foram considerados ${entries.length} lançamentos no período de ${period}. A inclusão no cálculo não comprova, por si só, que a cobrança foi indevida. Confira contratos, pagamentos e estornos.</p>
   <p><b>2. Resultado da conferência financeira.</b> O valor original soma ${fmt(totals[0])}.${card?' Encargos da fatura: '+fmt(totals[1])+'. IOF: '+fmt(totals[2])+'.':''} Juros de atualização: ${fmt(interest)}. Correção monetária: ${fmt(correction)}. O principal apurado é de <b>${fmt(simple)}</b>.</p>
   <p style="overflow-wrap:anywhere"><b>3. Identificação da base.</b> ${escape(names.join(' · ')||title)}.</p>
-  <p>Com a parcela adicional de ${fmt(extra)} e os danos morais sugeridos de ${fmt(damages)}, o total estimado é de <b>${fmt(total)}</b>, sujeito à revisão jurídica.</p>
-  ${alternatives.length?'<section class="closing"><h2>Cenários Alternativos</h2><table class="summary"><tbody>'+alternatives.map(([l,v])=>line(l,v)).join('')+'</tbody></table><small>Os cenários incluem o dano moral sugerido. Não some os valores entre si.</small></section>':''}
+  ${difference ? '<p>A memória acima detalha a base. O total final depende da revisão indicada no resumo.</p>' : `<p>Com a parcela adicional de ${fmt(extra)} e os danos morais sugeridos de ${fmt(damages)}, o total estimado é de <b>${fmt(total)}</b>, sujeito à revisão jurídica.</p>`}
+  ${estimate ? `<section class="closing"><h2>Valor final estimado</h2>
+    <p class="basis"><strong>${money(estimate.value)}</strong> · ${escape(estimate.description)}</p>
+  </section>` : ""}
   </html>`;
 }
 
@@ -189,48 +195,58 @@ export function cardSheet(audit, client='') {
   const rows=fees.filter(f=>f.included).map(f=>{
     const charges=sum([f.interest,f.fine,f.late]);
     const simple=sum([f.amount,charges,f.iof]);
-    return [f.date,f.label,f.amount,charges,f.iof,simple,sum([simple,simple,t.iof==null ? 0 : -(f.iof ?? 0)])];
+    return [f.date,f.label,f.amount,charges,f.iof,simple];
   });
   for(const op of operations.filter(o=>o.excess>0 && !o.pending)) {
-    rows.push([op.date || op.month,op.type==='revolving'?'Excesso no rotativo':'Excesso no parcelamento',op.excess,0,0,op.excess,2*op.excess]);
+    rows.push([op.date || op.month,op.type==='revolving'?'Excesso no rotativo':'Excesso no parcelamento',op.excess,0,0,op.excess]);
   }
   const update=a || cardInterestOnly(audit, undefined, true);
   const simpleTotal=update ? sum([t.simple,update.estimatedInterest,update.monetaryAdjustment]) : t.simple;
-  const doubleTotal=update?.adjustedDouble ?? t.double;
+  const doubleTotal=sum([simpleTotal,simpleTotal]);
   // As tarifas são atualizadas no lançamento. As diferenças e encargos têm vencimento próprio.
   const detail=update?.items || [];
   const feeCount=fees.filter(f=>f.included).length;
-  const lines=rows.map(([d,name,base,charges,iof,simple,principal],i)=>{
+  const lines=rows.map(([d,name,base,charges,iof,simple],i)=>{
     const item=i<feeCount ? detail[i] : null;
     const delta=sum([item?.interest,item?.correction]);
     return [d,name,base,charges,iof,item?.interest,a ? item?.correction : null,
-      sum([simple,delta]),sum([principal,delta])];
+      sum([simple,delta]),sum([simple,delta,simple,delta])];
   });
   for(const item of detail.slice(feeCount)){
     const delta=sum([item.interest,item.correction]);
-    lines.push([item.date,'Atualização: '+item.label,null,null,null,item.interest,a ? item.correction : null,delta,delta]);
+    lines.push([item.date,'Atualização: '+item.label,null,null,null,item.interest,a ? item.correction : null,delta,sum([delta,delta])]);
   }
   if(update && !detail.length){
     const delta=sum([update.estimatedInterest,update.monetaryAdjustment]);
-    lines.push([update.asOf,'Atualização consolidada',null,null,null,update.estimatedInterest,update.monetaryAdjustment,delta,delta]);
+    lines.push([update.asOf,'Atualização consolidada',null,null,null,update.estimatedInterest,update.monetaryAdjustment,delta,sum([delta,delta])]);
   }
-  const alternatives=[];
   const scenario=cardScenarios(audit);
   const nominal=t.projectedClaim ?? t.claim;
-  if(update && Number.isFinite(nominal)) alternatives.push(['Pedido base antes da atualização',nominal]);
+
   const best=cardSimulation(audit,true);
-  if(scenario.additional>0 && (!a || scenario.indexed)) alternatives.push(['Com revisão das antecipações',scenario.projection]);
-  if(best && !alternatives.some(([,v])=>v===best.projection)) {
-    const checks=[best.advances && 'antecipações',best.credits && 'créditos sem vínculo confirmado',best.pending && 'parcelamentos'].filter(Boolean);
-    alternatives.push(['Com revisão de '+checks.join(', '),best.projection]);
-  }
+  const checks=[best?.advances && 'das antecipações',best?.credits && 'dos créditos sem vínculo confirmado',
+    best?.pending && 'dos parcelamentos'].filter(Boolean);
+  const review=Boolean(best) || (scenario.additional>0 && (!a || scenario.indexed));
+  // A projeção já inclui a base. Exibir só a diferença, sem acumular cenários.
+  const iofOffset=t.iof ?? 0;
+  const baseTotal=Number.isFinite(nominal) && Number.isFinite(t.moralDamages)
+    ? sum([doubleTotal,-iofOffset,t.moralDamages]) : null;
+  const projection=best?.projection ?? (review ? scenario.projection : null);
+  const difference=Number.isFinite(baseTotal) && projection>baseTotal ? sum([projection,-baseTotal]) : 0;
+  const value=difference ? projection : baseTotal;
+  const subject=checks.length ? checks.join(', ').replace(/, ([^,]+)$/, ' e $1') : 'das antecipações';
+  const estimate=Number.isFinite(value) ? {
+    value, difference, iofOffset,
+    description:'O total já inclui o dano moral sugerido. '+(difference
+      ? 'A estimativa depende da confirmação '+subject+' e da análise jurídica.'
+      : 'A estimativa está sujeita à análise jurídica.')
+  } : null;
   const notes=[t.claim==null && 'Projeção parcial. O valor da causa depende da conciliação.',t.iof!=null && 'O IOF entra uma vez.', 'Encargos incluem juros, multa e mora da fatura.',
     !a && 'IPCA pendente. A projeção não inclui correção monetária.', a?.lastMonth && 'IPCA até '+date(a.lastMonth)+'.',update && 'Até '+date(update.asOf)+': juros de 1% ao mês de '+money(update.estimatedInterest)+(a?', IPCA de '+money(a.monetaryAdjustment):'')+'.',
     !update && t.simple>0 && 'Juros de atualização pendentes.',scenario.pending && scenario.pending+(scenario.pending===1 ? ' operação pendente.' : ' operações pendentes.')];
   return sheet({client,card:true,title:(audit.issuer || 'Cartão')+' • Revisão de cobranças',
     subtitle:(audit.invoiceCount ?? audit.invoices?.length ?? 0)+' faturas  •  '+rows.length+' lançamentos',
-    values:[update ? sum([t.simple,update.estimatedInterest,update.monetaryAdjustment]) : t.simple,
-      update?.adjustedDouble ?? t.double,t.moralDamages,update?.projected ?? nominal],
+    values:[simpleTotal,doubleTotal,t.moralDamages,baseTotal],
     notes:notes.filter(Boolean).join(' '),headers:['Valor orig.','Encargos','IOF','Juros (1%/mês)','Corr. mon.','Principal atu.','Repetição'],rows:lines,
-    totals:[sum(rows.map(r=>r[2])),sum(rows.map(r=>r[3])),sum(rows.map(r=>r[4])),update?.estimatedInterest,a?.monetaryAdjustment,simpleTotal,doubleTotal],alternatives});
+    totals:[sum(rows.map(r=>r[2])),sum(rows.map(r=>r[3])),sum(rows.map(r=>r[4])),update?.estimatedInterest,a?.monetaryAdjustment,simpleTotal,doubleTotal],estimate});
 }
