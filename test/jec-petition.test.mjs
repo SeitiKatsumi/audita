@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dfCourtField, dfCourtOptions } from "../assets/jec-df.js";
+import { dfCourtField, dfCourtOptions, dfForumName } from "../assets/jec-df.js";
 import { itauCardPetitionText } from "../services/jec-petition-itau-final.mjs";
 import { buildJecPetitionHtml } from "../services/jec-petition-pdf.service.mjs";
 
@@ -204,6 +204,7 @@ test("DF resolves the judicial district for both PDF models", () => {
       prepared.draft,
       /^EXCELENTÍSSIMO\(A\) SENHOR\(A\) DOUTOR\(A\) JUIZ\(A\) DE DIREITO DO ___º JUIZADO ESPECIAL CÍVEL DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ÁGUAS CLARAS DO TRIBUNAL DE JUSTIÇA DO DISTRITO FEDERAL E DOS TERRITÓRIOS/,
     );
+    assert.match(buildJecPetitionHtml(prepared), /class="court-address">[^<]+<br>Fórum Des\. Helládio Toledo Monteiro<\/p>/);
     assert.doesNotMatch(prepared.draft, /JUIZADO ESPECIAL CÍVEL DA COMARCA DE BRASÍLIA\/DF/);
   }
   assert.equal(model1.template.sourceModel, 1);
@@ -220,6 +221,7 @@ test("DF preserves the residential district and validates the court before gener
       const item = prepare(district, "Rua de Teste", "Paranoá", contractMode);
       assert.equal(item.ready, true);
       assert.equal(item.claimant.district, district);
+      assert.match(item.draft.split("\n")[1], /Fórum Des\. José Júlio Leal Fagundes/);
       assert.equal(item.claimant.judicialDistrict, "Brasília");
       assert.match(buildJecPetitionHtml(item), /CIRCUNSCRIÇÃO JUDICIÁRIA DE BRASÍLIA/);
     }
@@ -246,6 +248,11 @@ test("TJDFT localities and shared sectors use the official address rules", () =>
     ["Santa Maria", "", "Santa Maria"], ["sao sebastiao", "", "São Sebastião"],
     ["Itapoa", "", "Itapoã"], ["Brazlândia", "", "Brazlândia"], ["Gama", "", "Gama"],
   ]) assert.deepEqual(dfCourtOptions({ district, street }), [expected], district + " " + street);
+  const courts = dfCourtOptions({district:"Brasília",city:"Brasília"});
+  assert.equal(courts.length,17);
+  assert.equal(new Set(courts.map(dfForumName)).size,17);
+  for (const court of courts) assert.match(dfForumName(court),/^Fórum Des/);
+  assert.equal(dfForumName("texto livre"),"");
   assert.deepEqual(dfCourtOptions({ district: "SIA" }), ["Brasília", "Guará"]);
   assert.equal(dfCourtOptions({ district: "Desconhecido", city: "Brasília" }).length, 17);
   assert.match(dfCourtField({ uf: "DF", district: "Areal" }), /Selecione após conferir no TJDFT/);
@@ -702,7 +709,7 @@ test("JEC browser is disabled by default while PDF and manual filing stay availa
   assert.match(source, /O envio assistido esta temporariamente desativado/);
 });
 
-test("petição Itaú de 18/12 adapta honorários, prova e urgência à contratação", () => {
+test("petição Itaú de 20/12 adapta honorários, prova e urgência à contratação", () => {
   const withCounsel = (mode, answers) => prepareJecPetition({
     contractMode: mode,
     claimant: completeClaimant,
@@ -713,12 +720,13 @@ test("petição Itaú de 18/12 adapta honorários, prova e urgência à contrata
   assert.match(success.draft, /BANCO ITAUCARD S\.A\.[\s\S]+ITAÚ UNIBANCO S\.A\./);
   assert.match(success.draft, /I\.II\. DA DISPENSA DA AUDIÊNCIA/);
   assert.match(success.draft, /IV\. DA TUTELA DE URGÊNCIA/);
-  assert.match(success.draft, /p\) que, depositada.*70%.*30%/);
+  assert.match(success.draft, /m\) que, depositada.*levantamento integral.*conta do advogado/);
+  assert.equal(buildJecPetitionHtml(success).match(/<figure>/g)?.length, 3);
   assert.match(success.draft, /Imagem 3: cláusulas 4 e 4\.4/);
   assert.match(success.draft, /ABC123/);
   assert.match(success.draft, /Rua de Teste, 100/);
   assert.equal(success.template.sourceModel, 1);
-  assert.equal(success.template.revision, "2026-12-18");
+  assert.equal(success.template.revision, "2026-12-20");
   assert.match(success.draft, /Dá-se à causa o valor de R\$ 5\.079,80/);
   assert.doesNotMatch(success.draft, /Jus Postulandi|__AUDITA|«|PENDENTE:|\(mês|Brasília\/DF|complemento que a exibição/);
 
@@ -746,10 +754,11 @@ test("levantamento Itaú usa os dados do beneficiário em separado e rejeita con
   assert.match(data.draft, /Escritório Exemplo, banco Banco de Testes, agência 0055, conta corrente n.º 00233-4, chave Pix teste@example.test/);
   assert.match(data.draft, /Advogado Teste, OAB\/SP n.º 12345/);
   assert.match(data.draft, /agência 9876/);
-  assert.match(data.draft, /reparação, na forma simples, do IOF/);
-  assert.match(data.draft, /devolve-se o maior dos dois excessos/);
-  assert.match(data.draft, /j\) a condenação solidária.*valor original da dívida/);
-  assert.match(data.draft, /k\) a revisão dos juros remuneratórios/);
+  assert.match(data.draft, /III\.VII\. DAS PERDAS E DANOS E DO DANO EMERGENTE/);
+  assert.match(data.draft, /III\.IX\. DA CORREÇÃO MONETÁRIA E DOS JUROS DE MORA/);
+  assert.match(data.draft, /V\. DO PAGAMENTO DA CONDENAÇÃO E DO LEVANTAMENTO PELO ADVOGADO/);
+  assert.doesNotMatch(data.draft, /a revisão dos juros remuneratórios|70%|30%|\{\{/);
+  assert.equal(data.template.sourceFile, "PETICAO ITAU FINALIZADA (20.12) (1).pdf");
   assert.doesNotMatch(data.draft, /\(período\)|\(número\)|\(quantidade\)|\(chave\)|\(CPF\)|não existe contrato de seguro/i);
   for (const [key, value] of [["payoutBank","<div>"],["payoutBank","X".repeat(121)],["payoutAgency",""],["payoutAccount","X-"],
     ["payoutPix","a\nb"],["payoutType","inválido"],["payoutAgency",{}]]) {
@@ -763,7 +772,7 @@ test("levantamento Itaú usa os dados do beneficiário em separado e rejeita con
   assert.match(later.draft, /dados bancários a informar nos autos/);
 });
 
-test("minuta do cartão Itaú aplica a petição de 18/12 sem criar seguro ou juros desconhecidos", () => {
+test("minuta do cartão Itaú aplica a petição de 20/12 sem criar seguro ou juros desconhecidos", () => {
   const s = { invoiceCount: 2, disputedCount: 1, feeMonths: ["2026-02"], feeLabels: ["Tarifa emergencial"],
     period: "01/2026 a 02/2026", pendingCount: 0, missingMonths: [], values: { claim: 4410, fees: 5, moralDamages:4400, undisputed:21.45 }};
   const text = itauCardPetitionText({...completeClaimant, analysisSummary:s});

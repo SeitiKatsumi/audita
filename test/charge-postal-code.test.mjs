@@ -6,8 +6,8 @@ function setup(fetcher){
  for(const name of ['street','district','city','uf','postalCode','addressNumber','addressComplement'])elements[name]={name,value:'',maxLength:160};
  const form={id:'chargeRecoveryForm',isConnected:true,elements,querySelector:()=>status};
  elements.postalCode.form=form;
- bindRecoveryPostalCode({addEventListener:(type,fn)=>handlers[type]=fn},fetcher);
- return {elements,status,form,run:(cep,type='input')=>{elements.postalCode.value=cep;return handlers[type]({target:elements.postalCode});}};
+ const complete=bindRecoveryPostalCode({addEventListener:(type,fn)=>handlers[type]=fn},fetcher);
+ return {elements,status,form,complete,run:(cep,type='input')=>{elements.postalCode.value=cep;return handlers[type]({target:elements.postalCode});}};
 }
 const address={logradouro:'Rua Exemplo',bairro:'Centro',localidade:'São Paulo',uf:'SP'};
 const response=data=>({ok:true,json:async()=>data});
@@ -35,4 +35,31 @@ test('not found and network errors leave manual entry available and allow retry'
 test('detached forms are not updated and generic CEP leaves missing fields editable',async()=>{
  let finish;const s=setup(()=>new Promise(resolve=>finish=resolve));const p=s.run('01001000');s.form.isConnected=false;finish(response(address));await p;assert.equal(s.elements.city.value,'');
  const generic=setup(async()=>response({...address,logradouro:'',bairro:''}));await generic.run('01001000');assert.equal(generic.elements.street.value,'');assert.equal(generic.elements.city.value,'São Paulo');
+});
+
+test('CEP do DF indica o fórum, troca o destino e pede confirmação nos trechos divididos',async()=>{
+ const data = {localidade:'Brasília',uf:'DF',bairro:'Colônia Agrícola Vicente Pires',logradouro:'Rua 01'};
+ const s=setup(async()=>response(data));
+ await s.run('72000-001');
+ assert.match(s.status.outerHTML,/Fórum Desa\. Maria Thereza de Andrade Braga Haynes/);
+ data.logradouro='Rua 10';
+ await s.run('72000-002');
+ assert.match(s.status.outerHTML,/Fórum Des\. Helládio Toledo Monteiro/);
+ data.bairro='Areal';data.logradouro='QS 7';
+ await s.run('72000-003');
+ assert.match(s.status.outerHTML,/Selecione após conferir/);
+ assert.doesNotMatch(s.status.outerHTML,/Fórum Des/);
+ data.uf='SP';data.localidade='São Paulo';data.bairro='Centro';
+ await s.run('01001-000');
+ assert.doesNotMatch(s.status.outerHTML,/Fórum|<select/);
+});
+
+test('CEP do comprovante completa o bairro sem trocar o logradouro lido',async()=>{
+ const s=setup(async()=>response({localidade:'Brasília',uf:'DF',bairro:'Vicente Pires',logradouro:'Rua 05'}));
+ s.elements.street.value='Rua 1';
+ s.elements.postalCode.value='72000-004';
+ await s.complete(s.form);
+ assert.equal(s.elements.street.value,'Rua 1');
+ assert.equal(s.elements.district.value,'Vicente Pires');
+ assert.match(s.status.outerHTML,/Fórum Desa\. Maria Thereza/);
 });

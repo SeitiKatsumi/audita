@@ -1,5 +1,5 @@
 import { buildItauContractPreviewHtml } from "./itau-contract-preview.mjs";
-import { resolveItauContract, SUCCESS_CONTRACT_VERSION } from "./itau-contract-text.mjs";
+import { resolveItauContract, hasOfficeTerms, SUCCESS_CONTRACT_VERSION } from "./itau-contract-text.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -136,8 +136,9 @@ function formatPowerOfAttorneyStampDate(value) {
       }).format(date);
 }
 
-export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {}, legalProvider } = {}) {
-  const provider = !acceptance.accepted || acceptance.version === SUCCESS_CONTRACT_VERSION ? legalProvider : null;
+export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {}, legalProvider, contract } = {}) {
+  const current = acceptance.accepted ? acceptance.version === SUCCESS_CONTRACT_VERSION : !contract?.otherBank && contract?.mode !== "fixed";
+  const provider = !acceptance.accepted || hasOfficeTerms(acceptance.version) ? legalProvider : null;
   const signedAt = formatPowerOfAttorneyDate(acceptance.acceptedAt);
   const stampDate = formatPowerOfAttorneyStampDate(acceptance.acceptedAt);
   const signerName = acceptance.signerName || claimant.fullName || "Não informado";
@@ -173,6 +174,17 @@ export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {}, legal
     .signature small { display: block; margin-bottom: 1px; color: #405263; font-size: 6.7pt; }
     .signature strong { display: block; font-size: 9.2pt; }
     .signature p { margin: 1px 0 0; color: #405263; font-size: 6.5pt; text-align: left; }
+    ${current ? `
+    body { color: #111; font: 10pt/1.3 Verdana, Arial, sans-serif; }
+    h1, h2 { font-size: 10pt; margin: 0 0 10pt; break-after: avoid; }
+    h2 { margin-top: 11pt; }
+    .field span, .field strong { display: inline; font-size: inherit; color: inherit; }
+    .field span::after { content: ": "; }
+    .field strong { font-weight: normal; border: 0; }
+    .grid { gap: 7pt 12pt; }
+    .field, .signing { break-inside: avoid; }
+    .signing { margin-top: 12pt; }
+    ` : ""}
     @media screen { main { max-width: 800px; margin: auto; padding: 20px; } }
     @media screen and (max-width: 500px) { .grid { grid-template-columns: 1fr; } }
   </style>
@@ -198,7 +210,19 @@ export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {}, legal
     </div>
 
     <h2>OUTORGADO (ADVOGADO)</h2>
-    ${provider ? `<div class="grid">
+    ${current && provider ? `<div class="grid">
+      ${field("Nome completo", provider.firmName + ", CNPJ nº " + provider.document + ", neste ato, representada por " + provider.fullName, true)}
+      ${field("Nacionalidade", provider.nationality)}
+      ${field("Estado civil", provider.maritalStatus)}
+      ${field("Inscrição na OAB", "nº " + provider.oabNumber + " / Seccional: " + provider.oabUf, true)}
+      ${field("Endereço profissional", provider.address, true)}
+      ${provider.district ? field("Bairro", provider.district) : ""}
+      ${provider.postalCode ? field("CEP", provider.postalCode) : ""}
+      ${provider.city ? field("Cidade", provider.city) : ""}
+      ${provider.uf ? field("Estado", provider.uf) : ""}
+      ${field("E-mail", provider.email)}
+      ${field("Telefone/WhatsApp", provider.phone)}
+    </div>` : provider ? `<div class="grid">
       ${field("Sociedade de advocacia", provider.firmName + ", CNPJ nº " + provider.document, true)}
       ${field("Representante", provider.fullName)}
       ${field("Inscrição na OAB", provider.oabNumber + " / " + provider.oabUf)}
@@ -215,12 +239,14 @@ export function buildPowerOfAttorneyHtml({ claimant = {}, acceptance = {}, legal
     <h2>PODERES ESPECIAIS</h2>
     <p>Concedem-se, ainda, os poderes especiais para confessar, reconhecer a procedência do pedido, transigir, firmar acordos, desistir, renunciar ao direito sobre o qual se funda a ação, receber citações, intimações e notificações, dar e receber quitação, substabelecer (com ou sem reservas de iguais poderes), bem como praticar demais atos inerentes à defesa dos interesses do(a) OUTORGANTE.</p>
 
+    ${current ? '<div class="signing"><b>Assinatura do Outorgante (Cliente)</b>':''}
     ${acceptance.accepted ? `<p>${escapeHtml(cityUf)}, ${escapeHtml(signedAt)}.</p>
     <section class="signature" aria-label="Assinatura eletrônica do outorgante">
       <small>Assinado eletronicamente por</small>
       <strong>${escapeHtml(signerName)}</strong>
       <p>${escapeHtml(stampDate)} · ID ${escapeHtml(shortAcceptanceId)}</p>
     </section>` : '<p class="blank">Prévia para leitura. A assinatura eletrônica será registrada após o aceite.</p>'}
+    ${current ? "</div>" : ""}
   </main>
 </body>
 </html>`;
@@ -428,7 +454,7 @@ export function buildJecPetitionHtml(prepared) {
   const claimantName = String(prepared.claimant?.fullName || "").trim();
   const renderedParagraphs = paragraphs.map((paragraph, index) => {
     const figure = /^Imagem ([123]): /.exec(paragraph);
-    if (figure && ["2026-11-16", "2026-12-18"].includes(prepared.template?.revision)) {
+    if (figure && ["2026-11-16", "2026-12-18", "2026-12-20"].includes(prepared.template?.revision)) {
       const url = new URL(`./itau-acordo-${figure[1]}.jpg`, import.meta.url);
       const data = readFileSync(url, "base64");
       return {

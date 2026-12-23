@@ -1705,6 +1705,23 @@ Concluído na main local e porta 3000. Conta opcional em Seus dados para preço 
 - 207 testes passaram. Arquivo de referência validado no motor local. Navegador na porta 3000 com sessão simulada confirmou seleção e remoção individual. Sem contratação, push ou deploy. Recarregar as abas antigas para usar o novo módulo.
 - Integração solicitada na main para a comparação com a média do BC e o envio de ZIP. 207 testes revalidados e porta 3000 HTTP 200. Conferir a referência remota após o push. Deploy não verificado.
 
+### Petições de 20/12 por emissor
+- Codex em codex/peticoes-2012, integrado à main local. Modelos privados em services/, seleção pelo emissor em card-petition e JEC com representação. Itaú e Itaucard usam o acordo com três figuras. Demais emissores usam a minuta geral com revisão de juros. Cadastro profissional e modalidade de honorários preservados.
+- 209 testes aprovados com PGlite, incluindo fila, petições, cartões e Itaú. Porta 3000 reiniciada e HTTP 200. Arquivos de modelo retornam 404 por URL pública. Sem push ou deploy. Conferir qualificação das requeridas, fatos, poderes e conta do advogado na minuta antes do protocolo.
+
+### Itaú — procuração e contrato de êxito
+- Codex em codex/mandato-itau, consolidado na main local. Prévia e assinatura na versão 7 para Itaú, mantidos os outros bancos, contratos fixos e aceites antigos. Cadastro privado opcional via AUDITA_ITAU_OFFICE_FILE, fora do Git e restrito pelo vínculo da fila. O cadastro existente prevalece.
+- 221 testes passaram, 7 visuais pulados sem Chromium do Playwright. PDFs sintéticos conferidos com navegador local. Porta 3000 atualizada, 200 nos arquivos e 401 em ambas as prévias sem sessão. Sem assinatura real, push ou deploy. Conferir cadastro privado do ambiente de destino antes da publicação.
+
+### Fórum do JEC no Distrito Federal
+- Codex em codex/forum-cep, integrado à main local. Cadastro por CEP nos dois formulários, confirmação nos limites territoriais, 17 sedes no endereçamento JEC e nas minutas de cartão. Orientação da extensão sincronizada. Relatório de auditoria inalterado.
+- 240 testes aprovados. Porta 3000 HTTP 200, navegador com ViaCEP simulado e cabeçalho de PDF fictício conferido. Sem consulta a dados de clientes, push ou deploy. Na revisão da peça, conferir a competência do caso e as atualizações do TJDFT.
+
 # Cobertura mensal Santander PF
 - Codex em codex/meses-pf. services/card-audit.mjs e test/card-pdf-text.test.mjs. Contagem pelo resumo mensal Santander PF, preservando lacunas reais, valores e lançamentos. 132 testes aprovados na main local, porta 3000 HTTP 200. Sem push ou deploy. Pendente upload autenticado.
 - Push na main solicitado. 132 testes revalidados. Deploy pendente de verificação.
+
+### Relatório no iPhone
+- Codex em codex/salvar-iphone, consolidado na main local. No fluxo de cobranças, prévia com Salvar PDF no iOS, compartilhamento nativo de arquivo e alternativa de download. PDFs inalterados.
+- 243 testes passaram. Porta 3000 conferida em Chromium com perfil iPhone, relatório fictício, compartilhamento simulado, cancelamento, download e fechamento na troca de sessão. Falta conferir o menu nativo no iPhone físico. Sem push ou deploy.
+- Integração na main solicitada para os modelos por banco, os documentos do Itaú, os fóruns do DF e o salvamento no iOS. 243 testes revalidados sem falhas ou omissões. Perfil privado do escritório fora do Git. Conferir push e deploy separadamente.

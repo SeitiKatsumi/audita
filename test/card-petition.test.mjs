@@ -1,3 +1,4 @@
+import { cardPetitionText, petitionSource } from '../services/jec-petition-itau-final.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { identifyCardIssuer, cardSummary, cardPetition } from '../services/card-petition.mjs';
@@ -37,4 +38,42 @@ test('cartão Itaú usa a petição revisada com imagens e memória de cálculo'
   assert.equal(draft.match(/\\pict\\jpegblip/g)?.length,3);
   for (const part of ['Gama','4.440,50','4.400,00','40,50','100,00'])assert.ok(draft.includes(part),part);
   assert.doesNotMatch(draft,/undefined|NaN|10\.573\.521/);
+});
+
+test('modelos de 20/12 separam o acordo do Itaú e a revisão de juros dos demais bancos',()=>{
+  for (const issuer of ['Itaú','Banco Itau Unibanco S.A.', 'Itaucard', 'Banco Itaucard S.A.']) {
+    const draft=cardPetitionText(sample(issuer));
+    assert.match(petitionSource(issuer), /ITAU FINALIZADA/);
+    assert.match(draft,/DE Gama\/DF\nFórum Des\. José Fernandes de Andrade/);
+    assert.match(draft,/III\.I\. DA INOPONIBILIDADE DO ACORDO COLETIVO/);
+    assert.equal(draft.match(/^Imagem [123]:/gm)?.length,3);
+    assert.doesNotMatch(draft,/III\.VII\. DOS JUROS|\{\{|undefined/);
+  }
+  for (const issuer of ['Santander','Mercado Pago','Cartão de crédito','Banco do Brasil','Bradesco']) {
+    const draft=cardPetitionText(sample(issuer));
+    assert.match(petitionSource(issuer), /TODOS BANCOS/);
+    assert.match(draft,/DE Gama\/DF\nFórum Des\. José Fernandes de Andrade/);
+    assert.match(draft,/III\.VII\. DOS JUROS E ENCARGOS COBRADOS ACIMA DO LIMITE LEGAL/);
+    assert.match(draft,/III\.X\. DA CORREÇÃO MONETÁRIA/);
+    assert.match(draft,/a revisão dos juros remuneratórios/);
+    assert.match(draft,/Dá-se à causa o valor de R\$ 4\.440,50/);
+    assert.doesNotMatch(draft,/ITAÚ|ITAUCARD|Imagem [123]:|Subcláusula 9\.1\.1|\{\{|undefined|tutela de urgência/i);
+  }
+  assert.equal(identifyCardIssuer([['Itaú Unibanco S.A.']]),'Itaú');
+  assert.equal(identifyCardIssuer([['Itaucard']]),'Itaú');
+  assert.equal(identifyCardIssuer([['Fatura Santander\nPagamento a Banco Itaú']]),'Cartão de crédito');
+});
+
+test('minuta parcial conserva pendências sem criar valor de causa ou pedido de dano moral',()=>{
+  for (const issuer of ['Itaú','Santander']) {
+    const c=sample(issuer,true);
+    c.analysisSummary.values.moralDamages=0;
+    const draft=cardPetitionText(c);
+    assert.match(draft,/Valor da causa pendente/);
+    assert.match(draft,/02\/2026/);
+    assert.match(draft,/levantamento integral/);
+    assert.match(draft,/a\) a dispensa da sessão/);
+    assert.ok(draft.includes(issuer === 'Itaú' ? 'alíneas “d” e “e” do capítulo anterior' : 'alíneas “c” e “d” do capítulo anterior'));
+    assert.doesNotMatch(draft,/\. DO DANO MORAL|indenização por dano moral, em valor|undefined|\{\{/);
+  }
 });

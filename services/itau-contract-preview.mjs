@@ -1,14 +1,15 @@
-import { itauContractParagraphs, resolveItauContract, SUCCESS_CONTRACT_VERSION } from './itau-contract-text.mjs';
+import { itauContractParagraphs, resolveItauContract, hasOfficeTerms, SUCCESS_CONTRACT_VERSION } from './itau-contract-text.mjs';
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 
 export function buildItauContractPreviewHtml({ claimant = {}, legalProvider, acceptance = {}, contract, report = {} } = {}) {
   const value = input => input || "Não informado";
   const city = [claimant.city, claimant.uf].filter(Boolean).join('/');
-  const address = claimant.address || [claimant.street, claimant.addressNumber, claimant.complement, claimant.district, city, claimant.postalCode].filter(Boolean).join(', ');
-  let signatureOwner = '';
   const terms = acceptance.accepted ? acceptance.contract : resolveItauContract(contract);
-  const revised = terms?.revision === SUCCESS_CONTRACT_VERSION;
+  const current = terms?.revision === SUCCESS_CONTRACT_VERSION;
+  const address = claimant.address || [claimant.street, claimant.addressNumber, claimant.complement || (current && claimant.addressComplement), claimant.district, city, claimant.postalCode].filter(Boolean).join(', ');
+  let signatureOwner = '';
+  const revised = hasOfficeTerms(terms?.revision);
   const provider = revised ? legalProvider : null;
   const date = acceptance.acceptedAt && new Date(acceptance.acceptedAt);
   const reportDate = date && Number.isFinite(date.getTime())
@@ -52,10 +53,16 @@ export function buildItauContractPreviewHtml({ claimant = {}, legalProvider, acc
       if (text.startsWith('CPF:')) text = `CPF: ${value(claimant.document)}`;
       if (text.startsWith('Assinatura:') && acceptance.accepted) text = `Assinado eletronicamente pelo contratante: ${value(acceptance.signerName)}. Data: ${value(acceptance.acceptedAt)}. ID ${value(acceptance.id)}. Identificador de integridade: ${value(acceptance.fingerprint)}.`;
     }
+    if (current && text.startsWith('E, por estarem de acordo,')) text = text.replace('em [número] vias', 'em vias');
     if (city && text.startsWith('15.2.')) text = text.replace('[cidade/UF]', city);
-    if (city && acceptance.acceptedAt && text.startsWith('[Cidade/UF],')) text = `${city}, ${acceptance.acceptedAt}.`;
+    if (city && acceptance.acceptedAt && text.startsWith('[Cidade/UF],')) text = city + ', ' + (current ? reportDate : acceptance.acceptedAt) + '.';
     const tag = index === 0 ? 'h1' : text.startsWith('CLÁUSULA ') ? 'h2' : 'p';
-    return `<${tag}>${escapeHtml(text)}</${tag}>`;
+    const paragraph = `<${tag}>${escapeHtml(text)}</${tag}>`;
+    if (!current) return paragraph;
+    if (['CLIENTE/CONTRATANTE', 'ADVOGADO(A)/CONTRATADO(A)', 'TESTEMUNHA 1', 'TESTEMUNHA 2'].includes(original)) {
+      return '<section class="signer">' + paragraph;
+    }
+    return original.startsWith('Assinatura:') ? paragraph + '</section>' : paragraph;
   }).join('\n');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contrato de serviços advocatícios</title><style>
     @page { size: A4; margin: 18mm; }
@@ -65,6 +72,7 @@ export function buildItauContractPreviewHtml({ claimant = {}, legalProvider, acc
     h1 { font-size: 16pt; line-height: 1.3; text-align: center; margin: 0 0 24px; }
     h2 { font-size: 12pt; margin: 24px 0 10px; break-after: avoid; }
     p { margin: 0 0 10px; overflow-wrap: anywhere; orphans: 3; widows: 3; }
+    ${current ? 'h1 { text-align:left; } p { text-align:justify; } .signer { break-inside:avoid; } .signer p { text-align:left; } .signer p:first-child { font-weight:bold; }' : ''}
     @media print { main { max-width: none; padding: 0; } }
     @media (max-width: 480px) { main { padding: 20px; } }
   </style></head><body><main>${content}</main></body></html>`;

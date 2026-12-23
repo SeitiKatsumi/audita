@@ -13393,3 +13393,28 @@ body:has(.support-launcher:not([hidden])) .pwa-install { right: max(94px, calc(e
   .charge-card-review label strong { grid-column: 2; }
   .charge-card-review button { width: 100%; white-space: normal; }
 }
+
+/* Visualização do relatório no iOS */
+.charge-pdf-sheet {
+  position: fixed; inset: 0; margin: 0; padding: 0; border: 0;
+  width: 100%; max-width: none; height: 100%; height: 100dvh; max-height: none;
+  background: #071c2d; color: #f3fbff; overflow: hidden;
+}
+.charge-pdf-sheet[open] { display: flex; flex-direction: column; }
+.charge-pdf-sheet::backdrop { background: #071c2d; }
+.charge-pdf-tools, .charge-pdf-links {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+}
+.charge-pdf-tools { padding-top: max(10px, env(safe-area-inset-top)); }
+.charge-pdf-links { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.charge-pdf-tools button {
+  min-height: 44px; padding: 9px 18px; border: 1px solid #41657a; border-radius: 10px;
+  font: 600 1rem/1.25 system-ui, sans-serif; background: #102d41; color: #ecfaff;
+}
+.charge-pdf-tools [data-save] { background: #7cf4c3; color: #072b2b; border-color: transparent; }
+.charge-pdf-tools button:disabled { opacity: .55; }
+.charge-pdf-links a:not([hidden]) { display: flex; align-items: center; min-height: 44px; color: #a5ebff; font-size: .9rem; }
+.charge-pdf-sheet p { margin: 0 16px 12px; color: #d2e6ef; font-size: .875rem; line-height: 1.45; }
+.charge-pdf-page { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; background: #e7edf1; }
+.charge-pdf-page iframe { display: block; width: 100%; height: 100%; border: 0; }

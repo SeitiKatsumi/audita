@@ -1,6 +1,7 @@
+import { bindChargePdfLinks, downloadChargePdf } from "./assets/charge-pdf.js";
 import { expandChargeFiles } from "./assets/charge-zip.js";
-import { payoutFields, readPayout, successNotice, payoutNotice, successVersion } from "./assets/jec-payout.js";
-import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
+import { payoutFields, readPayout, successNotice, payoutNotice, successVersion, otherBankPayoutNotice, otherBankVersion } from "./assets/jec-payout.js?v=20261223-7";
+import { bindJecPostalCode, dfCourtField, updateDfCourt } from "./assets/jec-df.js?v=20261223-forum";
 import { ITAU_FAQ_ITEMS, ITAU_FAQ_LEGAL_NOTICE } from "./itau-faq.js?v=20261222-valores";
 import { buildChargeCalculationSnapshot } from "./charge-calculation.js?v=20261222-valores";
 
@@ -188,61 +189,8 @@ export function bindRecoveryForm(stage, readDocuments) {
   stage.addEventListener('change', correctField);
 }
 
-export function bindRecoveryPostalCode(stage, fetchAddress = fetch) {
-  const forms = new WeakMap();
-  const fields = { street: "logradouro", district: "bairro", city: "localidade", uf: "uf" };
-  const lookup = async (event) => {
-    const input = event.target;
-    if (input.name !== "postalCode" || input.form?.id !== "chargeRecoveryForm") return;
-    const form = input.form;
-    const cep = input.value.replace(/\D/g, "");
-    const previous = forms.get(form);
-    if (previous?.cep === cep) return;
-    previous?.controller.abort();
-    const status = form.querySelector("[data-postal-status]");
-    const controller = new AbortController();
-    const request = { cep, controller, filled: previous?.filled || {} };
-    forms.set(form, request);
-    for (const [name, value] of Object.entries(request.filled)) {
-      if (form.elements[name].value === value) form.elements[name].value = "";
-    }
-    request.filled = {};
-    updateDfCourt(form);
-    if (cep.length !== 8) {
-      status.textContent = "Digite os 8 dígitos do CEP para buscar o endereço.";
-      return;
-    }
-    const initial = Object.fromEntries(Object.keys(fields).map(name => [name, form.elements[name].value]));
-    status.textContent = "Buscando endereço…";
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    const current = () => forms.get(form) === request && form.isConnected && input.value.replace(/\D/g, "") === cep;
-    try {
-      const response = await fetchAddress(`https://viacep.com.br/ws/${cep}/json/`, { signal: controller.signal, credentials: "omit" });
-      if (!response.ok) throw new Error("lookup_failed");
-      const address = await response.json();
-      if (!current()) return;
-      if (address.erro || !address.localidade || !/^[A-Z]{2}$/.test(address.uf || "")) throw new Error("not_found");
-      for (const [name, key] of Object.entries(fields)) {
-        const field = form.elements[name];
-        if (!field.disabled && field.value === initial[name] && typeof address[key] === "string") {
-          field.value = address[key].slice(0, field.maxLength > 0 ? field.maxLength : 160);
-          request.filled[name] = field.value;
-        }
-      }
-      updateDfCourt(form);
-      status.textContent = "Endereço consultado. Confira os dados e complete número e campos que faltarem.";
-    } catch (error) {
-      if (!current()) return;
-      forms.delete(form);
-      status.textContent = error.message === "not_found"
-        ? "CEP não encontrado. Confira o CEP ou preencha o endereço manualmente."
-        : "Não foi possível consultar o CEP. Preencha o endereço manualmente ou tente novamente ao sair do campo.";
-    } finally {
-      clearTimeout(timeout);
-    }
-  };
-  stage.addEventListener("input", lookup);
-  stage.addEventListener("change", lookup);
+export function bindRecoveryPostalCode(stage, fetchAddress = fetch, onResolved) {
+  return bindJecPostalCode(stage, form => form.id === "chargeRecoveryForm", fetchAddress, onResolved);
 }
 
 export const CHARGE_ANALYSIS_BRAND_GROUPS = Object.freeze([
@@ -2175,14 +2123,6 @@ if (stage) {
     };
   }
 
-  function downloadChargePdf(blob, filename) {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = filename;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-  }
-
   async function requestCardReview(files, selected = [], pdf = false) {
     const owner = recoveryOwner;
     state.route = "card";
@@ -2224,6 +2164,7 @@ if (stage) {
   }
 
   async function downloadPaidReport(button) {
+    const owner = recoveryOwner;
     if (button.disabled || !state.access?.entitled || state.access.mode !== "fixed") return;
     button.disabled = true;
     button.textContent = "Preparando relatório…";
@@ -2238,7 +2179,8 @@ if (stage) {
       if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf")) {
         throw new Error("itau_report_unavailable");
       }
-      downloadChargePdf(await response.blob(), "relatorio-audita.pdf");
+      const pdf = await response.blob();
+      if (owner === recoveryOwner && button.isConnected) downloadChargePdf(pdf, "relatorio-audita.pdf");
     } catch {
       const alert = stage.querySelector("[data-report-error]");
       if (alert) alert.textContent = "Não foi possível baixar o PDF. Tente novamente sem repetir o pagamento.";
@@ -2367,8 +2309,9 @@ if (stage) {
       "";
     const reportButtonLabel = card ? "Concluir contratação" : "Concluir e encaminhar ao advogado";
     const fixed = state.access?.mode === "fixed";
+    const otherBank = card && state.cardReview?.issuer !== "Itaú";
     const contractQuery = fixed ? `?mode=fixed&amp;priceCents=${Number(state.access.paidCents)}`
-      : "?mode=success";
+      : otherBank ? "?mode=success&amp;bank=other" : "?mode=success";
     return `
       <form class="charge-recovery-form" id="chargeRecoveryForm" novalidate aria-busy="${state.recovery.busy}">
         ${state.recovery.error ? `<p class="charge-recovery-form-error" role="alert">${escapeChargeHtml(state.recovery.error)}</p>` : ""}
@@ -2442,8 +2385,8 @@ if (stage) {
         <div class="charge-power-of-attorney">
           <strong>Procuração e contrato</strong>
           ${fixed ? `<p><strong>Preço fixo de ${escapeChargeHtml(formatChargeCurrency(state.access.paidCents / 100))}, sem percentual sobre o resultado.</strong></p>`
-            : `<p><strong>${successNotice}</strong></p><p>${payoutNotice}</p>`}
-          <p><a href="${fixed ? "/assets/documents/procuracao-ad-judicia-et-extra.pdf" : "/api/jec/power-of-attorney/preview"}" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview${contractQuery}" target="_blank" rel="noopener noreferrer">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
+            : `<p><strong>${successNotice}</strong></p><p>${otherBank ? otherBankPayoutNotice : payoutNotice}</p>`}
+          <p><a href="${fixed ? "/assets/documents/procuracao-ad-judicia-et-extra.pdf" : otherBank ? "/api/jec/power-of-attorney/preview?bank=other" : "/api/jec/power-of-attorney/preview"}" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview${contractQuery}" target="_blank" rel="noopener noreferrer">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
           <label class="jec-confirmation">
             <input type="checkbox" name="powerOfAttorneyAccepted" ${powerOfAttorneyAcceptance.accepted ? "checked" : ""} />
             <span>Declaro que li e aceito integralmente a Procuração Ad Judicia et Extra e o Contrato de Prestação de Serviços Advocatícios com Honorários ${fixed ? "Fixos" : "de Êxito"}, e que a digitação do meu nome completo representa minha assinatura eletrônica e manifestação de vontade.</span>
@@ -2587,6 +2530,7 @@ if (stage) {
         accept.addEventListener('click', () => {
           field.value = value;
           recovery.autofilled[name] = value;
+          if (name === "postalCode") void completePostalAddress(form);
           updateDfCourt(form, name);
           clearRecoverySignature(form);
           captureRecoveryDraft(form);
@@ -2669,6 +2613,9 @@ if (stage) {
     }
     updateDfCourt(form);
     showRegistration(form,recovery);
+    if (recovery.autofilled.postalCode && ["district", "street", "city", "uf"].some(name => !form.elements[name].value)) {
+      void completePostalAddress(form);
+    }
     recoveryStep(form,1);
     captureRecoveryDraft(form);
   }
@@ -2679,7 +2626,7 @@ if (stage) {
       caseData,
       caseIds: state.caseBatches.map(item => item.id),
       contractMode: state.access?.mode || state.access?.source,
-      contractVersion: successVersion,
+      contractVersion: state.route === "card" && state.cardReview?.issuer !== "Itaú" ? otherBankVersion : successVersion,
       claimant,
       uf: claimant?.uf || "",
       city: claimant?.city || "",
@@ -3246,7 +3193,11 @@ if (stage) {
     }
   });
 
-  bindRecoveryPostalCode(stage);
+  bindChargePdfLinks(stage);
+  const completePostalAddress = bindRecoveryPostalCode(stage, fetch, form => {
+    clearRecoverySignature(form);
+    captureRecoveryDraft(form);
+  });
 
   stage.addEventListener("change", (event) => {
     const form = event.target.form;

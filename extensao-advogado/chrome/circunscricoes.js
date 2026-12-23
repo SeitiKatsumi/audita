@@ -20,6 +20,37 @@ const areas = {
   "Taguatinga": ["Taguatinga Norte", "Taguatinga Sul", "Taguatinga Centro", "Setor de Mansões Taguatinga"],
 };
 const courts = Object.keys(areas);
+// Sedes dos Juizados Especiais Cíveis. O bairro de residência continua na qualificação.
+const forums = new Map(Object.entries({
+  "Águas Claras": "Fórum Des. Helládio Toledo Monteiro",
+  "Brasília": "Fórum Des. José Júlio Leal Fagundes",
+  "Brazlândia": "Fórum Des. Márcio Ribeiro",
+  "Ceilândia": "Fórum Des. José Manoel Coelho",
+  "Gama": "Fórum Des. José Fernandes de Andrade",
+  "Guará": "Fórum Desa. Maria Thereza de Andrade Braga Haynes",
+  "Itapoã": "Fórum Desa. Maria Aparecida Fernandes da Silva",
+  "Núcleo Bandeirante": "Fórum Des. Hugo Auler",
+  "Paranoá": "Fórum Des. Mauro Renan Bittencourt",
+  "Planaltina": "Fórum Des. Lúcio Batista Arantes",
+  "Recanto das Emas": "Fórum Des. Valtênio Mendes Cardoso",
+  "Riacho Fundo": "Fórum Des. Cândido Colombo Cerqueira",
+  "Samambaia": "Fórum Des. Raimundo Macedo",
+  "Santa Maria": "Fórum Des. José Dilermando Meireles",
+  "São Sebastião": "Fórum Des. Everards Mota e Matos",
+  "Sobradinho": "Fórum Des. Juscelino José Ribeiro",
+  "Taguatinga": "Fórum Des. Antônio Melo Martins",
+}));
+
+export function dfForumName(court) {
+  return forums.get(court) || "";
+}
+
+export function resolveDfCourt(claimant) {
+  if (claimant.uf !== "DF") return "";
+  const options = dfCourtOptions(claimant);
+  if (options.length === 1) return options[0];
+  return options.includes(claimant.judicialDistrict) ? claimant.judicialDistrict : "";
+}
 const normalize = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().replace(/ (?:BRASILIA )?DF$/, "");
 const byArea = new Map();
@@ -29,12 +60,14 @@ for (const [court, names] of Object.entries(areas)) {
 
 // Uma única opção indica destino automático. Nos trechos divididos, a escolha requer conferência.
 export function dfCourtOptions({ district, street, address, addressComplement, city }) {
-  const area = normalize(district);
+  const area = normalize(district).replace(/^SETOR HABITACIONAL (ARNIQUEIRA|SOL NASCENTE|POR DO SOL)$/, "$1");
   const location = [area, normalize(street || address), normalize(addressComplement)].join(" ");
   if (/\b(?:SMLN|SML|SETOR DE MANSOES (?:DO )?LAGO NORTE|SHIN|MIRANTE DO PARANOA|CHACARAS PARANOA)\b/.test(location)) return ["Brasília"];
   if (/\b(?:PARK ?SHOPPING|SGCV|QECL|COLONIA AGRICOLA AGUAS CLARAS)\b/.test(location)) return ["Guará"];
-  if (/\b(?:VICENTE PIRES|CAVP)\b/.test(location) && !/\bSHVP\b/.test(location)) {
-    return /\b(?:RUA|R) (?:0*1|UM)\b/.test(location) ? ["Guará"] : ["Águas Claras"];
+  if (/\b(?:VICENTE PIRES|CAVP|SHVP)\b/.test(location)) {
+    if (/\b(?:SHVP|SETOR HABITACIONAL VICENTE PIRES)\b/.test(location)) return ["Águas Claras"];
+    if (/\b(?:RUA|R) (?:0*1|UM)\b/.test(location)) return ["Guará"];
+    return normalize(street || address) ? ["Águas Claras"] : ["Águas Claras", "Guará"];
   }
   if (/\bAREAL\b/.test(location) || (/\b(?:TAGUATINGA|AGUAS CLARAS|ARNIQUEIRAS?)\b/.test(location) && /\bQS ?\d+\b/.test(location))) {
     const block = Number(location.match(/\bQS ?0*(\d+)\b/)?.[1]);
@@ -61,7 +94,7 @@ export function dfCourtOptions({ district, street, address, addressComplement, c
   // Brasília no campo Cidade não identifica a região administrativa.
   const cityArea = normalize(city);
   const parenthetical = String(district || "").match(/\(([^()]+)\)\s*$/)?.[1];
-  const court = byArea.get(area) || byArea.get(normalize(parenthetical)) ||
+  const court = (area !== "BRASILIA" && byArea.get(area)) || byArea.get(normalize(parenthetical)) ||
     (cityArea !== "BRASILIA" && byArea.get(cityArea));
   return court ? [court] : courts;
 }
@@ -75,6 +108,6 @@ export function orientacaoDF({ district, street, addressComplement } = {}) {
   if (!area || area === "BRASILIA" || /\b(?:VICENTE PIRES|CAVP|SHVP)\b/.test(area) && !/\b(?:RUA|R) (?:\d+|UM)\b/.test(normalize(street))) return manual;
   const options = dfCourtOptions({ district, street, addressComplement });
   return options.length === 1
-    ? "Circunscrição sugerida pelo endereço — " + options[0] + ". Confira a peça, o comprovante e a competência do caso."
+    ? "Circunscrição sugerida pelo endereço — " + options[0] + " · " + dfForumName(options[0]) + ". Confira a peça, o comprovante e a competência do caso."
     : manual;
 }

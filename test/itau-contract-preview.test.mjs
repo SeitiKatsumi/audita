@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { itauOfficeForCase } from '../services/itau-legal-provider.mjs';
+import { successVersion, otherBankVersion, payoutNotice } from '../assets/jec-payout.js';
 import { ITAU_CONTRACT_PARAGRAPHS } from '../services/itau-contract-text.mjs';
 import { buildItauContractPreviewHtml } from '../services/itau-contract-preview.mjs';
 import { buildLegalServicesAgreementHtml, buildPowerOfAttorneyHtml, validatePowerOfAttorneyAcceptance } from '../services/jec-petition-pdf.service.mjs';
@@ -24,10 +28,10 @@ test('preview and signed contract use only the selected price and preserve the a
   for (const [contract, expectedTerms, required, excluded] of [
     [{ mode: 'fixed', priceCents: 99900 }, { discountPercent: 0 }, /R\$ 999,00, em pagamento único/, /30%|êxito|499,50|50%/i],
     [{ mode: 'fixed', priceCents: 49950 }, { discountPercent: 50 }, /R\$ 499,50.*50% para assinantes/, /30%|êxito|999,00/i],
-    [{ mode: 'success' }, { successFeePercent: 30, costsCovered: false, revision:'2026-12-18-contract-6' }, /30% \(trinta por cento\) dos valores pecuniários efetivamente recebidos/, /999,00|499,50|honorários fixos/i],
+    [{ mode: 'success' }, { successFeePercent: 30, costsCovered: false, revision:'2026-12-23-contract-7' }, /30% \(trinta por cento\) dos valores pecuniários efetivamente recebidos/, /999,00|499,50|honorários fixos/i],
   ]) {
     const acceptance = validatePowerOfAttorneyAcceptance({ ...signer, contract });
-    assert.equal(acceptance.version, contract.mode === 'success' ? '2026-12-18-contract-6' : '2026-12-14-contract-4');
+    assert.equal(acceptance.version, contract.mode === 'success' ? '2026-12-23-contract-7' : '2026-12-14-contract-4');
     assert.deepEqual(acceptance.contract, { ...contract, ...expectedTerms });
     assert.match(acceptance.statement, contract.mode === 'fixed' ? /Honorários Fixos/ : /Honorários de Êxito/);
     const preview = buildItauContractPreviewHtml({ contract });
@@ -70,7 +74,7 @@ test('preserva as despesas de um contrato de êxito aceito antes da revisão', (
   assert.doesNotMatch(html, /assume, com ou sem êxito/);
 });
 
-test('a revisão de 18/12 usa os dados fornecidos pelo servidor e preserva instrumentos anteriores', () => {
+test('a revisão de 23/12 usa os dados fornecidos pelo servidor e preserva instrumentos anteriores', () => {
   const legalProvider = {
     fullName:'Representante Exemplo', firmName:'Escritório <Teste>', document:'CNPJ teste', address:'Endereço teste',
     phone:'Telefone teste', email:'exemplo@example.test', oabUf:'DF', oabNumber:'XX', maritalStatus:'Solteiro', nationality:'Brasileiro',
@@ -89,7 +93,23 @@ test('a revisão de 18/12 usa os dados fornecidos pelo servidor e preserva instr
     assert.match(html, /Representante Exemplo/);
     assert.doesNotMatch(html, /empresa@example.test|pessoa@example.test|Banco Exemplo|<Teste>/);
   }
+  assert.match(power, /Assinatura do Outorgante/);
+  assert.match(power, /nº XX \/ Seccional: DF/);
   const agreement = buildLegalServicesAgreementHtml(document);
+  assert.equal(agreement.match(/<section class="signer">/g).length, 4);
+  assert.equal(agreement.match(/<\/section>/g).length, 4);
+  const other = validatePowerOfAttorneyAcceptance({claimant, contract:{mode:'success',otherBank:true},
+    powerOfAttorneyAcceptance:{accepted:true, signerName:claimant.fullName}});
+  assert.equal(acceptance.version, successVersion);
+  assert.equal(other.version, otherBankVersion);
+  assert.doesNotMatch(agreement, /\[número\]/);
+  assert.match(payoutNotice, /30%.*70%/);
+  assert.doesNotMatch(payoutNotice, /contas separadas/);
+  const prior = {...document, acceptance:other};
+  assert.doesNotMatch(buildPowerOfAttorneyHtml(prior), /Assinatura do Outorgante/);
+  assert.match(buildPowerOfAttorneyHtml(prior), /Representante Exemplo/);
+  assert.match(buildLegalServicesAgreementHtml(prior), /9\.6\. .*Banco Exemplo.*Banco Cliente/);
+  assert.doesNotMatch(buildLegalServicesAgreementHtml(prior), /class="signer"/);
   assert.match(agreement, /Emissor Teste/);
   assert.match(agreement, /REF-1/);
   assert.match(agreement, /112,32/);
@@ -100,4 +120,23 @@ test('a revisão de 18/12 usa os dados fornecidos pelo servidor e preserva instr
   assert.match(previous, /assume, com ou sem êxito, todas as custas judiciais/);
   assert.doesNotMatch(previous, /9\.6\.|CLIENTE será responsável pelo pagamento|Representante Exemplo|Banco Cliente/);
   assert.doesNotMatch(buildPowerOfAttorneyHtml(old), /Representante Exemplo/);
+});
+
+test('modelo privado do Itaú respeita vínculo, cadastro anterior e modalidade', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'audita-itau-test-'));
+  const file = join(folder, 'office.json');
+  const office = {lawyerEmail:'adv@example.test', firmName:'Sociedade Modelo', fullName:'Pessoa Modelo',
+    document:'0000', oabUf:'DF', oabNumber:'123', email:'adv@example.test', address:'Rua Modelo',
+    phone:'0000', nationality:'brasileira', maritalStatus:'solteira', payoutBank:'Banco Exemplo',
+    payoutAgency:'0000', payoutAccount:'0000', payoutPix:'teste@example.test', city:'Cidade Exemplo'};
+  writeFileSync(file,JSON.stringify(office));
+  t.after(() => { unlinkSync(file); rmdirSync(folder); });
+  const lawyer = {email:'adv@example.test'};
+  const terms = {mode:'success'};
+  assert.deepEqual(itauOfficeForCase(terms,lawyer,null,file),office);
+  assert.equal(itauOfficeForCase(terms,{email:'outro@example.test'},null,file),null);
+  assert.equal(itauOfficeForCase({...terms,otherBank:true},lawyer,null,file),null);
+  assert.equal(itauOfficeForCase({mode:'fixed'},lawyer,null,file),null);
+  const registered = {...office,payoutAccount:'1111'};
+  assert.equal(itauOfficeForCase(terms,lawyer,registered,file).payoutAccount,'1111');
 });

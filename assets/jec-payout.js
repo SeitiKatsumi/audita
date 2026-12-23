@@ -1,6 +1,8 @@
-export const successVersion = "2026-12-18-contract-6";
+export const successVersion = "2026-12-23-contract-7";
 export const successNotice = "Sem entrada. Os honorários são de 30% do valor recebido. Despesas autorizadas e comprovadas ficam a seu cargo. Pode haver custas e sucumbência mesmo sem recuperação.";
-export const payoutNotice = "A petição pede 70% para você e 30% para o advogado, em contas separadas. Se o escritório receber o total, deverá prestar contas e repassar sua parte conforme o contrato, sem descontar os honorários novamente.";
+export const otherBankVersion = "2026-12-18-contract-6";
+export const payoutNotice = "O contrato prevê que o advogado receba os valores recuperados, retenha os honorários de 30% e repasse os 70% restantes à sua conta.";
+export const otherBankPayoutNotice = "A petição pede 70% para você e 30% para o advogado, em contas separadas. Se o escritório receber o total, deverá prestar contas e repassar sua parte conforme o contrato, sem descontar os honorários novamente.";
 
 export function payoutFields(claimant, escape, wide = "wide") {
   const input = (name, label, max) =>

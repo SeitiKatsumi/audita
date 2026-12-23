@@ -59,6 +59,8 @@ O titular pode escolher **Preencher manualmente**. Se a leitura falhar, o formul
 
 No Distrito Federal, o bairro do comprovante permanece na qualificação do titular. O formulário do Itaú, o chat JEC e o servidor usam a mesma [tabela do TJDFT de 22/01/2026](https://www.tjdft.jus.br/pje/documentos/tabela-ra-2026-01-22.pdf) para sugerir a circunscrição do domicílio. O Sudoeste e o Setor de Mansões do Lago Norte constam em Brasília. A Rua 1 da Colônia Agrícola Vicente Pires é uma exceção atendida pelo Guará.
 
+O formulário consulta o ViaCEP com os oito dígitos do CEP e usa a região e o logradouro para indicar a circunscrição e o fórum cível. A identificação também aparece abaixo do endereçamento da petição. O CEP lido de um comprovante completa campos vazios sem substituir o endereço já informado. Confira as [sedes do TJDFT](https://www.tjdft.jus.br/informacoes/mandados-judiciais/unidades-1) ao atualizar os nomes.
+
 Se houver mais de uma possibilidade ou a localidade não for reconhecida, confira a tabela antes de selecionar a circunscrição. O servidor valida a escolha e bloqueia o PDF se faltar uma definição. Em Dívidas Bancárias, a minuta sinaliza ao advogado os endereços que exigem essa conferência. A revisão final do advogado continua necessária. Acompanhe atualizações na [consulta oficial](https://www.tjdft.jus.br/pje/consulta-de-circunscricoes-judiciarias) e atualize as regras de `assets/jec-df.js` e os testes correspondentes.
 
 ## Objetivo desta fase

@@ -1,5 +1,5 @@
-import { dfCourtOptions } from "../assets/jec-df.js";
-import { buildItauFinalPetition } from "./jec-petition-itau-final.mjs";
+import { resolveDfCourt, dfForumName } from "../assets/jec-df.js";
+import { buildItauFinalPetition, petitionRevision, petitionSource } from "./jec-petition-itau-final.mjs";
 import {
   getJecPetitionTemplate,
   renderJecPetitionTemplate,
@@ -1042,12 +1042,13 @@ function buildCourtAddress(claimant, contractMode) {
       : "";
   }
 
+  const forum = dfForumName(claimant.judicialDistrict);
   const district = claimant.judicialDistrict.toLocaleUpperCase("pt-BR");
   if (contractMode && district) {
-    return `EXCELENTÍSSIMO SENHOR DOUTOR JUIZ DE DIREITO DE UM DOS JUIZADOS ESPECIAIS CÍVEIS DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ${district}/DF`;
+    return `EXCELENTÍSSIMO SENHOR DOUTOR JUIZ DE DIREITO DE UM DOS JUIZADOS ESPECIAIS CÍVEIS DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ${district}/DF\n${forum}`;
   }
   return district
-    ? `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DO ___º JUIZADO ESPECIAL CÍVEL DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ${district} DO TRIBUNAL DE JUSTIÇA DO DISTRITO FEDERAL E DOS TERRITÓRIOS`
+    ? `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DO ___º JUIZADO ESPECIAL CÍVEL DA CIRCUNSCRIÇÃO JUDICIÁRIA DE ${district} DO TRIBUNAL DE JUSTIÇA DO DISTRITO FEDERAL E DOS TERRITÓRIOS\n${forum}`
     : "";
 }
 
@@ -1198,12 +1199,12 @@ export function prepareJecPetition({
   const baseTemplate = getJecPetitionTemplate(templateId);
   const card = caseData.cardAudit;
   const template = card ? {
-    id:"card_review", label:"Laudo e dados para revisão do advogado", sourceFile:"Faturas do cartão",
+    id:"card_review", label:"Laudo e dados para revisão do advogado", sourceFile:petitionSource(card.issuer || caseData.issuer), revision:petitionRevision,
     reviewNotes:["Conferir qualificação, instituição, operações, abatimentos e peça antes do protocolo."]
   } : contractMode ? {
     ...baseTemplate,
     label: "Petição Itaú com representação por advogado",
-    sourceFile: "PETIÇÃO FINALIZADA (18.12) ITAU C JUROS E TARIFAS.pdf",
+    sourceFile: petitionSource("Itaú"),
     reviewNotes: [
       "Antes do protocolo, conferir os fatos, a opção pela dispensa de conciliação, as provas e os pedidos com o cliente.",
       "Conferir qualificação, OAB, assinatura e contas de levantamento. Validar os pedidos de juros com as faturas e o saldo incontroverso antes do protocolo.",
@@ -1272,9 +1273,9 @@ export function prepareJecPetition({
   };
 
   if (normalizedUf === "DF") {
-    const options = dfCourtOptions(normalizedClaimant);
-    normalizedClaimant.judicialDistrict = options.length === 1
-      ? options[0] : options.find(name => name === claimant.judicialDistrict) || "";
+    normalizedClaimant.judicialDistrict = resolveDfCourt({
+      ...normalizedClaimant, judicialDistrict: claimant.judicialDistrict,
+    });
     if (!normalizedClaimant.district) {
       normalizedClaimant.judicialDistrict = "";
       missingFields.push("district");
@@ -1316,7 +1317,7 @@ export function prepareJecPetition({
       id: template.id,
       label: template.label,
       sourceModel: template.sourceModel,
-      ...(contractMode && { revision: "2026-12-18" }),
+      ...(contractMode && { revision: petitionRevision }),
       sourceFile: template.sourceFile,
       evidenceMode: template.evidenceMode,
       reviewNotes: [...template.reviewNotes],

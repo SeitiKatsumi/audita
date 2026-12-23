@@ -128,10 +128,10 @@ import {
   createJecPetitionPdf,
   validatePowerOfAttorneyAcceptance,
 } from "./services/jec-petition-pdf.service.mjs";
-import { getItauLegalProvider } from "./services/itau-legal-provider.mjs";
+import { getItauLegalProvider, itauOfficeForCase } from "./services/itau-legal-provider.mjs";
 import { checkCardDelivery } from "./services/card-delivery-check.mjs";
 import { readOffice } from "./services/lawyer-office.mjs";
-import { SUCCESS_CONTRACT_VERSION } from "./services/itau-contract-text.mjs";
+import { SUCCESS_CONTRACT_VERSION, OTHER_BANK_CONTRACT_VERSION } from "./services/itau-contract-text.mjs";
 import { buildItauContractPreviewHtml } from "./services/itau-contract-preview.mjs";
 import {
   createJecTestimonyService,
@@ -1449,7 +1449,8 @@ async function itauProvider(contract) {
   const {rows} = await pool.query(`SELECT id,email FROM audita_users WHERE id=(${activeLawyerRouting})`);
   const lawyer = rows[0];
   if (!lawyer) return;
-  const provider = getItauLegalProvider() ?? readOffice(lawyer.id,profileEncryptionKey);
+  const registered = getItauLegalProvider() ?? readOffice(lawyer.id,profileEncryptionKey);
+  const provider = itauOfficeForCase(contract, lawyer, registered);
   if (provider && lawyer.email.toLowerCase() === provider.lawyerEmail.toLowerCase()) {
     return { ...provider, lawyerUserId: lawyer.id };
   }
@@ -1460,7 +1461,7 @@ function requireCurrentTerms(body, contract, legalProvider) {
   if (!legalProvider?.lawyerUserId) {
     throw Object.assign(new Error("O escritório responsável ainda não está vinculado ao atendimento. A assinatura ficou pendente. Os documentos não foram enviados."), {code:"JEC_CONTRACT_INVALID"});
   }
-  if (body.contractVersion !== SUCCESS_CONTRACT_VERSION) {
+  if (body.contractVersion !== (contract.otherBank ? OTHER_BANK_CONTRACT_VERSION : SUCCESS_CONTRACT_VERSION)) {
     throw Object.assign(new Error("O contrato foi atualizado. Recarregue a página e leia a nova versão antes de assinar."), {code:"JEC_CONTRACT_INVALID"});
   }
 }
@@ -1512,6 +1513,7 @@ async function resolveItauSubmission(body, authContext, { reportOnly = false } =
   }
   if (cases.some(c=>c.cardAudit)) {
     if (cases.length !== 1 || !(mode === "success" || (reportOnly && mode === "fixed"))) invalid();
+    if (contract?.mode === "success" && cases[0].issuer !== "Itaú") contract.otherBank = true;
     return {contract,caseData:cases[0]};
   }
   const candidates = cases.flatMap(item => item.candidates.filter(c => c.answer === "not_recognized")
@@ -5114,7 +5116,8 @@ async function handleApi(request, response, pathname) {
       sendJson(response,401,{error:"authentication_required"});
       return true;
     }
-    const html = buildPowerOfAttorneyHtml({legalProvider:await itauProvider({mode:"success"})});
+    const contract = {mode:"success", otherBank:new URL(request.url, "http://localhost").searchParams.get("bank") === "other"};
+    const html = buildPowerOfAttorneyHtml({contract,legalProvider:await itauProvider(contract)});
     response.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"private, no-store","x-content-type-options":"nosniff"});
     response.end(html);
     return true;
@@ -5123,6 +5126,7 @@ async function handleApi(request, response, pathname) {
     const params = new URL(request.url, "http://localhost").searchParams;
     const contract = params.has("mode") || params.has("priceCents") ? {
       mode: params.get("mode"),
+      otherBank: params.get("bank") === "other",
       priceCents: params.has("priceCents") ? Number(params.get("priceCents")) : undefined,
     } : undefined;
     let html;
@@ -5398,7 +5402,7 @@ async function handleApi(request, response, pathname) {
       if (deliveryCheck || pathname.endsWith("/submit")) {
         const acceptance = deliveryCheck ? {} : buildPowerOfAttorneyAcceptanceRecord(request, body, authContext,
           validatePowerOfAttorneyAcceptance({ contract, claimant: prepared.claimant, powerOfAttorneyAcceptance: body.powerOfAttorneyAcceptance }), legalProvider);
-        const document = {claimant:prepared.claimant,acceptance,legalProvider,report:contractReport(caseData,prepared)};
+        const document = {claimant:prepared.claimant,acceptance,legalProvider,contract,report:contractReport(caseData,prepared)};
         const {powerOfAttorney,agreement}=deliveryCheck ? await createUnsignedPreview(document) : {
           powerOfAttorney:Buffer.from(await createPowerOfAttorneyPdf(document)),
           agreement:Buffer.from(await createLegalServicesAgreementPdf(document)),

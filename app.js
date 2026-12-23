@@ -1,5 +1,5 @@
-import { payoutFields, readPayout, successNotice, payoutNotice, successVersion } from "./assets/jec-payout.js";
-import { dfCourtField, updateDfCourt } from "./assets/jec-df.js";
+import { payoutFields, readPayout, successNotice, payoutNotice, successVersion } from "./assets/jec-payout.js?v=20261223-7";
+import { bindJecPostalCode, dfCourtField, updateDfCourt } from "./assets/jec-df.js?v=20261223-forum";
 import { initGeneralChat, initExamConversation, initSupportChat } from './general-chat.js?v=20261215-tabelas';
 import { initProcessOnline } from './process-online.js?v=20261026-admin-access';
 import { processNumbers, normalizedCnj } from './judicial-processes.js';
@@ -3387,6 +3387,7 @@ function renderJecPetitionPanel(caseData = {}) {
           <label>
             <span>CEP</span>
             <input name="postalCode" required inputmode="numeric" maxlength="9" autocomplete="postal-code" data-jec-mask="postalCode" placeholder="00000-000" value="${escapeHtml(formatJecPostalCode(claimant.postalCode || ""))}" />
+            <small data-postal-status role="status">Digite os 8 dígitos do CEP para buscar o endereço.</small>
           </label>
           <label>
             <span>Bairro</span>
@@ -5101,6 +5102,8 @@ chatMessages?.addEventListener("submit", (event) => {
   event.preventDefault();
   submitItauCaseReview(form);
 });
+
+if (chatMessages) bindJecPostalCode(chatMessages, form => form.matches("[data-jec-form]"));
 
 chatMessages?.addEventListener("input", (event) => {
   if (event.target.form?.matches("[data-jec-form]")) updateDfCourt(event.target.form, event.target.name);
