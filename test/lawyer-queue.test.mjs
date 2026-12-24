@@ -25,7 +25,14 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
     (101,1,'client@example.test','Cliente','member','test'),
     (102,1,'lawyer@example.test','Advogado','lawyer','test'),
     (103,1,'other@example.test','Outro advogado','lawyer','test');`);
-  const queue = createLawyerQueueService({ getDb: () => ({ pool: db, dbReady: true, profileEncryptionKey:Buffer.alloc(32,7) }) });
+  const queue = createLawyerQueueService({ renderDraft: async prepared => {
+    assert.match(prepared.draft,/EXCELENTÍSSIMO/);
+    assert.match(prepared.draft,/Mercado Pago/);
+    assert.doesNotMatch(JSON.stringify(prepared),/draftData|554433-2|789456-1/);
+    const doc=await PDFDocument.create();
+    doc.addPage([375,500]);
+    return doc.save();
+  }, getDb: () => ({ pool: db, dbReady: true, profileEncryptionKey:Buffer.alloc(32,7) }) });
   const client = { id: 101, tenant_id: 1, role: "member" };
   const lawyer = { id: 102, role: "lawyer" }, other = { id: 103, role: "lawyer" };
   const fixture = await PDFDocument.create();
@@ -219,7 +226,9 @@ test("queue persists, deduplicates, claims once and restricts documents and comp
   assert.equal(packet.getPageCount(),4);
   assert.equal(packet.getPage(0).getWidth(),400);
   assert.equal((await PDFDocument.load((await queue.document(winner,card.id,"audit")).bytes)).getPageCount(),3);
-  assert.equal((await PDFDocument.load(await queue.customerReport(client,card.id))).getPageCount(),3);
+  const customerPacket=await PDFDocument.load(await queue.customerReport(client,card.id));
+  assert.equal(customerPacket.getPageCount(),4);
+  assert.equal(customerPacket.getPage(1).getWidth(),375);
   assert.deepEqual((await queue.document(winner,card.id,"petition")).bytes,initial.bytes);
   await assert.rejects(queue.document(loser,card.id,"petition"),{status:404});
   await assert.rejects(queue.document(supervisor,card.id,"petition"),{status:403});
@@ -248,6 +257,26 @@ test('complete Itau download appends saved power and all statement pages, preser
   assert.deepEqual(originals,[power,statement]);
   assert.equal((await PDFDocument.load(await queue.customerReport(user,id))).getPageCount(),4);
   assert.deepEqual(row.pdf, report);
+  const legacy={...row,pdf:await makePdf([[360,400],[300,400],[301,400],[350,400]]),
+    claimant:{analysisSummary:{reportPages:{start:1,count:2}}}};
+  const legacyQueue=createLawyerQueueService({getDb:()=>({dbReady:true,pool:{query:async()=>({rows:[legacy]})}})});
+  const ordered=await PDFDocument.load(await legacyQueue.customerReport(user,id));
+  assert.deepEqual(ordered.getPages().map(p=>p.getWidth()),[300,301,360,350,310,320,330]);
+  const card = {...row,pdf:await makePdf([[300,400],[345,410]]),claimant:{module:"card",fullName:"Pessoa de teste",uf:"SP",city:"São Paulo",
+    analysisSummary:{issuer:"Itaú",invoiceCount:1,values:{simple:10,claim:20},reportPages:{start:0,count:1}}}};
+  const cardQueue=createLawyerQueueService({
+    getDb:()=>({dbReady:true,pool:{query:async()=>({rows:[card]})}}),
+    renderDraft:async ({draft})=>{
+      assert.match(draft,/EXCELENTÍSSIMO/);
+      assert.match(draft,/grupo Itaú/);
+      return makePdf([[380,420],[390,430]]);
+    }
+  });
+  const packet=await PDFDocument.load(await cardQueue.customerReport(user,id));
+  assert.deepEqual(packet.getPages().map(p=>p.getWidth()),[300,380,390,345,310,320,330]);
+  assert.equal((await PDFDocument.load(await cardQueue.customerReport(user,id,true))).getPageCount(),1);
+  delete card.claimant.analysisSummary.values;
+  await assert.rejects(cardQueue.customerReport(user,id),{status:422});
   row={...row,source_documents:[]};
   await assert.rejects(queue.customerReport(user,id),{status:422});
   row={...row,power_of_attorney_pdf:null};

@@ -180,7 +180,7 @@ function feeInventory(audit) {
   };
   const multiple=new Set(entries.map(f=>f.file)).size>1;
   const status=f=>f.included && f.allocated!=null ? 'Base '+money(share(f)) : f.included ? 'Incluído' : /abatimento/i.test(f.pending) ? 'Abatimento não conciliado' :
-    /duplicidade/i.test(f.pending) ? 'Duplicidade em análise' : /pagamento de contas/i.test(f.pending) ? 'Natureza não definida' : 'Fora da base';
+    /duplicidade/i.test(f.pending) ? 'Duplicidade em análise' : f.review ? 'A confirmar' : /pagamento de contas/i.test(f.pending) ? 'Natureza não definida' : 'Fora da base';
   return `<section class="inventory">
     <h2>Resumo das cobranças encontradas</h2>
     <p>O quadro discrimina os valores nominais por rubrica e separa os lançamentos incluídos na base de cálculo dos excluídos.${debits.length?' Nos débitos parciais, cada coluna registra a respectiva parcela do mesmo lançamento.':''}</p>

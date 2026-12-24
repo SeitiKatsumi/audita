@@ -50,25 +50,37 @@ function columns(line) {
   if (!sep) return;
   const cols=fields(line,sep).map(clean);
   const find=re=>cols.findIndex(s=>re.test(s));
-  const date=find(/^data\b/), label=find(/^(descricao|historico|lancamento|movimentacao|detalhe)\b/);
+  const date=find(/^data\b/), label=find(/^(descricao|historico|lancamento|movimentacao|detalhe|memo)\b/);
   const value=find(/^(valor|movimento|montante)\b/), debit=find(/^(debito|saida)\b/);
-  if ([date,label].includes(-1) || (value<0 && debit<0)) return;
+  const sign=find(/^(d\/c|tipo|natureza)$/);
+  if (date<0 || (label<0 && debit<0 && sign<0) || (value<0 && debit<0)) return;
   return {sep,date,label,value,debit,credit:find(/^(credito|entrada)\b/),balance:find(/^saldo\b/),
-    period:find(/^periodo\b/),sign:find(/^(d\/c|tipo|natureza)$/)};
+    period:find(/^periodo\b/),sign};
+}
+
+export const unnamedDebit = 'Débito sem descrição';
+
+// Saque é movimentação de caixa. Só a tarifa explicitamente identificada é serviço.
+export function debitReviewKind(label) {
+  const key=clean(label).replace(/[.\/_-]+/g,' ').replace(/\s+/g,' ').trim();
+  if (/^(?:debito |lancamento )?sem (?:descricao|historico|identificacao)$/.test(key)) return 'unnamed';
+  if (/^saque(?: em| no)? terminal (?:do )?(?:banco|bco) ?24 ?(?:h|hs|hr|hrs|horas?)\b/.test(key)) return 'withdrawal';
 }
 
 function movement(line,header) {
   if (header && line.includes(header.sep)) {
     const c=fields(line,header.sep);
-    const date=dateOf(c[header.date]||''),label=c[header.label];
-    if (!date || !label) return;
+    const date=dateOf(c[header.date]||''),label=header.label<0 ? '' : c[header.label];
+    if (!date || label == null) return;
     const debit=cents(c[header.debit]||''),credit=cents(c[header.credit]||'');
     const amount=debit && credit ? undefined : debit ? -Math.abs(debit) : credit ? Math.abs(credit) :
       cents(c[header.value]||'');
     const sign=clean(c[header.sign]||'');
     const signed=amount==null ? undefined : /^(?:d|debito|saida)$/.test(sign) ? -Math.abs(amount) :
       /^(?:c|credito|entrada)$/.test(sign) ? Math.abs(amount) : amount;
-    return {date,label,amount:signed,balance:cents(c[header.balance]||''),range:periodOf(c[header.period]||'')};
+    const empty=/^[-–—.]*$/.test(label);
+    if (empty && signed==null) return;
+    return {date,label:empty && signed<0 ? unnamedDebit : label,amount:signed,balance:cents(c[header.balance]||''),range:periodOf(c[header.period]||'')};
   }
   const date=dateOf(line);
   if (!date) return;
@@ -76,8 +88,9 @@ function movement(line,header) {
   const amounts=[...rest.matchAll(price)];
   if (!amounts.length || amounts.length>2) return;
   const label=rest.slice(0,amounts[0].index).trim();
-  if (!label) return;
-  return {date,label,amount:cents(amounts[0][0]),balance:amounts[1] && cents(amounts[1][0])};
+  const amount=cents(amounts[0][0]);
+  if (!label && amount==null) return;
+  return {date,label:!label && amount<0 ? unnamedDebit : label,amount,balance:amounts[1] && cents(amounts[1][0])};
 }
 
 // Preencher dias sem movimento somente entre saldos conciliados.
@@ -145,7 +158,8 @@ function contract(text,page) {
 export function accountStatement(pages) {
   const text=pages.join('\n');
   if (/Extrato_PF_(?:A\d_)?Inteligente|^\s*(?:resumo da )?fatura\b|total da fatura/im.test(text)) return;
-  if (!/(?:^|\n)\s*(?:extrato\b|data[;|\t ]+.*(?:saldo|debito|débito|valor))|\b(?:conta corrente|cheque especial|saldo anterior|saldo do dia|juros (?:do )?(?:lis|limite))\b/i.test(text)) return;
+  const datedDebit = /^\s*\d{1,2}[/-]\d{1,2}[/-](?:20)?\d\d(?:[;|\t]+[^;\n]*[;|\t]+\s*[-−–]|[;|\t ]+.*,\d\d\s*D\b)/im.test(text);
+  if (!datedDebit && !/(?:^|\n)\s*(?:extrato\b|"?data[";|\t ]+.*(?:saldo|debito|débito|saída|saida|valor|movimento))|\b(?:conta corrente|cheque especial|saldo anterior|saldo do dia|juros (?:do )?(?:lis|limite))\b/i.test(text)) return;
   const records=[], ranges=new Set(), seen=new Set(), contracts=new Map(), sections=[];
   const linesByPage=pages.map(()=>[]);
   const accounts=new Set();
@@ -186,14 +200,18 @@ export function accountStatement(pages) {
 
   const charges=[], refunds=new Set();
   const facility=/(?:cheque especial|limite (?:da conta|contratado)|\blis\b|conta garantida)/i.test(text);
-  if (!records.some(r=>r.type && r.amount<0 && (facility || ['limit','excess'].includes(r.type)))) return;
+  const hasCharges=records.some(r=>r.type && r.amount<0 && (facility || ['limit','excess'].includes(r.type)));
+  // Extratos sem juros também precisam manter débito, crédito e saldo separados.
+  const hasLedgerColumns=header && (header.debit>=0 || header.credit>=0 || header.sign>=0 || header.balance>=0);
+  if (!hasCharges && !hasLedgerColumns && !records.some(r=>r.amount<0 &&
+      (debitReviewKind(r.label) || /^(?:tarifas? bancarias?|cesta empresarial)\b/.test(clean(r.label))))) return;
   if (accounts.size>1) throw new Error('multiple_cards');
   for (const r of records) {
-    if (r.opening || r.closing || !r.amount) continue;
+    if (r.opening || r.closing || !r.amount || !r.label) continue;
     const refund=/\b(estorno|devolucao|reembolso)\b/.test(clean(r.label));
     if (r.amount>0 && (r.type || refund)) refunds.add(r.amount);
     if (r.amount>0 && (!refund || r.type)) continue;
-    if (r.type && r.amount<0) {
+    if (r.type && r.amount<0 && hasCharges) {
       const key=r.period??(ranges.size===1?[...ranges][0]:undefined);
       const period=key && key.slice(11)<=r.date && (facility || ['limit','excess'].includes(r.type)) ? key : undefined;
       charges.push({page:r.page,date:r.date,label:r.label,type:r.type,amount:-r.amount,period});

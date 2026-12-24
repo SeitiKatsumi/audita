@@ -180,3 +180,24 @@ test('Santander PF conta resumos sem tarifa, ignora duplicatas e preserva lacuna
   assert.deepEqual(run([[jan],[mar]]).missingMonths,['2025-02']);
   assert.deepEqual(run([['Vencimento: 05/01/2025'],[feb],['Vencimento: 05/03/2025']]).missingMonths,['2025-02']);
 });
+
+test('Santander PF identifica as quatro rubricas apenas na coluna Movimento',async()=>{
+  const doc=await PDFDocument.create();
+  const page=doc.addPage();
+  const write=(x,y,text)=>page.drawText(text,{x,y,size:8});
+  write(30,790,'Extrato_PF_A1_Inteligente');
+  write(30,760,'Resumo - março/2025');
+  for(const [x,t] of [[30,'Data'],[60,'Descrição'],[230,'Nº Documento'],[300,'Movimento (R$)'],[410,'Saldo (R$)']]) write(x,700,t);
+  for(const [i,label] of ['TARIFAS BANCÁRIAS','CESTA EMPRESARIAL','','SAQUE TERMINAL BANCO 24 HRS',''].entries()){
+    const y=680-i*20;
+    if (!i) write(30,y,'10/03');
+    if (label) write(60,y,label);
+    write(230,y,'001234');
+    write(325,y,i===4?'200,00':'15,90-');
+    write(418,y,'999,00-');
+  }
+  const pages=await readCardPages(Buffer.from(await doc.save()));
+  const parsed=parseCardStatements([pages]);
+  assert.deepEqual(parsed.fees.map(f=>f.label),['TARIFAS BANCÁRIAS','CESTA EMPRESARIAL','Débito sem descrição','SAQUE TERMINAL BANCO 24 HRS']);
+  assert.equal(calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{}).totals.simple,31.8);
+});

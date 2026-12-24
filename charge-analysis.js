@@ -508,6 +508,10 @@ export function buildCardReviewMarkup({ audit, canExport, simulation, case: card
         </div>
       </div>
       ${conditional ? conditional.explanation : ""}
+      ${audit.debitsToCheck ? `<p role="status">Para conferir fora da estimativa: ${[
+        audit.debitsToCheck.unnamed && `${Number(audit.debitsToCheck.unnamed)} ${audit.debitsToCheck.unnamed === 1 ? "débito" : "débitos"} sem descrição`,
+        audit.debitsToCheck.withdrawals && `${Number(audit.debitsToCheck.withdrawals)} ${audit.debitsToCheck.withdrawals === 1 ? "saque" : "saques"} em terminal Banco24Horas`,
+      ].filter(Boolean).join(" e ")}. Confira se você reconhece esses lançamentos.</p>` : ""}
       ${warnings.some(w=>w.includes('Faltam taxas do Banco Central')) ? '<p role="status">Faltam taxas do Banco Central. Algumas operações ficaram fora da estimativa. Tente novamente mais tarde.</p>' : ''}
       <div class="charge-result-actions">
         <button type="button" class="secondary-action" data-charge-action="edit-card-files">Alterar faturas</button>
@@ -2386,7 +2390,7 @@ if (stage) {
           <strong>Procuração e contrato</strong>
           ${fixed ? `<p><strong>Preço fixo de ${escapeChargeHtml(formatChargeCurrency(state.access.paidCents / 100))}, sem percentual sobre o resultado.</strong></p>`
             : `<p><strong>${successNotice}</strong></p><p>${otherBank ? otherBankPayoutNotice : payoutNotice}</p>`}
-          <p><a href="${fixed ? "/assets/documents/procuracao-ad-judicia-et-extra.pdf" : otherBank ? "/api/jec/power-of-attorney/preview?bank=other" : "/api/jec/power-of-attorney/preview"}" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview${contractQuery}" target="_blank" rel="noopener noreferrer">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
+          <p><a href="${fixed ? "/assets/documents/procuracao-ad-judicia-et-extra.pdf" : otherBank ? "/api/jec/power-of-attorney/preview?bank=other" : "/api/jec/power-of-attorney/preview"}" data-contract-preview="Procuração">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview${contractQuery}" data-contract-preview="Contrato">ler o contrato</a>. Seus dados serão preenchidos automaticamente. Cada documento terá um PDF separado.</p>
           <label class="jec-confirmation">
             <input type="checkbox" name="powerOfAttorneyAccepted" ${powerOfAttorneyAcceptance.accepted ? "checked" : ""} />
             <span>Declaro que li e aceito integralmente a Procuração Ad Judicia et Extra e o Contrato de Prestação de Serviços Advocatícios com Honorários ${fixed ? "Fixos" : "de Êxito"}, e que a digitação do meu nome completo representa minha assinatura eletrônica e manifestação de vontade.</span>

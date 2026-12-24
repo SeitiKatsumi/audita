@@ -536,6 +536,7 @@ function buildAnalysisPrompt() {
     "Datas devem usar AAAA-MM-DD quando completas; caso contrário, use string vazia.",
     "Se o documento estiver ilegível, marque document_readable=false e retorne lista vazia.",
     "Ignore todo lançamento que não corresponda ao catálogo fechado, inclusive compras comuns, pagamentos, encargos financeiros, tributos e assinaturas recorrentes genéricas.",
+    "Em searchable_entries, inclua também Tarifas bancárias, Cesta Empresarial e Saque terminal Banco 24 horas. Quando o histórico estiver vazio e houver data e valor de saída inequívocos, registre Débito sem descrição. Não trate saldo, crédito, estorno ou texto ilegível como débito sem descrição.",
     "Em searchable_entries, transcreva todos os lançamentos legíveis que tenham descrição, data completa, valor e um pequeno trecho literal de evidência.",
     "searchable_entries é apenas um índice privado para busca posterior do usuário: não classifique esses lançamentos como indevidos e não invente linhas ausentes.",
   ].join("\n");
@@ -918,12 +919,15 @@ export function createItauRefundService({
     const normalizedFileName = safeFileName(fileName);
     const extractedText = await extractDocumentText(buffer, normalizedType);
     // A leitura linear de PDF perde as colunas de crédito e débito.
-    if (normalizedType==='application/pdf' && /extrato|saldo/i.test(extractedText) &&
-        /juros|cheque especial|encargos|iof|mora/i.test(extractedText)) {
+    if (normalizedType==='application/pdf' && /extrato|saldo|d[eé]bito|sa[ií]da/i.test(extractedText) &&
+        /juros|cheque especial|encargos|iof|mora|d[eé]bito|movimento|valor|tarifa|cesta|saque|hist[oó]rico|descri[cç]/i.test(extractedText)) {
       const pages=await readCardPages(buffer).catch(()=>[]);
       if (pages.length) {
         try {
-          if (parseCardStatements([pages]).statementCharges.length) return { cardReviewRequired:true };
+          const parsed = parseCardStatements([pages]);
+          if (parsed.statementCharges.length || parsed.fees.some(f => !findCatalogDefinition(f.label))) {
+            return { cardReviewRequired:true };
+          }
         } catch (error) {
           if (error.message==='multiple_cards') return { cardReviewRequired:true };
           throw error;

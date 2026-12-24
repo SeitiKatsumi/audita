@@ -1,4 +1,4 @@
-import { accountStatement } from './account-statement.mjs';
+import { accountStatement, debitReviewKind } from './account-statement.mjs';
 import { reviewOverdraft } from './overdraft.mjs';
 import { statementLedger, chargePeriod } from './santander-overdraft.mjs';
 import { reviewPrepayments, pendingInstallmentReview } from './card-scenarios.mjs';
@@ -12,6 +12,15 @@ const fields = ['interest', 'fine', 'late', 'iof'];
 const moralDamagesCents = 4_400 * 100; // Mesmo valor de referência do fluxo Itaú.
 const refund = /\b(?:desconto|estorno|estornad[ao]|abatimento|devolucao|reembolso|ajuste|credito concedido)\b/;
 const negative = /(?:[-–−(]\s*(?:R\$\s*)?|R\$\s*[-–−(]\s*)[\d.]+,\d\d|[\d.]+,\d\d\s*(?:C|CR|[-–−)])$/i;
+// Uma compra e seu crédito na mesma página não abatem serviços bancários.
+function purchasePair(line) {
+  const match = /^(\d\d\/\d\d(?:\/20\d\d)?)\s*(.+?)\s+(?:r\$\s*)?([-−–]?)\s*([\d.]+,\d\d)$/.exec(normalize(line.trim().replace(/\s+/g,' ')));
+  if (!match) return;
+  const [,date,label,sign,amount] = match;
+  if (!/[a-z]/.test(label) || isCardFee(label) || refund.test(label) || /\b(?:credito|debito|juros|encargos|parc|pagamento|saldo)\b/.test(label)) return;
+  return {key:[date,label,cents(amount)].join('|'),credit:!!sign};
+}
+
 const blank = () => ({interest:0, fine:0, late:0, iof:0});
 const amounts = o => Object.fromEntries(fields.map(k => [k, money(o[k])]));
 const months = 'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
@@ -41,7 +50,7 @@ const feePatterns = [
 ];
 export function isCardFee(description) {
   const label = normalize(description).trim().replace(/\s+/g, ' ');
-  return !refund.test(label) && !/\b(?:cancelamento|cancelad[ao]|cashback)\b/.test(label) && feePatterns.some(pattern => pattern.test(label));
+  return !refund.test(label) && !/\b(?:cancelamento|cancelad[ao]|cashback)\b/.test(label) && (Boolean(debitReviewKind(label)) || feePatterns.some(pattern => pattern.test(label)));
 }
 
 // Débitos da conta são distintos dos encargos proporcionais da fatura.
@@ -130,7 +139,13 @@ export function parseCardStatements(files) {
       const active = /parcelamentos de fatura ativos/i.test(page);
       const hasIof = /encargos\s*iof/i.test(page);
       const planRows = [];
-      for (const raw of page.split(/\r?\n/)) {
+      const lines = page.split(/\r?\n/);
+      const purchases = new Map();
+      if (santander && cycle) for (const raw of lines) {
+        const pair = purchasePair(raw);
+        if (pair && !pair.credit) purchases.set(pair.key,(purchases.get(pair.key) || 0)+1);
+      }
+      for (const raw of lines) {
         let line = raw.trim().replace(/\s+/g,' ');
         if (/^\d{1,2}[-/]\d{1,2}[-/]20\d{2}/.test(line)) {
           line = line.replace(/^(\d{1,2})[-/](\d{1,2})[-/](20\d{2})/, (_, d, m, y) =>
@@ -169,6 +184,9 @@ export function parseCardStatements(files) {
             '$1 Pagamento da fatura R$ $2');
         }
         const dated = /^\d\d\/\d\d/.test(line);
+        // O movimento bruto do Santander tem data sem ano e sinal de débito à direita.
+        // A leitura por colunas já o reproduziu com o ano e sem o saldo.
+        if (dated && /Extrato_PF_(?:A\d_)?Inteligente/i.test(original) && !/^\d\d\/\d\d\/20\d\d\b/.test(line)) continue;
         const creditLine = normalize(line).replace(/r\$\s*[\d.]+,\d\d\s*$/, '').replace(/^\d\d\/\d\d(?:\/\d{4})?[\s;,]*/,'');
         const creditValue = line.match(/([\d.]+,\d\d)/);
         if (creditValue && (dated && (negative.test(line) || refund.test(creditLine)) ||
@@ -188,7 +206,13 @@ export function parseCardStatements(files) {
             } else if (dated && creditLine.trim() === 'credito concedido') inv.unassigned = true;
             else inv.otherCredit = true;
           }
-          if (!/antecipacao do parcelamento|rotativo|juros/.test(creditLine)) {
+          // Preserve o crédito na conciliação da fatura e nos controles de juros.
+          // Só retire da comparação com tarifas quando a origem estiver identificada.
+          const pair = santander && cycle && purchasePair(line);
+          const matched = pair?.credit && purchases.get(pair.key)>0;
+          if (matched) purchases.set(pair.key,purchases.get(pair.key)-1);
+          const financing = santander && cycle && /^\d\d\/\d\d(?:\/20\d\d)?\s*contratacao parc(?:elamento)? automatico\s+(?:r\$\s*)?[-−–]\s*[\d.]+,\d\d$/.test(normalize(line));
+          if (!matched && !financing && !/antecipacao do parcelamento|rotativo|juros/.test(creditLine)) {
             credits.push({month:cycle, amount:cents(creditValue[1]), ...ref,
               unassigned:Boolean(cycle && dated && creditLine.trim() === 'credito concedido')});
           }
@@ -242,7 +266,14 @@ export function parseCardStatements(files) {
             part:part[1]+'/'+part[2],interest:null,iof:null});
         } else if (fee) {
           const entry = {...ref,...blank(),id:[f+1,i+1,fees.length].join('-'),month,date,label,amount:value};
-          if (billPayment.test(key)) {
+          const review = debitReviewKind(label);
+          if (review) {
+            entry.review = review;
+            entry.pending = review === 'withdrawal'
+              ? 'Saque em terminal Banco24Horas. Confirme a autorização e diferencie o valor sacado de eventual tarifa.'
+              : 'Débito sem descrição. Confirme a origem e a autorização do lançamento.';
+            warnings.add(entry.pending);
+          } else if (billPayment.test(key)) {
             entry.pending = 'Confira se o pagamento de contas é uma tarifa ou o valor da conta. Lançamento fora dos totais.';
             warnings.add(entry.pending);
           }
@@ -385,6 +416,9 @@ function monthlyAdjustments(entries, invoices, {origin, disputed, principal, exp
 
 export function calculateCardAudit(parsed, selected, rates) {
   const audit = calculateWithCredits(parsed, selected, rates);
+  const unnamed = audit.fees.filter(f=>f.review==='unnamed').length;
+  const withdrawals = audit.fees.filter(f=>f.review==='withdrawal').length;
+  if (unnamed || withdrawals) audit.debitsToCheck = {unnamed, withdrawals};
   const review = pendingInstallmentReview(parsed, audit);
   if (review.length) audit.pendingInstallments = review;
   return audit;

@@ -821,7 +821,11 @@ export async function appendJecPetitionAttachments(basePdf, attachments = []) {
       label,
     );
     const pages = await output.copyPages(source, source.getPageIndices());
-    if (attachment.prepend) pages.forEach((page, i) => output.insertPage(i, page));
+    const position = attachment.prepend ? 0 : attachment.insertAt;
+    if (position !== undefined && (!Number.isInteger(position) || position < 0 || position > output.getPageCount())) {
+      throw invalidPdf("jec_petition_attachment_invalid", label);
+    }
+    if (position !== undefined) pages.forEach((page, i) => output.insertPage(position + i, page));
     else for (const page of pages) output.addPage(page);
     if (attachment.preserveOriginal && attachment.name) {
       await output.attach(bytes, attachment.name, { mimeType: "application/pdf", description: label });

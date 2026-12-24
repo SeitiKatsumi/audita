@@ -104,7 +104,65 @@ const chatNewButton = document.querySelector("#chatNewButton");
 const chatMobileNewButton = document.querySelector("#chatMobileNewButton");
 const chatMessages = document.querySelector("#chatMessages");
 const chatEmptyState = document.querySelector("#chatEmptyState");
+const contractPreview = document.getElementById("contractPreview");
+document.addEventListener("click", async (event) => {
+  const link = event.target.closest("a[data-contract-preview]");
+  if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (contractPreview.open) return;
+  const frame = document.createElement("iframe");
+  frame.title = link.dataset.contractPreview;
+  const status = contractPreview.querySelector('[role="status"]');
+  const content = contractPreview.querySelector(".charge-pdf-page");
+  const controller = new AbortController();
+  const close = () => contractPreview.close();
+  contractPreview.addEventListener("close", () => {
+    controller.abort();
+    window.removeEventListener("audita:auth-changed", close);
+    window.removeEventListener("hashchange", close);
+    content.replaceChildren();
+    if (link.isConnected) link.focus({preventScroll:true});
+  }, {once:true});
+  window.addEventListener("audita:auth-changed", close);
+  window.addEventListener("hashchange", close);
+  status.textContent = "Abrindo documento…";
+  status.hidden = false;
+  contractPreview.showModal();
+  try {
+    const response = await fetch(link.href, {mode:"same-origin", cache:"no-store", signal:controller.signal});
+    if (!response.ok) throw new Error();
+    const type = response.headers.get("content-type") || "";
+    if (type.startsWith("text/html")) {
+      frame.setAttribute("sandbox", "");
+      frame.srcdoc = await response.text();
+    } else if (type.startsWith("application/pdf")) {
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      controller.signal.addEventListener("abort", () => URL.revokeObjectURL(url), {once:true});
+      frame.src = url;
+    } else throw new Error();
+    if (controller.signal.aborted) return;
+    content.replaceChildren(frame);
+    status.hidden = true;
+  } catch {
+    if (!controller.signal.aborted) status.textContent = "Não foi possível abrir o documento. Volte à contratação e tente novamente.";
+  }
+});
+
 const chatForm = document.querySelector("#chatForm");
+const compactChat = window.matchMedia("(max-width: 1300px)");
+function positionChatHelp() {
+  const launcher = document.getElementById("supportLauncher");
+  // O atendimento clona o formulário na inicialização. Mova o botão só depois disso.
+  if (!launcher || launcher.hidden) return;
+  const docked = compactChat.matches && document.body.dataset.activePage === "chat";
+  const target = docked ? chatForm.querySelector(".chat-attachment-actions") : document.body;
+  if (launcher.parentElement !== target) {
+    if (docked) target.append(launcher);
+    else document.getElementById("supportPanel").before(launcher);
+  }
+}
 let generalChat = null;
 const chatInput = document.querySelector("#chatInput");
 const chatSendButton = document.querySelector("#chatSendButton");
@@ -3499,7 +3557,7 @@ function renderJecPetitionPanel(caseData = {}) {
                 <div class="jec-power-of-attorney">
                   <strong>Leia e assine a procuração e o contrato</strong>
                   <p>${successNotice}</p><p>${payoutNotice}</p>
-                  <p><a href="/api/jec/power-of-attorney/preview" target="_blank" rel="noopener noreferrer">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview?mode=success" target="_blank" rel="noopener noreferrer">ler o contrato</a>. A IA AUDITA preencherá seus dados e gerará um PDF separado para cada documento.</p>
+                  <p><a href="/api/jec/power-of-attorney/preview" data-contract-preview="Procuração">Ler a procuração</a> e <a href="/api/jec/legal-services-contract/preview?mode=success" data-contract-preview="Contrato">ler o contrato</a>. A IA AUDITA preencherá seus dados e gerará um PDF separado para cada documento.</p>
                   <label class="jec-confirmation">
                     <input name="powerOfAttorneyAccepted" type="checkbox" ${powerOfAttorneyAcceptance.accepted ? "checked" : ""} />
                     <span>Declaro que li e aceito integralmente a Procuração Ad Judicia et Extra e o Contrato de Prestação de Serviços Advocatícios com Honorários de Êxito, e que a digitação do meu nome completo representa minha assinatura eletrônica e manifestação de vontade.</span>
@@ -10261,6 +10319,9 @@ initJudicialReport({getAuthState:()=>currentAuthState,subscription:chatSubscript
 initExamConversation({getAuthState:()=>currentAuthState,subscription:chatSubscription,requestLogin:message=>showLogin(message)});
 const chatOptions = {getAuthState:()=>currentAuthState,subscription:chatSubscription,requestLogin:(message,resume)=>{pendingGuestAction=resume;showLogin(message);}};
 initSupportChat(chatOptions);
+positionChatHelp();
+document.addEventListener("audita:pagechange", positionChatHelp);
+compactChat.addEventListener("change", positionChatHelp);
 generalChat = initGeneralChat({...chatOptions,getLegacyThreads:()=>chatState.threads});
 initServicesCatalog(undefined, { openPlans: () => chatSubscription.open() });
 import {initJudicialReport} from './judicial-report.js?v=20261023-report-optional';

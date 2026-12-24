@@ -1,6 +1,6 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
-import { accountStatement } from "./account-statement.mjs";
-import { statementChargeType } from "./card-audit.mjs";
+import { accountStatement, unnamedDebit } from "./account-statement.mjs";
+import { statementChargeType, isCardFee } from "./card-audit.mjs";
 import pdf from "pdf-parse/lib/pdf-parse.js";
 
 // Algumas faturas antigas do Mercado Pago omitem o glifo "fi" no ToUnicode.
@@ -76,16 +76,17 @@ function santanderFees(items, text, state) {
     }
     if (!state.day) continue;
     const charge = statementChargeType(row.name);
-    if (!charge && !/^(?:TARIFA |TAR |ESTORNO TAR)/i.test(row.name)) continue;
+    const name = row.name || unnamedDebit;
+    if (!charge && !isCardFee(name) && !/^ESTORNO /i.test(name)) continue;
     const debit = /^([\d.]+,\d{2})-$/.exec(row.value);
-    const reversal = /^ESTORNO TAR/i.test(row.name) && /^[\d.]+,\d{2}$/.test(row.value);
+    const reversal = /^ESTORNO /i.test(name) && isCardFee(name.replace(/^ESTORNO +/i,'')) && /^[\d.]+,\d{2}$/.test(row.value);
     if (!debit && !reversal) continue;
     const next = lines[i+1];
     const period = !charge && next && !next.date && !next.value && /^[A-ZÇ]+ *\/ *20\d{2}$/i.test(next.name) ? " "+next.name : "";
     // Marcar apenas débitos validados na coluna Movimento, nunca o texto bruto.
     const range = charge && next && !next.date && !next.value &&
       /^PER[IÍ]ODO:\s*(\d\d\/\d\d A \d\d\/\d\d\/(?:20)?\d\d)$/i.exec(next.name);
-    fees.push((charge ? "DEBITO_CONTA "+(range ? range[1]+" " : "") : "")+state.day+"/"+state.year+" "+row.name+period+" R$ "+(debit ? debit[1] : row.value));
+    fees.push((charge ? "DEBITO_CONTA "+(range ? range[1]+" " : "") : "")+state.day+"/"+state.year+" "+name+period+" R$ "+(debit ? debit[1] : row.value));
   }
   return fees;
 }
@@ -107,7 +108,7 @@ function accountTable(items) {
     row.sort((a,b)=>a.x-b.x);
     const has=re=>row.some(c=>re.test(c.text));
     if (has(/^data\b/i) && has(/^(descri|hist[oó]rico|lan[cç]amento)/i) &&
-        has(/^(d[eé]bito|sa[ií]da|valor|movimento)/i) && has(/^saldo\b/i)) {
+        (has(/^(d[eé]bito|sa[ií]da)/i) || (has(/^(valor|movimento)/i) && has(/^(saldo|d\/c|tipo|natureza)\b/i)))) {
       columns=row;
       found=true;
     }
@@ -148,7 +149,7 @@ export async function readCardPages(buffer) {
         const fees = santanderFees(items, text, statement);
         if (fees.length) text += "\n"+fees.join("\n");
       }
-      else if (/saldo/i.test(text) && /hist[oó]rico|descri[cç]|lan[cç]amento/i.test(text)) {
+      else if (/saldo|d[eé]bito|sa[ií]da|d\/c/i.test(text) && /hist[oó]rico|descri[cç]|lan[cç]amento/i.test(text)) {
         tables[page.pageNumber-1]=accountTable(items);
       }
       pages[page.pageNumber - 1] = text;

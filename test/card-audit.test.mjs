@@ -357,3 +357,19 @@ test('Santander separa o folheto da fatura, preserva pagamentos e confere abatim
   assert.throws(()=>parseCardStatements([[bill,offer,bill.replace('1234','9876')]]),/multiple_cards/);
   assert.throws(()=>parseCardStatements([[bill,bill.replace('100,00','150,00')]]),/multiple_cards/);
 });
+
+test('Santander: estorno de compra e contratação de parcelamento não abatem SCP ou anuidade',()=>{
+  const header='Esta é a fatura do seu cartão Santander\nVencimento 10/04/2025\nTotal a Pagar R$ 500,00\n';
+  const run=lines=>{
+    const parsed=parseCardStatements([[header+lines+'\n20/03 SCP COMPLETO- MAR/25 19,49\n22/03 ANUIDADE DIFERENCIADA 33,25']]);
+    return calculateCardAudit(parsed,parsed.fees.map(f=>f.id),{});
+  };
+  for (const lines of ['05/03 LOJA *TESTE 19,49\n05/03LOJA *TESTE -19,49','01/03 CONTRATACAO PARC AUTOMATICO -136,03']) {
+    const result=run(lines);
+    assert.equal(result.totals.simple,52.74);
+    assert.equal(result.invoices[0].credit,true);
+  }
+  for (const lines of ['05/03 LOJA *TESTE 19,49\n06/03LOJA *TESTE -19,49','05/03 LOJA *TESTE 19,49\n05/03LOJA *TESTE -19,49\n05/03LOJA *TESTE -19,49','21/03 ESTORNO SCP COMPLETO -19,49','20/03 SCP COMPLETO- MAR/25 -19,49']) {
+    assert.equal(run(lines).fees.find(f=>f.label.includes('SCP')).included,false);
+  }
+});

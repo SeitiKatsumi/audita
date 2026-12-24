@@ -348,3 +348,38 @@ test('uncertain reservation and failed refund stay blocked rather than running O
   await assert.rejects(service.analyze(auth,next.id,{confirmed:true}),{code:'document_busy'});
   assert.equal(state.calls.length,1);
 });
+
+test('PDF longo recupera só o lote incompleto, mantendo referências e uma reserva',async t=>{
+  const {options,state,service}=await fixture(t);
+  state.balance=72;
+  const create=options.client.responses.create;
+  const sizes=[];
+  options.client.responses.create=async request=>{
+    const reply=await create(request);
+    sizes.push(JSON.parse(reply.output_text).pages.length);
+    if (sizes.length===2) return {status:'incomplete',incomplete_details:{reason:'max_output_tokens'}};
+    if (sizes.length===3) return {status:'completed',output_text:'{'};
+    if (sizes.length===6) return output(8);
+    return reply;
+  };
+  const {id}=await service.prepare(auth,await pdf(72));
+  const result=await service.analyze(auth,id,{confirmed:true});
+  assert.deepEqual(sizes,[20,20,10,5,5,10,5,5,20,12]);
+  assert.deepEqual(result.extractedPages.map(p=>p.page),Array.from({length:72},(_,i)=>i+1));
+  assert.deepEqual(result.summary.match(/\d+/g).map(Number),[1,21,26,31,36,41,61]);
+  assert.equal(state.usage,sizes.length);
+  assert.equal(state.reservations.size,1);
+  assert.equal(state.balance,0);
+  await service.analyze(auth,id,{confirmed:true});
+  assert.equal(state.calls.length,10);
+});
+
+test('falha persistente no PDF libera reserva sem publicar leitura parcial',async t=>{
+  const {state,service}=await fixture(t);
+  state.response={status:'incomplete',output_text:''};
+  const {id}=await service.prepare(auth,await pdf(20));
+  await assert.rejects(service.analyze(auth,id,{confirmed:true}),{code:'ai_incomplete'});
+  assert.equal(state.calls.length,4);
+  assert.equal(state.balance,20);
+  await assert.rejects(service.getContext(auth,id),{code:'analysis_required'});
+});

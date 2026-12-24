@@ -2,7 +2,8 @@ import { cardPetition } from "./card-petition.mjs";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { sealIr, openIr } from "./ir-exemption-domain.mjs";
-import { appendJecPetitionAttachments } from "./jec-petition-pdf.service.mjs";
+import { cardPetitionText, petitionRevision } from "./jec-petition-itau-final.mjs";
+import { createJecPetitionPdf, appendJecPetitionAttachments } from "./jec-petition-pdf.service.mjs";
 
 async function completeItauReport(row) {
   // Other modules own their report composition. Legacy Itaú jobs have no module.
@@ -18,6 +19,7 @@ async function completeItauReport(row) {
   return Buffer.from(await appendJecPetitionAttachments(row.pdf, [
     ...(row.petition?.length ? [{ label: "Petição revisada", name: "peticao.pdf", bytes: row.petition,
       prepend: true, preserveOriginal: true }] : []),
+    ...(row.customerDraft?.length ? [{ label: "Minuta da petição inicial", bytes: row.customerDraft, insertAt: row.claimant.analysisSummary.reportPages?.count }] : []),
     { label: "Procuração", name: "procuracao.pdf", bytes: row.power_of_attorney_pdf, preserveOriginal: true },
     ...sources.map((source, index) => ({
       label: "Extrato ou fatura original", name: `extrato-${index + 1}-${source.name || "documento"}`,
@@ -46,7 +48,7 @@ const reviewParams = user => [user.id, user.role === "super_admin", user.tenant_
 export const activeLawyerRouting = `SELECT u.id FROM audita_lawyer_routing r
   JOIN audita_users u ON u.id=r.lawyer_id AND u.role='lawyer' AND u.status='active'`;
 
-export function createLawyerQueueService({ getDb }) {
+export function createLawyerQueueService({ getDb, renderDraft = createJecPetitionPdf }) {
   function db() {
     const { pool, dbReady } = getDb();
     if (!pool || !dbReady) throw queueError(503, "A fila está indisponível. Tente novamente; sua solicitação ainda não foi enviada.");
@@ -329,15 +331,38 @@ export function createLawyerQueueService({ getDb }) {
     if (!result.rows[0]?.pdf) throw queueError(404, "Documento não encontrado.");
     const row = result.rows[0];
     const pages = row.claimant?.analysisSummary?.reportPages;
-    if (compact && pages) {
+    // No fluxo Itaú original a peça já está gravada antes do laudo.
+    const legacy = !row.claimant?.module || row.claimant.module === "itau";
+    if (pages && (compact || (legacy && pages.start > 0))) {
       const { start, count } = pages;
       const source = await PDFDocument.load(row.pdf);
       if (!Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 1 ||
           start + count > source.getPageCount()) throw queueError(422, "Relatório indisponível.");
+      if (!compact) {
+        const auditPages = source.getPages().slice(start, start + count);
+        for (let i = 0; i < count; i++) source.removePage(start);
+        auditPages.forEach((page, i) => source.insertPage(i, page));
+        return completeItauReport({...row, pdf: Buffer.from(await source.save())});
+      }
       const report = await PDFDocument.create();
       const selected = await report.copyPages(source, source.getPageIndices().slice(start, start + count));
       for (const page of selected) report.addPage(page);
       return Buffer.from(await report.save());
+    }
+    // O laudo de cartão é salvo sem a peça. A versão privada do advogado fica no painel.
+    if (!compact && row.claimant?.module === "card") {
+      const { draftData, ...claimant } = row.claimant;
+      const summary = claimant.analysisSummary;
+      if (!summary?.values || !claimant.fullName || !claimant.uf) {
+        throw queueError(422, "Dados insuficientes para montar a petição. Solicite a conferência do atendimento.");
+      }
+      const draft = cardPetitionText(claimant);
+      const customerDraft = await renderDraft({
+        ready: true, claimant, draft,
+        template: { revision: petitionRevision, label: "Minuta da petição inicial" },
+      });
+      if (!customerDraft?.length) throw queueError(422, "Não foi possível gerar a petição inicial.");
+      return completeItauReport({...row, customerDraft});
     }
     return completeItauReport(row);
   }

@@ -140,6 +140,7 @@ export function cardReviewResponse(audit, saved, canExport) {
   const simulation = saved?.id && tier && cardSimulation(audit, canExport);
   const preview = {
     invoiceCount, missingMonths, warnings,
+    ...(audit.debitsToCheck && {debitsToCheck:audit.debitsToCheck}),
     operationCount: operations.length,
     completed: operations.filter(op => !op.pending && op.excess != null).length,
     fees: audit.automatic ? [] : fees.map(({ id, label, date, amount, month, file, page, selected, included, pending }) =>

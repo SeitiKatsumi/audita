@@ -1,5 +1,9 @@
 # Revisao de cobrancas Itau
 
+## Tarifas e débitos para conferência
+
+O leitor de extratos e faturas identifica Tarifas bancárias e Cesta Empresarial, inclusive sem juros no extrato. Débitos com histórico vazio exigem valor de saída identificado. Saque em terminal Banco24Horas e débito sem descrição aparecem no inventário com data, valor, página e situação “A confirmar”, fora do cálculo automático. Uma tarifa expressa de saque segue a regra de tarifa. As cinco famílias do acordo coletivo Itaú continuam separadas da revisão geral.
+
 ## Encargos de conta corrente
 
 A revisão de cobranças lê extratos em PDF pesquisável, TXT e CSV, sem lista fechada de bancos. O leitor específico do Santander e o leitor comum fornecem saldos e débitos ao mesmo cálculo. O fluxo de extratos encaminha os documentos com encargos de conta identificados para essa revisão.
@@ -305,3 +309,5 @@ manual.
 - modulo juridico separado, condicionado a revisao profissional e definicao regulatoria.
 - integracao de certidoes da Direct Data, tratada como Etapa 2 somente depois do
   recebimento das regras de produto, cobertura, precos e documentos desejados.
+
+No Santander, créditos de contratação de parcelamento automático e créditos com compra de mesma data, descrição e valor na mesma página não abatem tarifas. Cada compra concilia um único crédito. Os controles de juros preservam esses movimentos.
